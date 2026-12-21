@@ -117,11 +117,20 @@ impl SettingSpec {
 )]
 pub enum SettingPicker {
     Provider,
-    Model { provider_key: String },
+    Model {
+        provider_key: String,
+    },
     AgentTools,
-    NamedTools { names: Vec<String> },
+    NamedTools {
+        names: Vec<String>,
+    },
+    /// The Agent's plugin rows, as the `plugins` collection lists them; a
+    /// row that cannot be turned off is not offered.
+    Plugins,
     McpTools,
-    McpToolPolicy { policy_key: String },
+    McpToolPolicy {
+        policy_key: String,
+    },
     McpToolConcurrency,
     HookToolMatcher,
     Role,

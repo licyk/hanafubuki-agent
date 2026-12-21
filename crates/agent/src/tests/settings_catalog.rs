@@ -584,6 +584,46 @@ async fn an_mcp_server_is_added_saved_and_deleted() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_plugins_collection_marks_the_rows_that_cannot_be_turned_off() {
+    let (service, paths, _) = service_with_config("settings-catalog-locks", |_, _| {});
+    let catalog = service.settings_catalog().await.unwrap();
+
+    let general = catalog
+        .sections
+        .iter()
+        .find(|section| section.id == "general")
+        .unwrap();
+    let disabled = general
+        .settings
+        .iter()
+        .find(|spec| spec.key == "disabledPlugins")
+        .unwrap();
+    assert_eq!(
+        disabled.picker,
+        Some(hanafubuki_agent_config::SettingPicker::Plugins)
+    );
+
+    let plugins = collection(&catalog, "plugins");
+    let record = |name: &str| {
+        plugins
+            .records
+            .iter()
+            .find(|record| record.id == name)
+            .unwrap_or_else(|| panic!("{name} is not a plugin row"))
+    };
+    assert!(record("agent-wake").read_only.is_some(), "a core row");
+    assert!(
+        record("web").read_only.is_none(),
+        "a row the user turns off"
+    );
+    assert_eq!(
+        record("agent-wake").read_only.as_deref(),
+        Some("a core plugin cannot be turned off")
+    );
+    done(service, paths);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_plugin_is_turned_off_through_its_record() {
     let (service, paths, config) = service_with_config("settings-catalog-plugins", |_, _| {});
     service

@@ -53,6 +53,20 @@ impl ToolField {
                     value: RuleValue::Name,
                 })
             }
+            SettingPicker::Plugins => {
+                // The rows the Agent runs, as its `plugins` collection
+                // lists them; one that cannot be turned off is left out.
+                let plugins = catalog.collections.iter().find(|c| c.id == "plugins")?;
+                return Some(Self {
+                    names: plugins
+                        .records
+                        .iter()
+                        .filter(|record| record.read_only.is_none())
+                        .map(|record| record.id.clone())
+                        .collect(),
+                    value: RuleValue::Name,
+                });
+            }
             SettingPicker::McpTools => RuleValue::Name,
             SettingPicker::McpToolPolicy { policy_key } => {
                 let policy = catalog

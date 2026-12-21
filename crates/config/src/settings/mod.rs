@@ -297,7 +297,8 @@ pub(crate) fn general_section() -> SettingsSection {
                             maximum_items: Some(MAX_AGENT_DISABLED_PLUGINS as u32),
                             maximum_item_chars: Some(MAX_AGENT_PLUGIN_NAME_BYTES as u32),
                         },
-                    ),
+                    )
+                    .with_picker(crate::SettingPicker::Plugins),
                     "The Agent plugins turned off",
                 )
             },

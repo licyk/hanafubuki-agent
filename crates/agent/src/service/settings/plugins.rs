@@ -30,7 +30,12 @@ pub(super) fn collection(statuses: &[AgentPluginStatus]) -> SettingsCollection {
             summary: status.summary.clone(),
             state: Some(name_of(&status.state)),
             issue: status.error.clone().or_else(|| status.warning.clone()),
-            read_only: None,
+            // A row the host runs whatever the settings say: the settings
+            // center offers no way to turn it off, and refuses one typed.
+            read_only: status
+                .lock
+                .is_some()
+                .then(|| "a core plugin cannot be turned off".to_string()),
             values: BTreeMap::from([(ENABLED.to_string(), SettingValue::Boolean(status.enabled))]),
             secrets_set: Vec::new(),
         })
