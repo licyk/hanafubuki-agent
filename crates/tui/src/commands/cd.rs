@@ -112,10 +112,11 @@ const USE_THIS: &str = "Use this directory";
 pub(super) fn on_reply(context: &mut CommandContext<'_>, roots: Vec<PathBuf>) {
     let mut roots = roots.into_iter();
     let Some(first) = roots.next() else { return };
-    let mut lines = vec![
-        format!("Working directory changed to {}", first.display()).into(),
-        PROJECT_NOTE.into(),
-    ];
-    lines.extend(roots.map(|root| format!("Also in the workspace: {}", root.display()).into()));
-    context.show_result(history_cell::PlainHistoryCell::new(lines));
+    context.show_result(history_cell::new_info_event_with_details(
+        format!("Working directory changed to {}", first.display()),
+        Some(PROJECT_NOTE.to_string()),
+        roots
+            .map(|root| format!("Also in the workspace: {}", root.display()))
+            .collect(),
+    ));
 }

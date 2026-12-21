@@ -284,7 +284,7 @@ fn cd_moves_to_the_path_typed_or_home_and_reports_the_new_roots() {
     );
     let reported = cells(sent(&events));
     assert!(
-        reported.contains("Working directory changed to /other"),
+        reported.contains("• Working directory changed to /other"),
         "{reported}"
     );
     assert!(
@@ -292,7 +292,7 @@ fn cd_moves_to_the_path_typed_or_home_and_reports_the_new_roots() {
         "{reported}"
     );
     assert!(
-        reported.contains("Also in the workspace: /data"),
+        reported.contains("  Also in the workspace: /data"),
         "{reported}"
     );
 }

@@ -475,6 +475,20 @@ pub(crate) fn new_info_event(message: String, hint: Option<String>) -> PlainHist
     PlainHistoryCell::new(vec![line.into()])
 }
 
+/// An info event with lines under it, indented under the bullet:
+/// `• message  hint`, then `  line` for each of `details`.
+pub(crate) fn new_info_event_with_details(
+    message: String,
+    hint: Option<String>,
+    details: Vec<String>,
+) -> PlainHistoryCell {
+    let mut cell = new_info_event(message, hint);
+    for detail in details {
+        cell.lines.push(Line::from(vec!["  ".into(), detail.dim()]));
+    }
+    cell
+}
+
 /// The ordered updates in one `WakeEvents` item, including full delegations.
 pub(crate) fn new_background_updates(
     updates: Vec<hanafubuki_agent_client_types::AgentBackgroundUpdate>,

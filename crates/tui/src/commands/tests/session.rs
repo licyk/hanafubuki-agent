@@ -309,6 +309,22 @@ fn copy_offers_the_answer_its_parts_and_in_fullscreen_selection() {
 }
 
 #[test]
+fn pwd_reports_the_roots_as_an_info_event() {
+    let (mut chat, events) = chat(false);
+    run(&mut chat, &events, "pwd");
+    chat.handle_turn_update(TurnUpdate::Session(SessionReply::Roots(vec![
+        PathBuf::from("/project"),
+        PathBuf::from("/other"),
+    ])));
+    let shown = screen(&chat, 100);
+    assert!(
+        shown.contains("• Current working directory: /project"),
+        "{shown}"
+    );
+    assert!(shown.contains("  Also in the workspace: /other"), "{shown}");
+}
+
+#[test]
 fn export_offers_the_clipboard_or_a_file_at_the_default_path() {
     let (mut chat, events) = chat(false);
     run(&mut chat, &events, "export");

@@ -30,7 +30,11 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, roots: Vec<PathBuf>) {
         let message = "There is no workspace root".to_string();
         return context.show_result(history_cell::new_error_event(message));
     };
-    let mut lines = vec![format!("Current working directory: {}", first.display()).into()];
-    lines.extend(roots.map(|root| format!("Also in the workspace: {}", root.display()).into()));
-    context.show_result(history_cell::PlainHistoryCell::new(lines));
+    context.show_result(history_cell::new_info_event_with_details(
+        format!("Current working directory: {}", first.display()),
+        None,
+        roots
+            .map(|root| format!("Also in the workspace: {}", root.display()))
+            .collect(),
+    ));
 }

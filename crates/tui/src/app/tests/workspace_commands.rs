@@ -257,7 +257,7 @@ fn cd_alone_opens_a_picker_that_browses_and_moves_there() {
     // path makes, so the same line appears in the conversation.
     harness.select_setting("Use this directory");
     harness.key(KeyCode::Enter);
-    harness.pump_until_screen_shows("Working directory changed to");
+    harness.pump_until_screen_shows("• Working directory changed to");
     let moved = harness.working_directory();
     assert!(moved.ends_with("one"), "{}", moved.display());
     assert!(harness
@@ -279,7 +279,11 @@ fn cd_moves_the_working_directory_and_refuses_a_missing_one() {
         "the header names a directory: {header_before}"
     );
     harness.type_and_submit("/cd ../other");
-    harness.pump_until_screen_shows("Working directory changed to");
+    let screen = harness.pump_until_screen_shows("• Working directory changed to");
+    assert!(
+        screen.contains("• Working directory changed to"),
+        "the move reads as an info event, with its bullet: {screen}"
+    );
     let moved = harness.working_directory();
     assert!(moved.ends_with("other"), "{}", moved.display());
     // The header under the conversation and the footer both name where the
