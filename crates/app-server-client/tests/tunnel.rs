@@ -48,13 +48,36 @@ fn fixtures() -> &'static Path {
                 );
             }
             write_script(&directory, "exits-at-once", "exit 255");
+            // A resolve of `tunnel:default`: the resolve command prints the
+            // socket path on its one line; the forward call records its
+            // arguments and holds as `ssh -N` does.
+            write_script(
+                &directory,
+                "resolve",
+                &format!(
+                    "last=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; done\n\
+                     if [ \"$last\" = \"hanafubuki-agent daemon socket\" ]; then\n\
+                     \techo /tmp/fake-daemon.sock\n\
+                     \texit 0\n\
+                     fi\n\
+                     echo \"$@\" >> '{}'\n\
+                     exec sleep 60",
+                    directory.join("resolve.starts").to_string_lossy()
+                ),
+            );
+            write_script(
+                &directory,
+                "exec-last",
+                "last=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; done\n\
+                 exec sh -c \"$last\"",
+            );
             directory
         })
         .as_path()
 }
 
 /// The scripts that hold their forward open, and so record a start.
-const HOLDING: [&str; 8] = [
+const HOLDING: [&str; 9] = [
     "arguments",
     // Its own script, so its log is its own: two tests writing one file can
     // interleave, and then neither can assert cleanly.
@@ -65,6 +88,7 @@ const HOLDING: [&str; 8] = [
     "end-to-end",
     "idle",
     "stop",
+    "resolve",
 ];
 
 fn write_script(directory: &Path, name: &str, body: &str) {
@@ -192,6 +216,69 @@ async fn a_named_destination_is_what_the_forward_lands_on() {
         "{}",
         lines[0]
     );
+}
+
+/// `tunnel:default` names no path: ssh resolves the name on the far side,
+/// and the forward lands on the socket that came back.
+#[tokio::test]
+async fn a_name_is_resolved_on_the_far_side_and_the_forward_lands_on_that_socket() {
+    let ssh = script("resolve");
+    let client = RemoteAgentService::rejecting(
+        RemoteConfig {
+            mode: RemoteMode::Tunnel,
+            url: "default".to_string(),
+            provider: "deepseek".to_string(),
+            model: "deepseek-chat".to_string(),
+            request_timeout_seconds: 10,
+            tunnel_ssh: ssh.to_string(),
+            tunnel_host: "variante_server".to_string(),
+            tunnel_remote_port: 0,
+            tunnel_local_port: 9_110,
+            tunnel_probe_timeout_seconds: 1,
+            ..RemoteConfig::default()
+        },
+        CancellationToken::default(),
+    );
+
+    let _ = client.connect().await;
+    let lines = starts("resolve").await;
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains("127.0.0.1:9110:/tmp/fake-daemon.sock"),
+        "{}",
+        lines[0]
+    );
+    assert!(lines[0].contains("variante_server"), "{}", lines[0]);
+}
+
+/// A resolve command that prints nothing usable fails the connect with what
+/// came back, rather than forwarding to an empty path.
+#[tokio::test]
+async fn a_resolve_that_prints_no_path_is_an_error() {
+    let ssh = script("exec-last");
+    let client = RemoteAgentService::rejecting(
+        RemoteConfig {
+            mode: RemoteMode::Tunnel,
+            url: "default".to_string(),
+            provider: "deepseek".to_string(),
+            model: "deepseek-chat".to_string(),
+            request_timeout_seconds: 10,
+            tunnel_ssh: ssh.to_string(),
+            tunnel_host: "variante_server".to_string(),
+            tunnel_remote_port: 0,
+            tunnel_local_port: 9_111,
+            tunnel_probe_timeout_seconds: 1,
+            tunnel_resolve_command: "/usr/bin/true".to_string(),
+            ..RemoteConfig::default()
+        },
+        CancellationToken::default(),
+    );
+
+    let error = client
+        .connect()
+        .await
+        .expect_err("the resolve printed no path");
+    assert!(error.contains("printed no socket path"), "{error}");
 }
 
 /// A tunnel with no configured port has one picked, and dials that one.

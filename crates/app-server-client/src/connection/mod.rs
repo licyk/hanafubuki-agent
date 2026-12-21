@@ -175,7 +175,10 @@ pub(crate) async fn connect(
     // A socket on the far side, reached through the tunnel: ssh's `-L`
     // hands the local loopback port the far side's stream, which speaks the
     // same lines a local socket does — not WebSocket.
-    if config.mode == crate::config::RemoteMode::Tunnel && config.url.trim().starts_with('/') {
+    let tunnel_socket = config.mode == crate::config::RemoteMode::Tunnel
+        && !config.url.trim().starts_with("ws://")
+        && !config.url.trim().starts_with("wss://");
+    if tunnel_socket {
         let authority = url
             .strip_prefix("ws://")
             .and_then(|rest| rest.split_once('/'))

@@ -237,6 +237,10 @@ pub(crate) enum DaemonCommand {
     },
     /// Reports whether a daemon is running, and what it is.
     Status,
+    /// Prints the path of the control socket the daemon would listen on, one
+    /// line and nothing else: for a `tunnel:` endpoint that names a socket on
+    /// this machine rather than spelling the path out.
+    Socket,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]

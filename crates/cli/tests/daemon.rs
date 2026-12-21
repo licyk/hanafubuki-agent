@@ -146,3 +146,33 @@ fn a_socket_child_keeps_serving_when_the_launch_pipe_is_closed() {
         std::thread::sleep(Duration::from_millis(20));
     }
 }
+
+/// `daemon socket` prints the control socket's path on one line, the same
+/// path `daemon status` reports, whether or not the daemon is running.
+#[test]
+fn daemon_socket_prints_the_path_status_reports() {
+    let root = tempfile::Builder::new().prefix("hs").tempdir().unwrap();
+    let printed = text(command(root.path(), "a", "socket").output().unwrap());
+    let path = printed.trim();
+    assert_eq!(printed.lines().count(), 1, "{printed:?}");
+    assert!(path.starts_with('/'), "{path}");
+    assert!(path.ends_with(".sock"), "{path}");
+
+    struct Cleanup<'a>(&'a Path);
+    impl Drop for Cleanup<'_> {
+        fn drop(&mut self) {
+            let _ = command(self.0, "a", "stop").output();
+        }
+    }
+    let _cleanup = Cleanup(root.path());
+    text(command(root.path(), "a", "start").output().unwrap());
+    let status = text(command(root.path(), "a", "status").output().unwrap());
+    assert!(
+        status.contains(&format!("listening at {path} ")),
+        "{status}"
+    );
+    assert_eq!(
+        text(command(root.path(), "a", "socket").output().unwrap()),
+        printed
+    );
+}

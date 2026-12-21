@@ -73,6 +73,8 @@ fn a_tunnel_names_the_forward_the_configuration_asked_for() {
             identity_file: Some("~/.ssh/id_ed25519".to_string()),
             remote_port: 9000,
             remote_socket: None,
+            resolve_name: None,
+            resolve_command: String::new(),
             local_port: 9100,
             options: vec![
                 "-o".to_string(),
@@ -82,6 +84,37 @@ fn a_tunnel_names_the_forward_the_configuration_asked_for() {
             idle_stop_seconds: 300,
         }
     );
+}
+
+#[test]
+fn a_name_url_resolves_to_a_socket_on_the_far_side() {
+    let config = decode(serde_json::json!({
+        "mode": "tunnel",
+        "url": "default",
+        "tunnelHost": "variante_server",
+        "tunnelRemotePort": 0,
+        "tunnelResolveCommand": "/opt/agent/bin/hanafubuki-agent daemon socket",
+    }));
+    let tunnel = config.tunnel().expect("a name needs no port");
+    assert_eq!(tunnel.resolve_name.as_deref(), Some("default"));
+    assert_eq!(tunnel.remote_socket, None);
+    assert_eq!(
+        tunnel.resolve_command,
+        "/opt/agent/bin/hanafubuki-agent daemon socket"
+    );
+}
+
+#[test]
+fn an_empty_resolve_command_uses_the_agent_on_the_far_side_path() {
+    let config = decode(serde_json::json!({
+        "mode": "tunnel",
+        "url": "default",
+        "tunnelHost": "variante_server",
+        "tunnelRemotePort": 0,
+    }));
+    let tunnel = config.tunnel().unwrap();
+    assert_eq!(tunnel.resolve_command, "");
+    assert_eq!(tunnel.resolve_name.as_deref(), Some("default"));
 }
 
 #[test]

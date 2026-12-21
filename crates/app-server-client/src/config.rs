@@ -24,6 +24,7 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
     "tunnelHost",
     "tunnelDestination",
     "tunnelSsh",
+    "tunnelResolveCommand",
     "tunnelUser",
     "tunnelPort",
     "tunnelIdentityFile",
@@ -133,6 +134,11 @@ pub struct RemoteConfig {
     /// The ssh program: the system's by default, another when the deployment
     /// keeps ssh outside `PATH`.
     pub tunnel_ssh: String,
+    /// How a `tunnel:` endpoint that names no path is turned into the
+    /// socket's path on the far side: a command ssh runs there, its one line
+    /// of output being the path. Empty runs `hanafubuki-agent daemon socket`
+    /// from the far side's `PATH`.
+    pub tunnel_resolve_command: String,
     /// The login name; `None` leaves it to `~/.ssh/config`.
     pub tunnel_user: Option<String>,
     /// The SSH port; `None` leaves it to ssh's own default.
@@ -178,6 +184,7 @@ impl Default for RemoteConfig {
             tunnel_host: String::new(),
             tunnel_destination: None,
             tunnel_ssh: "ssh".to_string(),
+            tunnel_resolve_command: String::new(),
             tunnel_user: None,
             tunnel_port: None,
             tunnel_identity_file: None,
@@ -287,12 +294,17 @@ impl RemoteConfig {
         }
         // A URL that is a path names a socket on `host`: ssh's `-L` can
         // forward to it, and no port is involved.
-        let remote_socket = self
-            .url
-            .trim()
-            .starts_with('/')
-            .then(|| self.url.trim().to_string());
-        if self.tunnel_remote_port == 0 && remote_socket.is_none() {
+        let url = self.url.trim();
+        let (remote_socket, resolve_name) = if url.starts_with('/') {
+            (Some(url.to_string()), None)
+        } else if url.starts_with("ws://") || url.starts_with("wss://") || url.is_empty() {
+            (None, None)
+        } else {
+            // A name (no path, no address) is resolved on `host` before the
+            // forward: `tunnel:default` asks the far side for its socket.
+            (None, Some(url.to_string()))
+        };
+        if self.tunnel_remote_port == 0 && remote_socket.is_none() && resolve_name.is_none() {
             return Err("the remote mode is tunnel, but tunnelRemotePort is 0".to_string());
         }
         if self.tunnel_ssh.trim().is_empty() {
@@ -309,6 +321,8 @@ impl RemoteConfig {
                 .filter(|destination| !destination.is_empty())
                 .unwrap_or_else(|| "127.0.0.1".to_string()),
             ssh: self.tunnel_ssh.clone(),
+            resolve_name,
+            resolve_command: self.tunnel_resolve_command.clone(),
             // The same for the login name: blank means `~/.ssh/config`'s.
             user: self
                 .tunnel_user
@@ -353,6 +367,13 @@ pub struct TunnelConfig {
     /// address (`tunnel:/path/to/daemon.sock`): ssh's `-L` forwards the local
     /// loopback port to that socket, and `remote_port` is not used.
     pub remote_socket: Option<String>,
+    /// A name (`tunnel:default`) the URL gives instead of a path: ssh runs
+    /// `resolve_command` on `host` and its one line of output is the socket
+    /// path to forward to.
+    pub resolve_name: Option<String>,
+    /// The command that turns a name into the socket path on `host`; empty
+    /// runs `hanafubuki-agent daemon socket`.
+    pub resolve_command: String,
     /// The loopback port to listen on; `0` has one picked.
     pub local_port: u16,
     /// Further ssh arguments.

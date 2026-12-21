@@ -134,7 +134,11 @@ impl Tunnel {
             0 => free_port().await?,
             fixed => fixed,
         };
-        let generation = self.spawn(local_port)?;
+        let mut config = self.config.clone();
+        if let Some(name) = &config.resolve_name {
+            config.remote_socket = Some(resolve_socket(name, &config).await?);
+        }
+        let generation = self.spawn(&config, local_port)?;
         self.sweep_idle();
         match self.probe(generation, local_port).await {
             Ok(()) => {}
@@ -154,10 +158,10 @@ impl Tunnel {
     }
 
     /// Runs the ssh child and hands its output to the log.
-    fn spawn(self: &Arc<Self>, local_port: u16) -> Result<u64, String> {
-        let mut command = Command::new(&self.config.ssh);
+    fn spawn(self: &Arc<Self>, config: &TunnelConfig, local_port: u16) -> Result<u64, String> {
+        let mut command = Command::new(&config.ssh);
         command
-            .args(arguments(&self.config, local_port))
+            .args(arguments(config, local_port))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -369,9 +373,11 @@ impl Drop for TunnelLease {
 /// The endpoint the client dials through `port`: the path the configured url
 /// names, carried over because the transport serves at that path.
 pub(crate) fn local_url(url: &str, port: u16) -> String {
-    // A URL that is a path names the peer's socket on the far side; the
-    // local end of the forward is a WebSocket on the loopback port.
-    if url.trim().starts_with('/') {
+    // A URL that is a path (or a name resolved to one) names the peer's
+    // socket on the far side; the local end of the forward is the loopback
+    // stream, not a WebSocket path.
+    let url = url.trim();
+    if !url.starts_with("ws://") && !url.starts_with("wss://") {
         return format!("ws://127.0.0.1:{port}/");
     }
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
@@ -400,6 +406,15 @@ fn arguments(config: &TunnelConfig, local_port: u16) -> Vec<String> {
             config.remote_port
         )),
     }
+    args.extend(destination_args(config));
+    args.push(config.host.clone());
+    args
+}
+
+/// The ssh arguments that reach `config.host`: the port, login name, key,
+/// the options this module always passes and the caller's own.
+fn destination_args(config: &TunnelConfig) -> Vec<String> {
+    let mut args = Vec::new();
     if let Some(port) = config.port {
         args.push("-p".to_string());
         args.push(port.to_string());
@@ -420,9 +435,58 @@ fn arguments(config: &TunnelConfig, local_port: u16) -> Vec<String> {
         args.push(option.to_string());
     }
     args.extend(config.options.iter().cloned());
-    args.push(config.host.clone());
     args
 }
+
+/// Turns a name (`tunnel:default`) into the socket path on `config.host`:
+/// ssh runs the resolve command there and its one line of output is the
+/// path.
+async fn resolve_socket(name: &str, config: &TunnelConfig) -> Result<String, String> {
+    let command = match config.resolve_command.trim() {
+        "" => DEFAULT_RESOLVE_COMMAND,
+        configured => configured,
+    };
+    let mut args = destination_args(config);
+    args.push(config.host.clone());
+    args.push(command.to_string());
+    let output = Command::new(&config.ssh)
+        .args(&args)
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|error| {
+            format!(
+                "the socket path could not be resolved on {}: {error}",
+                config.host
+            )
+        })?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(format!(
+            "resolving `{name}` on {} failed ({}): {}",
+            config.host,
+            output.status,
+            stderr.trim()
+        ));
+    }
+    let path = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+        .to_string();
+    if !path.starts_with('/') {
+        return Err(format!(
+            "resolving `{name}` on {} printed no socket path: {path:?}",
+            config.host
+        ));
+    }
+    Ok(path)
+}
+
+/// What a name resolves with when `tunnelResolveCommand` is empty: the
+/// Agent on `config.host`'s `PATH`, asked for its daemon's socket.
+const DEFAULT_RESOLVE_COMMAND: &str = "hanafubuki-agent daemon socket";
 
 /// An IPv6 destination, which `-L` takes only in brackets.
 fn bracket(host: &str) -> String {

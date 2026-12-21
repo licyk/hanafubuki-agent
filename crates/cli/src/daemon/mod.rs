@@ -42,6 +42,10 @@ pub(crate) fn run(global: &crate::cli::GlobalArgs, args: DaemonArgs) -> Result<(
         .block_on(async {
             match args.command {
                 DaemonCommand::Status => instance.status().await,
+                DaemonCommand::Socket => {
+                    println!("{}", instance.path.display());
+                    Ok(())
+                }
                 command => {
                     let _lock = match command {
                         DaemonCommand::Restart { force } => {

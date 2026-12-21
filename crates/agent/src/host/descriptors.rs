@@ -274,6 +274,21 @@ fn tunnel_options() -> Vec<SettingSpec> {
             )
         },
         SettingSpec {
+            summary: "What turns a `tunnel:` name into the socket path on the ssh host; empty \
+                      runs `hanafubuki-agent daemon socket` from its PATH"
+                .to_string(),
+            default: Some(SettingValue::Text(String::new())),
+            ..SettingSpec::new(
+                "tunnelResolveCommand",
+                "Resolve command",
+                SettingKind::Text {
+                    maximum_chars: None,
+                    secret: false,
+                    nullable: false,
+                },
+            )
+        },
+        SettingSpec {
             summary: "The login name; unset leaves it to ~/.ssh/config".to_string(),
             default: Some(SettingValue::Null),
             ..SettingSpec::new(
