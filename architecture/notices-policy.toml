@@ -515,6 +515,10 @@ path = "crates/tui/src/appearance/palette.rs"
 reason = "The status line's palette view: one item's colour, picked from the items and colours offered or typed in. Codex's status line has no per-item palette."
 
 [[original]]
+path = "crates/tui/src/appearance/editor.rs"
+reason = "The status line's own editor page: each item drawn in its colour, with its place, its colour (preset, theme scope or #rrggbb) and the overflow rule saved together. Codex's setup is the shared list."
+
+[[original]]
 path = "crates/tui/src/lib.rs"
 reason = "The crate's own entry: its docs and module declarations."
 

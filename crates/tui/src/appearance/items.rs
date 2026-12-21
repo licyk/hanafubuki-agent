@@ -3,7 +3,8 @@
 //! The items of the status line and of the terminal title, by the ids
 //! `tui.statusLine`, `tui.terminalTitle` and the commands' arguments name
 //! them. Codex's account, rate-limit, cost and version items are left out;
-//! the permission mode and the goal are added.
+//! the counts (terminals, agents and warnings), the permission mode and the
+//! goal are added.
 
 /// An item that can be shown: its id, and what it shows.
 pub(crate) trait SurfaceItem: Copy + Eq + Sized + 'static {
@@ -42,7 +43,9 @@ pub(crate) fn ids<T: SurfaceItem>(items: &[T]) -> Vec<String> {
 pub(crate) enum StatusLineItem {
     Model,
     ModelWithReasoning,
-    BackgroundTasks,
+    Terminals,
+    Agents,
+    Warnings,
     Reasoning,
     CurrentDir,
     GitBranch,
@@ -71,7 +74,9 @@ impl SurfaceItem for StatusLineItem {
     const ALL: &'static [Self] = &[
         Self::Model,
         Self::ModelWithReasoning,
-        Self::BackgroundTasks,
+        Self::Terminals,
+        Self::Agents,
+        Self::Warnings,
         Self::Reasoning,
         Self::CurrentDir,
         Self::GitBranch,
@@ -100,7 +105,9 @@ impl SurfaceItem for StatusLineItem {
         match self {
             Self::Model => "model",
             Self::ModelWithReasoning => "model-with-reasoning",
-            Self::BackgroundTasks => "background-tasks",
+            Self::Terminals => "terminals",
+            Self::Agents => "agents",
+            Self::Warnings => "warnings",
             Self::Reasoning => "reasoning",
             Self::CurrentDir => "current-dir",
             Self::GitBranch => "git-branch",
@@ -130,7 +137,15 @@ impl SurfaceItem for StatusLineItem {
         match self {
             Self::Model => "Current model name",
             Self::ModelWithReasoning => "Current model name with reasoning effort",
-            Self::BackgroundTasks => "Background agents and terminals (omitted when idle)",
+            Self::Terminals => {
+                "Running terminals (omitted when none); a click opens /tasks at them"
+            }
+            Self::Agents => {
+                "Running agents (omitted when none); a click opens /tasks at them"
+            }
+            Self::Warnings => {
+                "Warnings /warnings would list (omitted when none); a click opens it"
+            }
             Self::Reasoning => "Current reasoning effort",
             Self::CurrentDir => "Current working directory",
             Self::GitBranch => "Current Git branch (omitted when unavailable)",
@@ -170,6 +185,50 @@ impl SurfaceItem for StatusLineItem {
 }
 
 impl StatusLineItem {
+    /// A sample of what the item shows, for a preview before a session has
+    /// its value.
+    pub(crate) fn sample(self) -> &'static str {
+        match self {
+            Self::Model => "gpt-5",
+            Self::ModelWithReasoning => "gpt-5 high",
+            Self::Terminals => "1 terminal",
+            Self::Agents => "2 agents",
+            Self::Warnings => "3 warnings",
+            Self::Reasoning => "high",
+            Self::CurrentDir => "~/project",
+            Self::GitBranch => "main",
+            Self::ContextRemaining => "Context 82% left",
+            Self::ContextUsed => "Context 18% used",
+            Self::ContextWindow => "Context 1M",
+            Self::ContextUsedTokens => "184K used",
+            Self::ContextLeftTokens => "816K left",
+            Self::CacheHitRate => "Cache 87% hit",
+            Self::CacheHitTokens => "Cache 79K read",
+            Self::CacheMissTokens => "Cache 12K uncached",
+            Self::UsedTokens => "12.3K used",
+            Self::TotalInputTokens => "10.1K in",
+            Self::TotalOutputTokens => "2.20K out",
+            Self::SessionId => "019a7c1e-0000-7000-8000-000000000000",
+            Self::SessionTitle => "Fix the build",
+            Self::TaskProgress => "Tasks 2/5",
+            Self::PermissionMode => "manual",
+            Self::Goal => "Goal: Ship the release (active)",
+            Self::Compression => "3 blocks, 42K saved",
+            Self::Advisor => "Advisor 2/5",
+            Self::Role => "Role: explorer",
+        }
+    }
+
+    /// What a click on the item opens: the counts, and nothing else.
+    pub(crate) fn target(self) -> Option<super::SideItem> {
+        match self {
+            Self::Terminals => Some(super::SideItem::Terminals),
+            Self::Agents => Some(super::SideItem::Agents),
+            Self::Warnings => Some(super::SideItem::Warnings),
+            _ => None,
+        }
+    }
+
     /// The theme scopes whose colour the item takes, in order of
     /// preference, and the colour without one (Codex's accents).
     pub(crate) fn accent(self) -> (&'static [&'static str], ratatui::style::Color) {
@@ -181,6 +240,9 @@ impl StatusLineItem {
             ),
             Self::CurrentDir => (&["string", "markup.underline.link"], Color::Green),
             Self::GitBranch => (&["entity.name.function", "entity.name.tag"], Color::Magenta),
+            Self::Terminals => (&["entity.name.tag", "markup.inserted"], Color::Cyan),
+            Self::Agents => (&["entity.name.function", "markup.inserted"], Color::Green),
+            Self::Warnings => (&["markup.deleted", "invalid"], Color::Yellow),
             Self::ContextRemaining
             | Self::ContextUsed
             | Self::ContextWindow
@@ -197,9 +259,7 @@ impl StatusLineItem {
             Self::SessionId => (&["comment", "constant.other"], Color::Cyan),
             Self::SessionTitle => (&[], crate::style::session_title_color()),
             Self::Goal => (&["markup.heading", "entity.name.section"], Color::Magenta),
-            Self::TaskProgress | Self::BackgroundTasks => {
-                (&["markup.inserted", "constant.numeric"], Color::Green)
-            }
+            Self::TaskProgress => (&["markup.inserted", "constant.numeric"], Color::Green),
             Self::PermissionMode | Self::Role | Self::Advisor => {
                 (&["storage.modifier", "keyword.operator"], Color::Cyan)
             }

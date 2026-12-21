@@ -147,8 +147,13 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
         "/work/project".into(),
     );
     assert!(warnings.is_empty());
-    let rows = appearance.further_rows();
-    assert!(rows[0].1.as_ref().unwrap().to_string().contains("project"));
+    let rows = appearance.status_rows();
+    assert!(rows[1].right.is_some(), "the second row's right");
+    assert!(
+        crate::appearance::pieces_line(rows[1].right.as_ref().unwrap())
+            .to_string()
+            .contains("project")
+    );
     directory::replace_peer(catalog.clone());
     assert!(held.is_current());
     directory::replace_peer(ActionCatalog {
@@ -158,9 +163,26 @@ fn server_placements_and_visibility_follow_the_active_catalog() {
     assert_eq!(directory::sidebar()[0].name, id);
     assert!(!choices().iter().any(|c| c.name == id));
     assert_eq!(directory::status_field(id), Some(StatusField::CurrentDir));
+    // Without a place, the extension's id keeps its own colon: it is not
+    // read as `id:place`, and sits on the left of the first row.
+    let (plain, warnings) = crate::appearance::Appearance::new(
+        &hanafubuki_agent_settings_types::AgentTuiPreferences {
+            status_line: vec![id.to_string()],
+            ..Default::default()
+        },
+        "/work/project".into(),
+    );
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(plain.status_line_items(), &[id]);
+    assert_eq!(plain.place_label(id).as_deref(), Some("left-1"));
+    let first = plain.status_rows().remove(0);
+    assert!(first.right.is_none());
+    assert!(crate::appearance::pieces_line(&first.left)
+        .to_string()
+        .contains("project"));
     directory::set_preferences(&[id.into()], &[]);
     assert!(directory::lookup(id).is_none());
-    assert!(appearance.further_rows().is_empty());
+    assert!(appearance.status_rows()[1].right.is_none());
     assert_eq!(appearance.status_line_items(), &[id]);
     assert_eq!(appearance.place_label(id).as_deref(), Some("right-2"));
     directory::replace_peer(ActionCatalog {

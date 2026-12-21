@@ -115,7 +115,7 @@ impl ChatComposer {
         height: u16,
     ) -> Option<(Footer<KeyBinding>, Option<u16>)> {
         let inner = width.saturating_sub(FOOTER_INDENT_COLS as u16);
-        let status = self.status_line.as_ref().filter(|_| height > 1);
+        let status = self.first_status_line().filter(|_| height > 1);
         let limit = height - u16::from(status.is_some());
         let (rows, cursor) = if let Some((lines, x)) = self.history_search_footer(inner, limit) {
             (lines, Some(x))
@@ -142,7 +142,7 @@ impl ChatComposer {
             return None;
         };
         if let Some(status) = status {
-            let mut all = Footer::plain(vec![status.clone()]);
+            let mut all = Footer::plain(vec![status]);
             all.stack(rows);
             return Some((all, cursor));
         }
@@ -156,7 +156,7 @@ impl ChatComposer {
             shortcut_view: self.shortcut_view,
             use_shift_enter_hint: self.use_shift_enter_hint,
             quit_shortcut_key: self.quit_shortcut_key,
-            status_line: self.status_line.as_ref(),
+            rows: &self.status_rows,
             goal: Some(&self.goal_status),
             navigation: self.navigation_footer.as_ref(),
             task_running: self.is_task_running,
@@ -165,12 +165,18 @@ impl ChatComposer {
             vim: self.vim.label(),
             draft: self.draft_hints(),
             wsl: self.wsl,
-            counts: &self.sides.counts,
-            right_status: self.sides.right_status.as_ref(),
-            further_rows: &self.sides.further_rows,
             hits: &self.footer_hits,
-            overflow: self.sides.overflow,
+            overflow: self.overflow,
         }
+    }
+
+    /// The first status row's left side as one line, for the transient
+    /// footer above it and the cursor's place.
+    fn first_status_line(&self) -> Option<Line<'static>> {
+        self.status_rows
+            .first()
+            .filter(|row| !row.left.is_empty())
+            .map(|row| crate::appearance::pieces_line(&row.left))
     }
 
     /// Resolve the effective footer mode via a small priority waterfall.
@@ -212,7 +218,8 @@ impl Renderable for ChatComposer {
             let col = (FOOTER_INDENT_COLS as u16)
                 .saturating_add(x?)
                 .min(popup_rect.width - 1);
-            let y = popup_rect.y + u16::from(self.status_line.is_some() && popup_rect.height > 1);
+            let y = popup_rect.y
+                + u16::from(self.first_status_line().is_some() && popup_rect.height > 1);
             return Some((popup_rect.x + col, y));
         }
         let state = *self.textarea_state.borrow();

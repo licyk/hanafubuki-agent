@@ -24,7 +24,7 @@ mod chat_composer;
 mod chat_composer_history;
 mod command_popup;
 mod command_scope;
-mod footer;
+pub(crate) mod footer;
 mod form;
 mod list_selection_view;
 mod loading_line;
@@ -71,7 +71,7 @@ use approval_overlay::ApprovalOverlay;
 pub(crate) use bottom_pane_view::BottomPaneView;
 use chat_composer::ChatComposer;
 pub(crate) use chat_composer::{Access, InlineInput, StartupDraft};
-pub(crate) use footer::{FooterSides, FooterTarget, Overflow};
+pub(crate) use footer::{FooterTarget, Overflow};
 pub(crate) use form::{FieldId, FormEvent, FormItem, FormView, TextField};
 pub(crate) use list_selection_view::{ListSelectionView, SelectionItem, SelectionViewParams};
 pub(crate) use loading_line::LoadingLine;
@@ -437,13 +437,19 @@ impl BottomPane {
         self.composer.set_navigation_footer(lines);
     }
 
-    pub(crate) fn set_status_line(&mut self, line: Option<Line<'static>>) {
-        self.composer.set_status_line(line);
+    pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent_session_types::AgentGoal>) {
+        self.composer.set_goal(goal);
         self.request_redraw();
     }
 
-    pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent_session_types::AgentGoal>) {
-        self.composer.set_goal(goal);
+    /// The status line's rows under the composer, and what the footer does
+    /// when a row does not fit beside what shares it.
+    pub(crate) fn set_status_rows(
+        &mut self,
+        rows: Vec<crate::appearance::StatusRow>,
+        overflow: footer::Overflow,
+    ) {
+        self.composer.set_status_rows(rows, overflow);
         self.request_redraw();
     }
 

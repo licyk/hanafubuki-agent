@@ -30,12 +30,12 @@ fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
     harness.type_and_submit("/statusline nonsense");
     harness.pump_until_screen_shows("Unknown status-line item 'nonsense'");
 
-    // The setup lists the items shown first, then the others in their
-    // order: `model` is turned off and `current-dir`, the fifth, on.
+    // The editor lists the items shown first, then the others: `model` is
+    // turned off and `current-dir`, the seventh, on.
     harness.type_and_submit("/statusline");
     harness.pump_until_screen_shows("Configure Status Line");
     harness.key(KeyCode::Char(' '));
-    for _ in 0..4 {
+    for _ in 0..6 {
         harness.key(KeyCode::Down);
     }
     harness.key(KeyCode::Char(' '));
@@ -46,7 +46,7 @@ fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
     harness.app.draw(&mut harness.tui).unwrap();
     let config = harness.config_file();
     assert!(
-        config.contains("statusLine = [\"current-dir:left-1\"]"),
+        config.contains("statusLine = [\"current-dir\"]"),
         "{config}"
     );
     assert!(config.contains("statusLineColors = false"), "{config}");

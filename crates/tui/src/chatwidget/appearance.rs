@@ -51,15 +51,9 @@ impl ChatWidget {
                 .as_ref()
                 .and_then(|status| status.goal.as_ref()),
         );
+        let overflow = self.appearance.overflow();
         self.bottom_pane
-            .set_status_line(self.appearance.status_line());
-        self.bottom_pane
-            .set_counts(crate::bottom_pane::FooterSides {
-                counts: self.appearance.side_counts(),
-                right_status: self.appearance.right_status(),
-                further_rows: self.appearance.further_rows(),
-                overflow: self.appearance.overflow(),
-            });
+            .set_status_rows(self.appearance.status_rows(), overflow);
     }
 
     /// The terminal's title at `now`, and whether it changes with time.

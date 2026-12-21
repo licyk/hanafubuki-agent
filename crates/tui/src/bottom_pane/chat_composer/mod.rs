@@ -44,7 +44,6 @@ use ratatui::crossterm::event::KeyCode;
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::crossterm::event::KeyEventKind;
 use ratatui::crossterm::event::KeyModifiers;
-use ratatui::text::Line;
 
 mod agents_navigation;
 mod attachment_rows;
@@ -132,12 +131,12 @@ pub(crate) struct ChatComposer {
     /// A compaction runs with no turn: what is typed queues, and Esc has
     /// nothing to interrupt.
     is_compacting: bool,
-    /// The status line the footer shows (`/statusline`).
-    status_line: Option<Line<'static>>,
-    /// The footer's sides beside the hints: the counts and the items placed
-    /// on the second row's left.
-    sides: super::FooterSides,
-    /// Where the footer drew each count, for a click on it.
+    /// The status line's rows the footer shows (`/statusline`), each its
+    /// left side and what sits at its right.
+    status_rows: Vec<crate::appearance::StatusRow>,
+    /// What the footer does when a row does not fit beside what shares it.
+    overflow: super::footer::Overflow,
+    /// Where the footer drew each piece a click opens, for a click on it.
     footer_hits: std::cell::RefCell<Vec<(ratatui::layout::Rect, super::FooterTarget)>>,
     /// Where the text was drawn last, for a click or a wheel turn in it.
     textarea_area: std::cell::Cell<ratatui::layout::Rect>,
@@ -216,8 +215,8 @@ impl ChatComposer {
             placeholder_text,
             is_task_running: false,
             is_compacting: false,
-            status_line: None,
-            sides: super::FooterSides::default(),
+            status_rows: Vec::new(),
+            overflow: super::footer::Overflow::default(),
             footer_hits: Default::default(),
             textarea_area: Default::default(),
             goal_status: Default::default(),
@@ -626,13 +625,15 @@ impl ChatComposer {
         self.navigation_footer = lines;
     }
 
-    pub(crate) fn set_status_line(&mut self, line: Option<Line<'static>>) {
-        self.status_line = line;
-    }
-
-    /// The footer's sides beside the hints.
-    pub(crate) fn set_counts(&mut self, sides: super::FooterSides) {
-        self.sides = sides;
+    /// The status line's rows, and what the footer does when a row does not
+    /// fit beside what shares it.
+    pub(crate) fn set_status_rows(
+        &mut self,
+        rows: Vec<crate::appearance::StatusRow>,
+        overflow: super::footer::Overflow,
+    ) {
+        self.status_rows = rows;
+        self.overflow = overflow;
     }
 
     pub(crate) fn footer_target_at(

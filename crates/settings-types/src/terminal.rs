@@ -207,6 +207,30 @@ pub enum AgentStatusLineOverflow {
 /// need, up to this.
 pub const STATUS_LINE_ROWS: u8 = 9;
 
+/// The theme scopes a `tui.statusLinePalette` entry may name after `@`, as
+/// the status line's own accents do: they follow a change of theme where the
+/// ANSI names do not.
+pub const STATUS_LINE_SCOPES: &[&str] = &[
+    "entity.name.type",
+    "support.type",
+    "variable",
+    "string",
+    "markup.underline.link",
+    "entity.name.function",
+    "entity.name.tag",
+    "markup.inserted",
+    "markup.deleted",
+    "invalid",
+    "constant.numeric",
+    "constant",
+    "comment",
+    "constant.other",
+    "markup.heading",
+    "entity.name.section",
+    "storage.modifier",
+    "keyword.operator",
+];
+
 /// Where an item of the status line sits: `left-1` to `right-9`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AgentStatusLinePlace {
@@ -246,12 +270,15 @@ impl AgentStatusLinePlace {
     }
 }
 
-/// Codex's defaults.
-const DEFAULT_STATUS_LINE: [&str; 4] = [
+/// Codex's defaults, with the counts at the right of the second row, where
+/// the footer used to keep them of its own.
+const DEFAULT_STATUS_LINE: [&str; 6] = [
     "model-with-reasoning",
-    "background-tasks",
     "current-dir",
     "session-title",
+    "terminals:right-2",
+    "agents:right-2",
+    "warnings:right-2",
 ];
 const DEFAULT_TERMINAL_TITLE: [&str; 3] = ["activity", "session-title", "project-name"];
 

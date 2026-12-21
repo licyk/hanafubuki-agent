@@ -2,13 +2,14 @@
 
 //! `/statusline [items] [--colors|--no-colors]`: with no argument, the
 //! settings center at the status line's page, the setup view, which saves
-//! `tui.statusLine` and `tui.statusLineColors`; with arguments, the status
-//! line of this run only (Codex's `chatwidget/status_surface_commands.rs`).
+//! `tui.statusLine`, `tui.statusLineColors`, `tui.statusLineOverflow` and
+//! `tui.statusLinePalette`; with arguments, the status line of this run only
+//! (Codex's `chatwidget/status_surface_commands.rs`).
 
 use super::{CommandContext, CommandSpec};
 use crate::app_event::AppEvent;
+use crate::appearance::editor::StatusLineEditor;
 use crate::appearance::items::StatusLineItem;
-use crate::appearance::setup::status_line_setup;
 use crate::appearance::{known_ids, AppearanceEvent};
 use crate::history_cell;
 use crate::settings_center::{Attach, PageOverride};
@@ -39,7 +40,10 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
     // `/statusline palette`: an item's colour, from the items and colours
     // offered, or typed in.
     if args == "palette" {
-        let view = crate::appearance::palette::PaletteView::new(context.app_event_tx());
+        let view = crate::appearance::palette::PaletteView::new(
+            context.app_event_tx(),
+            context.appearance().palette_entries().to_vec(),
+        );
         return context.show_view(Box::new(view));
     }
     match parse(args) {
@@ -49,7 +53,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
 }
 
 fn open(context: &mut CommandContext<'_>, _record: Option<&str>) {
-    let view = status_line_setup(context.appearance(), context.app_event_tx());
+    let view = StatusLineEditor::new(context.appearance(), context.app_event_tx());
     context.show_view(Box::new(view));
 }
 

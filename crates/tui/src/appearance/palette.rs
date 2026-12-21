@@ -1,11 +1,13 @@
 //! `/statusline palette`: one item's colour. The item is picked from the
 //! status line's own ids or typed in, then the colour from the sixteen ANSI
-//! names or typed as `#rrggbb`. The choice is saved as one
+//! names, a theme scope, or typed as `#rrggbb`. The choice is saved as one
 //! `tui.statusLinePalette` entry, `<item>:<color>`.
 
 use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::layout::Rect;
+
+use hanafubuki_agent_settings_types::STATUS_LINE_SCOPES;
 
 use super::items::{StatusLineItem, SurfaceItem};
 use super::AppearanceEvent;
@@ -43,13 +45,43 @@ pub(crate) const COLOR_NAMES: &[&str] = &[
     "white",
 ];
 
+/// A colour the palette offers: an ANSI name or a theme scope, as the
+/// setting writes it.
+pub(crate) fn offered_colors() -> Vec<String> {
+    COLOR_NAMES
+        .iter()
+        .map(|name| (*name).to_string())
+        .chain(STATUS_LINE_SCOPES.iter().map(|scope| format!("@{scope}")))
+        .collect()
+}
+
+/// A palette entry's colour: one fixed for the terminal, or a theme scope
+/// resolved against the theme in use, so it follows a change of theme.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum PaletteColor {
+    Fixed(ratatui::style::Color),
+    Scope(String),
+}
+
+impl PaletteColor {
+    /// The colour as the theme in use has it.
+    pub(crate) fn resolve(&self) -> Option<ratatui::style::Color> {
+        match self {
+            Self::Fixed(color) => Some(*color),
+            Self::Scope(scope) => {
+                crate::render::highlight::foreground_for_scopes(&[scope.as_str()])
+            }
+        }
+    }
+}
+
 /// `tui.statusLinePalette`'s entries as a colour per item id, with the
 /// entries this interface cannot read: an item it does not know, or a
-/// colour that is neither a name nor `#rrggbb`.
+/// colour that is neither a name, a scope nor `#rrggbb`.
 pub(crate) fn parse(
     entries: &[String],
 ) -> (
-    std::collections::BTreeMap<String, ratatui::style::Color>,
+    std::collections::BTreeMap<String, PaletteColor>,
     Vec<String>,
 ) {
     let mut palette = std::collections::BTreeMap::new();
@@ -74,6 +106,8 @@ pub(crate) fn parse(
 
 pub(crate) struct PaletteView {
     tx: AppEventSender,
+    /// The palette as it stands, so saving one entry keeps the others.
+    current: Vec<String>,
     stage: Stage,
     complete: bool,
 }
@@ -92,8 +126,9 @@ enum Stage {
 }
 
 impl PaletteView {
-    pub(crate) fn new(tx: AppEventSender) -> Self {
+    pub(crate) fn new(tx: AppEventSender, current: Vec<String>) -> Self {
         Self {
+            current,
             stage: Stage::Item(item_list(tx.clone())),
             tx,
             complete: false,
@@ -110,17 +145,26 @@ impl PaletteView {
     fn save(&mut self, item: String, color: String) {
         if parse_color(&color).is_none() {
             if let Stage::ColorText { form, .. } = &mut self.stage {
-                form.set_error(COLOR, "A colour is one of the listed names, or `#rrggbb`.");
+                form.set_error(COLOR, "A colour is an ANSI name, `#rrggbb`, or `@scope`.");
             }
             return;
         }
+        // One entry changes; the others the file has stay as they are.
+        let entry = format!("{item}:{color}");
+        let mut palette: Vec<String> = self
+            .current
+            .iter()
+            .filter(|entry| entry.rsplit_once(':').is_none_or(|(id, _)| id != item))
+            .cloned()
+            .collect();
+        palette.push(entry);
         self.tx
             .send(AppEvent::Appearance(AppearanceEvent::StatusLine {
                 items: None,
                 colors: None,
                 positions: None,
                 overflow: None,
-                palette: Some(vec![format!("{item}:{color}")]),
+                palette: Some(palette),
                 save: true,
             }));
         self.complete = true;
@@ -172,13 +216,14 @@ fn color_row(name: &str) -> SelectionItem {
 fn typed_color_row() -> SelectionItem {
     SelectionItem {
         name: "Type a colour…".to_string(),
-        description: Some("`#rrggbb`, or a name this list does not have".to_string()),
+        description: Some("`#rrggbb`, a name, or `@scope` this list does not have".to_string()),
         ..Default::default()
     }
 }
 
 fn color_list(tx: &AppEventSender, item: &str) -> ListSelectionView {
-    let items = COLOR_NAMES
+    let colors = offered_colors();
+    let items = colors
         .iter()
         .map(|name| color_row(name))
         .chain(std::iter::once(typed_color_row()))
@@ -186,7 +231,9 @@ fn color_list(tx: &AppEventSender, item: &str) -> ListSelectionView {
     ListSelectionView::new(
         SelectionViewParams {
             title: Some(TITLE.to_string()),
-            subtitle: Some(format!("Which colour for {item}?")),
+            subtitle: Some(format!(
+                "Which colour for {item}? A name is fixed; @scope follows the theme."
+            )),
             items,
             is_searchable: true,
             ..Default::default()
@@ -215,7 +262,7 @@ fn color_form(item: &str, value: &str) -> FormView {
         ],
     )
     .with_subtitle(format!(
-        "The colour for {item}: one of the ANSI names, or `#rrggbb`."
+        "The colour for {item}: an ANSI name, `#rrggbb`, or a theme scope as `@entity.name.type`."
     ))
 }
 
@@ -256,12 +303,12 @@ impl BottomPaneView for PaletteView {
                 let selected = list.take_last_selected_index();
                 let item = item.clone();
                 match selected {
-                    Some(index) => match COLOR_NAMES.get(index) {
+                    Some(index) => match offered_colors().get(index) {
                         Some(name) => {
-                            let color = (*name).to_string();
+                            let color = name.clone();
                             self.save(item, color);
                         }
-                        None if index == COLOR_NAMES.len() => {
+                        None if index == offered_colors().len() => {
                             self.stage = Stage::ColorText {
                                 form: Box::new(color_form(&item, "")),
                                 item,
@@ -317,10 +364,19 @@ impl Renderable for PaletteView {
     }
 }
 
-/// The colour `value` names: one of the sixteen ANSI names, or `#rrggbb`;
-/// `None` for anything else, which the caller warns of and leaves to the
-/// theme.
-pub(super) fn parse_color(value: &str) -> Option<ratatui::style::Color> {
+/// The colour `value` names: one of the sixteen ANSI names, `#rrggbb`, or a
+/// theme scope as `@scope`; `None` for anything else, which the caller warns
+/// of and leaves to the theme.
+pub(super) fn parse_color(value: &str) -> Option<PaletteColor> {
+    if let Some(scope) = value.strip_prefix('@') {
+        return (!scope.is_empty()).then(|| PaletteColor::Scope(scope.to_string()));
+    }
+    parse_fixed_color(value).map(PaletteColor::Fixed)
+}
+
+/// The fixed colour `value` names: one of the sixteen ANSI names, or
+/// `#rrggbb`; `None` for anything else.
+fn parse_fixed_color(value: &str) -> Option<ratatui::style::Color> {
     use ratatui::style::Color;
     let named = match value.to_ascii_lowercase().as_str() {
         "black" => Color::Black,

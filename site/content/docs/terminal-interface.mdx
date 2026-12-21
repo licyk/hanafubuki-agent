@@ -989,17 +989,18 @@ flowchart TD
 
 输入框下方的底栏显示状态栏：关于会话的若干项目，以 `·` 分隔。还没有值的项目不显示：不在 Git 仓库中时没有分支，会话有标题之前没有标题。`tui.statusLineColors` 为真时，每个项目取主题中的颜色；否则整行变暗。
 
-项目可以指定自己的位置，在 `tui.statusLine` 里写作 `model:right-2`：底栏的第 `1` 到 `9` 行，左端或右端。只写 ID 时在第一行左侧。在 `/statusline` 的设置页里，`l` 和 `r` 把高亮的项目放到左端或右端，`1` 到 `9` 放到对应的行，`p` 在四个角之间循环；`o` 循环切换溢出规则，列表下方的按键说明会列出这些键。按键说明上方的预览按底栏的实际布局逐行绘制，所以按 Enter 保存之前就能看到按键的效果。一行放不下同一个位置上的内容时，由 `tui.statusLineOverflow` 决定：`wrap-all`（默认）两侧都换行，`wrap-left` 保留右侧的行并把左侧换到它下面，`truncate` 在右侧开始处截断左侧。
+项目可以指定自己的位置，在 `tui.statusLine` 里写作 `model:right-2`：底栏的第 `1` 到 `9` 行，左端或右端。只写 ID 时在第一行左侧。在 `/statusline` 的编辑器里，`l` 和 `r` 把高亮的项目放到左端或右端，`1` 到 `9` 放到对应的行，`p` 在四个角之间循环；`c` 选择它的颜色，`0` 恢复主题色，`o` 循环切换溢出规则，列表下方的按键说明会列出这些键。列表下方的预览按底栏的实际布局逐行绘制，所以按 Enter 保存之前就能看到按键的效果。一行放不下同一个位置上的内容时，由 `tui.statusLineOverflow` 决定：`wrap-all`（默认）两侧都换行，`wrap-left` 保留右侧的行并把左侧换到它下面，`truncate` 在右侧开始处截断左侧。比底栏还宽的状态行按项目边界换行，从不拆开单个项目，所以计数或项目不会被切成两半；放不下整项的那一行，该项没有点击区域。
 
-项目的颜色来自主题；`tui.statusLinePalette` 可以逐项覆盖（`model:cyan`、`context-window:#ff8800`）。`/statusline palette` 无需手写即可编辑一项：从状态栏自己的项目 id 中选，或直接输入一个，然后从十六个颜色名中选，或输入 `#rrggbb`。颜色是十六个 ANSI 名称之一（`black` 到 `white`，另有 `gray` 和 `light*`），或 `#rrggbb`；无法读取的条目会被忽略并给出警告。`--no-colors` 仍会把整行变暗，与调色板无关。
+项目的颜色来自主题；`tui.statusLinePalette` 可以逐项覆盖（`model:cyan`、`context-window:#ff8800`）。在 `/statusline` 的编辑器里对高亮的项目按 `c` 即可设置：从十六个 ANSI 名称（`black` 到 `white`，另有 `gray` 和 `light*`）中选，选一个主题作用域如 `@entity.name.type`，或直接输入其中一种或 `#rrggbb`；按 `0` 删除该条目，恢复主题色。作用域随主题切换而改变；`model:@entity.name.type` 与 `model` 项目自己的强调色相同。无法读取的条目会被忽略并给出警告。`/statusline palette` 不打开编辑器也能做同样的事：从状态栏自己的项目 id 中选，或直接输入一个，然后选择或输入颜色。`--no-colors` 仍会把整行变暗，与调色板无关。
 
-第二行右侧是各项计数，形如 `2 terminals · 1 agent · 3 warnings`，按此顺序，为零的项不显示，全为零时整块为空。点击其中一项会打开它对应的地方：终端和 Agent 打开 `/tasks` 的相应页签，警告打开 `/warnings`。警告就是 `/warnings` 会列出的那些，忽略一条后计数随之减少。
+计数和其他项目一样是状态栏的项目：`terminals`、`agents` 和 `warnings`，默认放在第二行右侧（形如 `2 terminals · 1 agent · 3 warnings`，按此顺序）。为零的项不显示，不显示的项目不可点击；有值时点击会打开它对应的地方：终端和 Agent 打开 `/tasks` 的相应页签，警告打开 `/warnings`。既然是项目，它们和其他项目一样可以设置位置、颜色和调色板条目。警告就是 `/warnings` 会列出的那些，忽略一条后计数随之减少。
 
 | 项目                                         | 显示                                                                                                         |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `model`                                      | 模型                                                                                                         |
 | `model-with-reasoning`                       | 模型及其推理强度（默认显示）                                                                                 |
-| `background-tasks`                           | 保留为设置项，但状态行不再显示它：运行中的终端、Agent 和警告计数是底栏的第二行，各自可点击，都没有时该项为空 |
+| `terminals`、`agents`                        | `1 terminal`、`2 agents`：运行中的终端和 Agent（都没有时不显示）；点击打开 `/tasks` 对应页签。默认在第二行右侧 |
+| `warnings`                                   | `3 warnings`：`/warnings` 会列出的警告（没有时不显示）；点击打开 `/warnings`。默认在第二行右侧 |
 | `reasoning`                                  | 推理强度                                                                                                     |
 | `current-dir`                                | 工作目录，主目录写作 `~`（默认显示）                                                                         |
 | `git-branch`                                 | 第一个工作区目录检出的分支，分离状态时是短提交号，从 `.git` 读取                                             |
@@ -1017,6 +1018,7 @@ flowchart TD
 | `goal`                                       | `Goal: 目标 (状态)`，会话设有目标时显示                                                                      |
 | `compression`                                | `3 blocks, 42K saved`：[分层压缩](#compression)的活动块数和折叠所替换的 token 数，会话运行过它之后显示       |
 | `role`                                       | `Role: 名字`，会话有 `default` 以外的[角色](#role)时显示                                                     |
+| `advisor`                                    | `Advisor 2/5`：[advisor](#advisor) 的咨询次数和可选上限（未激活且没有咨询时不显示）                                    |
 
 终端标题（OSC 0）有自己的项目，以 `|` 连接；默认是旋转指示、会话标题和项目名称。
 
@@ -1031,7 +1033,7 @@ flowchart TD
 | `model`         | 模型                 |
 | `task-progress` | `Tasks 2/5`          |
 
-- 不带参数的 `/statusline` 或 `/title` 在[设置中心](#config)打开它的设置页面：上下键移动，空格打开或关闭高亮的项目，左右键调整它的顺序，Enter 保存（`tui.statusLine` 和 `tui.statusLineColors`，或 `tui.terminalTitle`），Esc 取消。状态栏的设置界面预览这一行，会话还没有的值用示例代替。标题的设置界面打开期间直接设置终端标题；Esc 会恢复原来的标题。
+- 不带参数的 `/statusline` 或 `/title` 在[设置中心](#config)打开它的设置页面：上下键移动，空格打开或关闭高亮的项目，左右键调整它的顺序，Enter 保存，Esc 取消。状态栏的编辑器保存 `tui.statusLine`、`tui.statusLineColors`、`tui.statusLineOverflow` 和 `tui.statusLinePalette`，每一行用它的颜色显示该项；预览里的会话还没有的值用示例代替。标题的设置界面保存 `tui.terminalTitle`，打开期间直接设置终端标题；Esc 会恢复原来的标题。
 - 带参数时只对本次运行有效，不会保存。`/statusline git-branch context-remaining` 按这个顺序显示这些项目；`--colors` 和 `--no-colors` 打开或关闭颜色。`/title app-name model` 设置标题的项目；`/title --clear` 把标题交还给终端。不认识的项目会被拒绝，并列出所有项目。
 - `[tui]` 中界面不认识的项目会被忽略，每个都产生一条[警告](#warnings)。
 - 标题写入前会清理：删除控制字符和不可见的或双向文本格式字符，连续空白合并为一个空格，最长 240 个字符。在 GNU Screen 中（设置了 `STY`）只使用 ASCII。

@@ -1,11 +1,12 @@
 ---
 source: crates/tui/src/app/tests/wake.rs
+assertion_line: 153
 expression: harness.bottom_rows(7)
 ---
-Waiting for 1 agent — resumes by itself · /tasks                                                    
-
+ 
 
 › Ask the Agent to do anything
-
+ 
   Main agent · fixture-model · /project · Delegate the count.
-  ← for agents · ? for shortcuts                                                             1 agent
+                                                                                             1 agent
+  ← for agents · ? for shortcuts

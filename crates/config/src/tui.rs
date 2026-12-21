@@ -23,7 +23,9 @@ const TUI: &str = "tui";
 const STATUS_LINE_ITEMS: &[&str] = &[
     "model",
     "model-with-reasoning",
-    "background-tasks",
+    "terminals",
+    "agents",
+    "warnings",
     "reasoning",
     "current-dir",
     "git-branch",
@@ -73,6 +75,7 @@ pub use hanafubuki_agent_settings_types::{
     AgentResumeCwd, AgentRightClickPaste, AgentScrollbackMouse, AgentStatusLineOverflow,
     AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset,
     AgentTuiRendering, AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
+    STATUS_LINE_SCOPES,
 };
 
 /// The keys it changes, as the `[tui]` table of `config.toml`.
@@ -121,6 +124,11 @@ pub(crate) fn section() -> SettingsSection {
         colors: STATUS_LINE_COLORS
             .iter()
             .map(|color| SettingChoice::new(*color, *color))
+            .chain(
+                STATUS_LINE_SCOPES
+                    .iter()
+                    .map(|scope| SettingChoice::new(format!("@{scope}"), format!("@{scope}"))),
+            )
             .collect(),
     };
     let at_launch = |spec: SettingSpec| SettingSpec {
@@ -242,7 +250,7 @@ pub(crate) fn section() -> SettingsSection {
                     "Status line palette",
                     palette(),
                 ),
-                "Per-item colors for the status line, each `id:color` (one of the sixteen ANSI names, or #rrggbb); an item without one keeps the theme's",
+                "Per-item colors for the status line, each `id:color`: one of the sixteen ANSI names, #rrggbb, or a theme scope as @entity.name.type that follows the theme; an item without one keeps the theme's",
             ),
             described(
                 SettingSpec::new("tui.terminalTitle", "Terminal title", items()),

@@ -1,19 +1,38 @@
 ---
 source: crates/tui/src/bottom_pane/footer/tests.rs
+assertion_line: 827
 expression: "frames.join(\"\\n\")"
 ---
 80 columns
-  ← for agents · ? for shortcuts              1 terminal · 2 agents · 3 warnings
-  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^              ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
+                                              1 terminal · 2 agents · 3 warnings
+                                              ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
+  ← for agents · ? for shortcuts
+  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^
 29 columns
+  1 terminal · 2 agents
+  ^^^^^^^^^^   ^^^^^^^^
+  3 warnings
+  ^^^^^^^^^^
+
+
   ← for agents
   ^^^^^^^^^^^^
   ? for shortcuts
   ^^^^^^^^^^^^^^^
 52 columns
-  ← for agents ·  1 terminal · 2 agents · 3 warnings
-  ^^^^^^^^^^^^    ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
+                  1 terminal · 2 agents · 3 warnings
+                  ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
+  ← for agents · ? for shortcuts
+  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^
 12 columns
+
+
+  1 terminal
+  ^^^^^^^^^^
+  2 agents
+  ^^^^^^^^
+  3 warnings
+  ^^^^^^^^^^
   ← for
   ^^^^^
   agents
@@ -23,7 +42,7 @@ expression: "frames.join(\"\\n\")"
   shortcuts
   ^^^^^^^^^
 43 columns
-  1 terminal · 2 agents · 3 warnings
-  ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
+         1 terminal · 2 agents · 3 warnings
+         ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
   enter steer · tab queue
   ^^^^^^^^^^^   ^^^^^^^^^

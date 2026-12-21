@@ -9,34 +9,33 @@
 //! for this run only, and a setup view saves them (Codex's
 //! `chatwidget/status_surfaces.rs` and `status_surface_commands.rs`).
 
+pub(crate) mod editor;
 pub(crate) mod items;
 pub(crate) mod palette;
 pub(crate) mod setup;
 pub(crate) mod terminal_title;
 pub(crate) mod theme_picker;
+pub(crate) mod values;
 
 use std::time::Instant;
 
-use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
 use hanafubuki_agent_settings_types::{
     AgentStatusLineOverflow, AgentStatusLinePlace, AgentTuiPreferences,
 };
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
 
-use crate::agent_bridge::{SessionStatus, UsageSummary};
-use crate::history_cell::{format_tokens_compact, permission_mode_name};
+use crate::agent_bridge::SessionStatus;
+use crate::bottom_pane::footer::FooterTarget;
 use crate::render::highlight::foreground_for_scopes;
 use crate::update_notice::TuiUpdateNotice;
 use items::{parse_items, StatusLineItem, SurfaceItem, TerminalTitleItem};
 
 const STATUS_LINE_SEPARATOR: &str = " · ";
-const APP_NAME: &str = "hanafubuki-agent";
+pub(crate) const APP_NAME: &str = "hanafubuki-agent";
 /// Braille dots, one frame per tenth of a second.
 const SPINNER_FRAMES: [&str; 10] = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 pub(crate) const SPINNER_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
-/// The longest goal objective the status line shows.
-const GOAL_CHARS: usize = 40;
 
 /// What a command or a setup view changed, for the app to apply and, when
 /// `save` says so, to write into `[tui]`.
@@ -67,7 +66,7 @@ pub(crate) enum AppearanceEvent {
     UpdateNotice(Option<TuiUpdateNotice>),
 }
 
-/// One count the footer's right side shows, and what a click on it opens.
+/// What a click on a status line item opens: the counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SideItem {
     Terminals,
@@ -75,42 +74,66 @@ pub(crate) enum SideItem {
     Warnings,
 }
 
-/// A count, and the word after it, `1 agent` or `3 agents`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct SideCount {
-    pub(crate) item: SideItem,
-    pub(crate) count: usize,
-    singular: &'static str,
-    plural: &'static str,
+/// One piece of the status line as drawn: its text and style, and what a
+/// click on it opens (`None` for an item that opens nothing). The separator
+/// before an item is part of its piece, so a wrapped row never starts with
+/// one; `target_from` is where in the piece's text, in bytes, the item's own
+/// text starts, and the click box begins there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StatusSpan {
+    pub(crate) span: Span<'static>,
+    pub(crate) target: Option<FooterTarget>,
+    pub(crate) target_from: usize,
 }
 
-impl SideCount {
-    pub(crate) fn new(
-        item: SideItem,
-        count: usize,
-        singular: &'static str,
-        plural: &'static str,
-    ) -> Self {
+impl StatusSpan {
+    /// A piece nothing opens.
+    pub(crate) fn plain(span: Span<'static>) -> Self {
         Self {
-            item,
-            count,
-            singular,
-            plural,
+            span,
+            target: None,
+            target_from: 0,
         }
     }
 
-    /// The count and its word, `3 agents`.
-    pub(crate) fn text(&self) -> String {
-        format!(
-            "{} {}",
-            self.count,
-            if self.count == 1 {
-                self.singular
-            } else {
-                self.plural
-            }
-        )
+    /// Puts `text` before the piece, before what a click on it opens.
+    pub(crate) fn prepend(&mut self, text: &str) {
+        self.span.content = format!("{text}{}", self.span.content).into();
+        self.target_from += text.len();
     }
+
+    /// An item's text in `style`, after the separator `before` when it is
+    /// not the first, opening `target` when clicked.
+    pub(crate) fn item(
+        before: bool,
+        text: String,
+        style: Style,
+        target: Option<FooterTarget>,
+    ) -> Self {
+        let separator = if before { STATUS_LINE_SEPARATOR } else { "" };
+        Self {
+            span: Span::styled(format!("{separator}{text}"), style),
+            target,
+            target_from: separator.len(),
+        }
+    }
+}
+
+impl From<Span<'static>> for StatusSpan {
+    fn from(span: Span<'static>) -> Self {
+        Self::plain(span)
+    }
+}
+
+/// One side of a status row: its pieces, empty when nothing is to show.
+pub(crate) type StatusPieces = Vec<StatusSpan>;
+
+/// A row of the status line: its left side, and what sits at its right
+/// edge, which may be nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct StatusRow {
+    pub(crate) left: StatusPieces,
+    pub(crate) right: Option<StatusPieces>,
 }
 
 /// The settings and what they show.
@@ -125,7 +148,10 @@ pub(crate) struct Appearance {
     overflow: AgentStatusLineOverflow,
     status_line_colors: bool,
     /// The colour `tui.statusLinePalette` gives an item, by its id.
-    palette: std::collections::BTreeMap<String, ratatui::style::Color>,
+    palette: std::collections::BTreeMap<String, palette::PaletteColor>,
+    /// The palette's entries as written, for the palette view to change one
+    /// and keep the others.
+    palette_entries: Vec<String>,
     terminal_title: Vec<TerminalTitleItem>,
     title_preview: Option<Vec<TerminalTitleItem>>,
     values: SurfaceValues,
@@ -151,21 +177,29 @@ impl Appearance {
     /// they name that this interface does not know.
     pub(crate) fn new(preferences: &AgentTuiPreferences, directory: String) -> (Self, Vec<String>) {
         // An item may carry its place after a colon (`model:right-2`), which
-        // the one setting then holds beside the id.
+        // the one setting then holds beside the id. An extension's id has a
+        // colon of its own (`pkg@local:guide`), so the place is the part
+        // after the last colon only when that part names one.
         let mut ids = Vec::new();
         let mut places = Vec::new();
         let mut bad_places = Vec::new();
         for entry in &preferences.status_line {
+            if let Some(item) = StatusLineItem::parse(entry) {
+                ids.push(item.id().to_string());
+                continue;
+            }
             match entry.rsplit_once(':') {
                 Some((id, place)) => match AgentStatusLinePlace::parse(place) {
-                    Some(place) if id.contains(':') || StatusLineItem::parse(id).is_some() => {
+                    Some(place) if StatusLineItem::parse(id).is_some() || id.contains(':') => {
                         ids.push(id.to_string());
                         places.push((id.to_string(), place));
                     }
-                    _ if StatusLineItem::parse(id).is_none() && !id.contains(':') => {
-                        ids.push(entry.clone())
+                    // A known item with a place that does not parse: the
+                    // entry is ignored whole, and said so.
+                    Some(_) | None if StatusLineItem::parse(id).is_some() => {
+                        bad_places.push(entry.clone())
                     }
-                    _ => bad_places.push(entry.clone()),
+                    Some(_) | None => ids.push(entry.clone()),
                 },
                 None => ids.push(entry.clone()),
             }
@@ -217,6 +251,7 @@ impl Appearance {
             overflow: preferences.status_line_overflow,
             status_line_colors: preferences.status_line_colors,
             palette,
+            palette_entries: preferences.status_line_palette.clone(),
             terminal_title,
             title_preview: None,
             values: SurfaceValues {
@@ -250,6 +285,20 @@ impl Appearance {
 
     pub(crate) fn status_line_colors(&self) -> bool {
         self.status_line_colors
+    }
+
+    /// The palette's entries as written, `id:color` each.
+    pub(crate) fn palette_entries(&self) -> &[String] {
+        &self.palette_entries
+    }
+
+    /// The first row's left side as one line, for the tests' assertions;
+    /// `None` with nothing to show.
+    #[cfg(test)]
+    pub(crate) fn status_line(&self) -> Option<Line<'static>> {
+        self.status_rows()
+            .first()
+            .and_then(|row| (!row.left.is_empty()).then(|| pieces_line(&row.left)))
     }
 
     pub(crate) fn terminal_title_items(&self) -> &[TerminalTitleItem] {
@@ -293,6 +342,7 @@ impl Appearance {
                 }
                 if let Some(palette) = palette {
                     self.palette = palette::parse(&palette).0;
+                    self.palette_entries = palette;
                 }
             }
             AppearanceEvent::TerminalTitle { items, .. } => {
@@ -350,82 +400,52 @@ impl Appearance {
         self.overflow
     }
 
-    pub(crate) fn right_status(&self) -> Option<Line<'static>> {
-        self.status_at(1, true)
-    }
-
-    pub(crate) fn further_rows(&self) -> Vec<(Line<'static>, Option<Line<'static>>)> {
-        (2..=self.rows())
-            .filter_map(|row| {
-                let left = self.status_at(row, false);
-                let right = self.status_at(row, true);
-                (left.is_some() || right.is_some()).then(|| (left.unwrap_or_default(), right))
-            })
-            .collect()
-    }
-
-    fn status_at(&self, row: u8, right: bool) -> Option<Line<'static>> {
+    /// The pieces at `place`, in the order of `tui.statusLine`, coloured and
+    /// with their click targets; empty when no item there has a value.
+    fn pieces_at(&self, place: AgentStatusLinePlace) -> StatusPieces {
         status_line(
-            &self.placed(AgentStatusLinePlace { row, right }),
+            &self.placed(place),
             self.status_line_colors,
-            &self.palette,
+            &|id| {
+                self.palette
+                    .get(id)
+                    .and_then(palette::PaletteColor::resolve)
+            },
             |item| self.values.status_value(item),
         )
+        .unwrap_or_default()
     }
 
-    /// The status line under the composer; `None` with no item to show.
-    pub(crate) fn status_line(&self) -> Option<Line<'static>> {
-        let mut line = self.status_at(1, false).unwrap_or_default();
-        if let Some(status) = &self.values.status {
-            let mut spans = vec![ratatui::text::Span::raw(
-                crate::text_formatting::strip_terminal_controls(&status.agent_label),
-            )];
-            if !line.spans.is_empty() {
-                spans.push(" · ".into());
-            }
-            if !self.status_line_colors {
-                for span in &mut spans {
-                    span.style = span.style.dim();
+    /// The status rows under the composer, from the first, each with its left
+    /// side and what sits at its right. The first row starts with the
+    /// session's label, before its items.
+    pub(crate) fn status_rows(&self) -> Vec<StatusRow> {
+        (1..=self.rows())
+            .map(|row| {
+                let mut left = self.pieces_at(AgentStatusLinePlace { row, right: false });
+                if row == 1 {
+                    if let Some(status) = &self.values.status {
+                        let label =
+                            crate::text_formatting::strip_terminal_controls(&status.agent_label);
+                        let label = if self.status_line_colors {
+                            Span::raw(label)
+                        } else {
+                            Span::raw(label).dim()
+                        };
+                        let mut pieces = vec![StatusSpan::plain(label)];
+                        if let Some(first) = left.first_mut() {
+                            first.prepend(STATUS_LINE_SEPARATOR);
+                        }
+                        pieces.append(&mut left);
+                        left = pieces;
+                    }
                 }
-            }
-            spans.append(&mut line.spans);
-            line.spans = spans;
-        }
-        (!line.spans.is_empty()).then_some(line)
-    }
-
-    /// The footer's counts, under the composer: each running terminal, then
-    /// each agent, then the warnings `/warnings` would list; `None` while
-    /// there is none of any.
-    pub(crate) fn side_counts(&self) -> Vec<SideCount> {
-        let background = self
-            .values
-            .status
-            .as_ref()
-            .and_then(|status| status.tree_background.as_ref());
-        let mut counts = Vec::new();
-        if let Some(background) = background {
-            counts.push(SideCount::new(
-                SideItem::Terminals,
-                background.work.terminals,
-                "terminal",
-                "terminals",
-            ));
-            counts.push(SideCount::new(
-                SideItem::Agents,
-                background.work.agents,
-                "agent",
-                "agents",
-            ));
-        }
-        counts.push(SideCount::new(
-            SideItem::Warnings,
-            self.values.warnings,
-            "warning",
-            "warnings",
-        ));
-        counts.retain(|count| count.count > 0);
-        counts
+                StatusRow {
+                    left,
+                    right: non_empty(self.pieces_at(AgentStatusLinePlace { row, right: true })),
+                }
+            })
+            .collect()
     }
 
     /// The terminal's title at `now` (the spinner's frame); empty with no
@@ -442,166 +462,24 @@ impl Appearance {
     }
 }
 
-impl SurfaceValues {
-    pub(crate) fn status_value(&self, item: StatusLineItem) -> Option<String> {
-        let status = self.status.as_ref();
-        let usage = status.and_then(|status| status.usage.as_ref());
-        let effort = status.and_then(|status| status.reasoning_effort.clone());
-        let model = status.map_or(&self.model, |status| &status.model);
-        match item {
-            StatusLineItem::Model => Some(model.clone()).filter(|model| !model.is_empty()),
-            StatusLineItem::ModelWithReasoning => {
-                let model = Some(model.clone()).filter(|model| !model.is_empty())?;
-                Some(match effort {
-                    Some(effort) => format!("{model} {effort}"),
-                    None => model,
-                })
-            }
-            StatusLineItem::Reasoning => effort,
-            StatusLineItem::BackgroundTasks => {
-                // The counts are the footer's second row now
-                // ([`Appearance::side_line`]); the item is kept so the
-                // setting still names it, and shows nothing here.
-                None
-            }
-            StatusLineItem::CurrentDir => Some(display_directory(&self.directory)),
-            StatusLineItem::GitBranch => status.and_then(|status| status.git_branch.clone()),
-            StatusLineItem::ContextRemaining => {
-                context_percent_used(usage).map(|used| format!("Context {}% left", 100 - used))
-            }
-            StatusLineItem::ContextUsed => {
-                context_percent_used(usage).map(|used| format!("Context {used}% used"))
-            }
-            StatusLineItem::ContextWindow => usage
-                .and_then(|usage| usage.context)
-                .map(|(_, window)| format!("Context {}", format_tokens_compact(window))),
-            StatusLineItem::ContextUsedTokens => usage
-                .and_then(|usage| usage.context)
-                .map(|(used, _)| format!("{} used", format_tokens_compact(used))),
-            StatusLineItem::ContextLeftTokens => {
-                usage.and_then(|usage| usage.context).map(|(used, window)| {
-                    format!(
-                        "{} left",
-                        format_tokens_compact(window.saturating_sub(used))
-                    )
-                })
-            }
-            StatusLineItem::CacheHitRate => {
-                let usage = usage.filter(|usage| usage.cache_reported)?;
-                let total = usage.last_input_tokens.max(1);
-                let rate = usage.cache_read_tokens.saturating_mul(100) / total;
-                Some(format!("Cache {rate}% hit"))
-            }
-            StatusLineItem::CacheHitTokens => {
-                let usage = usage.filter(|usage| usage.cache_reported)?;
-                Some(format!(
-                    "Cache {} read",
-                    format_tokens_compact(usage.cache_read_tokens)
-                ))
-            }
-            StatusLineItem::CacheMissTokens => {
-                let usage = usage.filter(|usage| usage.cache_reported)?;
-                // The prompt total is uncached input plus what the cache
-                // read and wrote, so the rest is what it did not answer.
-                let miss = usage
-                    .last_input_tokens
-                    .saturating_sub(usage.cache_read_tokens)
-                    .saturating_sub(usage.cache_write_tokens);
-                Some(format!("Cache {} uncached", format_tokens_compact(miss)))
-            }
-            StatusLineItem::UsedTokens => usage
-                .map(|usage| usage.input_tokens + usage.output_tokens)
-                .filter(|total| *total > 0)
-                .map(|total| format!("{} used", format_tokens_compact(total))),
-            StatusLineItem::TotalInputTokens => {
-                usage.map(|usage| format!("{} in", format_tokens_compact(usage.input_tokens)))
-            }
-            StatusLineItem::TotalOutputTokens => {
-                usage.map(|usage| format!("{} out", format_tokens_compact(usage.output_tokens)))
-            }
-            StatusLineItem::SessionId => status.map(|status| status.session_id.to_string()),
-            StatusLineItem::SessionTitle => self.session_title(),
-            StatusLineItem::TaskProgress => self.task_progress(),
-            StatusLineItem::PermissionMode => status
-                .and_then(|status| status.permission_mode)
-                .map(|mode: AgentPermissionMode| permission_mode_name(mode).to_string()),
-            StatusLineItem::Goal => status.and_then(|status| status.goal.as_ref()).map(|goal| {
-                let objective: String = goal.objective.chars().take(GOAL_CHARS).collect();
-                let ellipsis = if goal.objective.chars().count() > GOAL_CHARS {
-                    "…"
-                } else {
-                    ""
-                };
-                let state = format!("{:?}", goal.status).to_lowercase();
-                format!("Goal: {objective}{ellipsis} ({state})")
-            }),
-            StatusLineItem::Advisor => status
-                .and_then(|s| s.advisor.as_ref())
-                .filter(|a| a.active || a.consultations > 0)
-                .map(|a| {
-                    let budget = a.limit.map(|n| format!("/{n}")).unwrap_or_default();
-                    format!(
-                        "Advisor {}{budget}{}",
-                        a.consultations,
-                        if a.active { "" } else { " (off)" }
-                    )
-                }),
-            StatusLineItem::Role => status
-                .and_then(|status| status.role.clone())
-                .map(|role| format!("Role: {role}")),
-            StatusLineItem::Compression => {
-                status
-                    .and_then(|status| status.compression)
-                    .map(|compression| {
-                        let blocks = match compression.active_blocks {
-                            1 => "1 block".to_string(),
-                            count => format!("{count} blocks"),
-                        };
-                        format!(
-                            "{blocks}, {} saved",
-                            format_tokens_compact(compression.tokens_compressed)
-                        )
-                    })
-            }
-        }
-    }
+/// The pieces as one line, for a preview.
+pub(crate) fn pieces_line(pieces: &[StatusSpan]) -> Line<'static> {
+    Line::from(
+        pieces
+            .iter()
+            .map(|piece| piece.span.clone())
+            .collect::<Vec<_>>(),
+    )
+}
 
-    pub(crate) fn title_value(&self, item: TerminalTitleItem, now: Instant) -> Option<String> {
-        match item {
-            TerminalTitleItem::AppName => Some(APP_NAME.to_string()),
-            TerminalTitleItem::ProjectName => std::path::Path::new(&self.directory)
-                .file_name()
-                .map(|name| name.to_string_lossy().into_owned()),
-            TerminalTitleItem::CurrentDir => Some(display_directory(&self.directory)),
-            TerminalTitleItem::Activity => {
-                self.task_running.then(|| spinner_frame(now).to_string())
-            }
-            TerminalTitleItem::RunState => Some(
-                if self.task_running {
-                    "Working"
-                } else {
-                    "Ready"
-                }
-                .to_string(),
-            ),
-            TerminalTitleItem::SessionTitle => self.session_title(),
-            TerminalTitleItem::Model => self.status_value(StatusLineItem::Model),
-            TerminalTitleItem::TaskProgress => self.task_progress(),
-        }
-    }
-
-    fn session_title(&self) -> Option<String> {
-        self.status.as_ref()?.title.clone()
-    }
-
-    fn task_progress(&self) -> Option<String> {
-        let (done, total) = self.status.as_ref()?.task_progress?;
-        (total > 0).then(|| format!("Tasks {done}/{total}"))
-    }
+/// The pieces as what the footer draws, `None` when there are none.
+fn non_empty(pieces: StatusPieces) -> Option<StatusPieces> {
+    (!pieces.is_empty()).then_some(pieces)
 }
 
 /// The items with a value, joined; in the colours `palette` gives them, else
-/// the theme's, or dimmed without `colors`.
+/// the theme's, or dimmed without `colors`. The counts carry what a click on
+/// them opens.
 pub(crate) fn status_source(id: &str) -> Option<StatusLineItem> {
     use hanafubuki_agent_app_server_protocol::extensions::StatusField;
     StatusLineItem::parse(id).or_else(|| match crate::commands::directory::status_field(id)? {
@@ -614,10 +492,10 @@ pub(crate) fn status_source(id: &str) -> Option<StatusLineItem> {
 pub(crate) fn status_line(
     items: &[&str],
     colors: bool,
-    palette: &std::collections::BTreeMap<String, ratatui::style::Color>,
+    palette: &impl Fn(&str) -> Option<ratatui::style::Color>,
     value: impl Fn(StatusLineItem) -> Option<String>,
-) -> Option<Line<'static>> {
-    let mut spans: Vec<Span<'static>> = Vec::new();
+) -> Option<StatusPieces> {
+    let mut pieces = Vec::new();
     for &id in items {
         let Some(item) = status_source(id) else {
             continue;
@@ -625,23 +503,23 @@ pub(crate) fn status_line(
         let Some(text) = value(item) else {
             continue;
         };
-        if !spans.is_empty() {
-            spans.push(STATUS_LINE_SEPARATOR.dim());
-        }
         let style = if colors {
             let (scopes, fallback) = item.accent();
-            let color = palette
-                .get(id)
-                .copied()
+            let color = palette(id)
                 .or_else(|| foreground_for_scopes(scopes))
                 .unwrap_or(fallback);
             Style::default().fg(color)
         } else {
             Style::default().dim()
         };
-        spans.push(Span::styled(text, style));
+        pieces.push(StatusSpan::item(
+            !pieces.is_empty(),
+            text,
+            style,
+            item.target().map(FooterTarget::Count),
+        ));
     }
-    (!spans.is_empty()).then(|| Line::from(spans))
+    (!pieces.is_empty()).then_some(pieces)
 }
 
 /// The items with a value, joined as a title.
@@ -662,17 +540,11 @@ pub(crate) fn terminal_title_text(
     title
 }
 
-fn spinner_frame(now: Instant) -> &'static str {
+pub(crate) fn spinner_frame(now: Instant) -> &'static str {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     let start = *START.get_or_init(|| now);
     let tick = now.saturating_duration_since(start).as_millis() / SPINNER_INTERVAL.as_millis();
     SPINNER_FRAMES[(tick % SPINNER_FRAMES.len() as u128) as usize]
-}
-
-/// The share of the context window in use, when the window is known.
-fn context_percent_used(usage: Option<&UsageSummary>) -> Option<u64> {
-    let (consumed, window) = usage?.context.filter(|(_, window)| *window > 0)?;
-    Some((consumed.saturating_mul(100) / window).min(100))
 }
 
 /// The directory with the home directory written `~`.

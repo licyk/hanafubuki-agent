@@ -84,4 +84,5 @@ pub use tui::{
     AgentResumeCwd, AgentRightClickPaste, AgentScrollbackMouse, AgentStatusLineOverflow,
     AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset,
     AgentTuiRendering, AgentWelcomeTheme, MAX_PRESET_INPUT_BYTES, STATUS_LINE_ROWS,
+    STATUS_LINE_SCOPES,
 };

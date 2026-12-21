@@ -85,28 +85,6 @@ fn space_toggles_arrows_reorder_and_enter_confirms_the_order() {
 }
 
 #[test]
-fn a_callers_keys_are_said_after_the_lists_in_the_footer() {
-    let (picker, _) = picker();
-    let plain = render(&picker, 80);
-    assert!(
-        plain.contains("enter confirm · esc cancel") && !plain.contains("l/r side"),
-        "{plain}"
-    );
-
-    let with_keys = MultiSelectPicker::new(
-        "Configure Status Line".to_string(),
-        None,
-        vec![item("a", true)],
-    )
-    .with_keys_hint("l/r side · 1/2 row · p around");
-    let rendered = render(&with_keys, 140);
-    assert!(
-        rendered.contains("l/r side · 1/2 row · p around"),
-        "{rendered}"
-    );
-}
-
-#[test]
 fn escape_cancels_without_confirming() {
     let cancelled = Rc::new(RefCell::new(false));
     let sink = cancelled.clone();

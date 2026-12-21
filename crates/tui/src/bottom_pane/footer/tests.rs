@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
+use crate::appearance::{StatusRow, StatusSpan};
 use crate::keymap::Keymap;
 use insta::assert_snapshot;
 use ratatui::backend::TestBackend;
@@ -59,7 +60,7 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
         shortcut_view: ShortcutView::List,
         use_shift_enter_hint: false,
         quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
-        status_line: None,
+        rows: &[],
         goal: None,
         navigation: None,
         task_running: false,
@@ -68,14 +69,58 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
         vim: None,
         draft: DraftHints::message(false, false),
         wsl: false,
-        counts: &[],
-        right_status: None,
-        further_rows: &[],
         hits: Box::leak(Box::new(std::cell::RefCell::new(Vec::new()))),
         overflow: Overflow::default(),
     }
 }
 
+/// The status rows `rows` as the footer takes them, each its left side and
+/// its right; leaked, as the footer borrows them.
+fn status_rows(rows: &[(Line<'static>, Option<Line<'static>>)]) -> &'static [StatusRow] {
+    Box::leak(
+        rows.iter()
+            .map(|(left, right)| StatusRow {
+                left: left.spans.iter().cloned().map(StatusSpan::plain).collect(),
+                right: right
+                    .as_ref()
+                    .map(|right| right.spans.iter().cloned().map(StatusSpan::plain).collect()),
+            })
+            .collect(),
+    )
+}
+
+/// The status rows with the three counts, each a piece a click opens, at
+/// the right of their own row as the setting places them by default.
+fn count_rows(terminals: usize, agents: usize, warnings: usize) -> &'static [StatusRow] {
+    use crate::appearance::SideItem;
+    let count = |n: usize, noun: &str| {
+        (n > 0).then(|| format!("{n} {noun}{}", if n == 1 { "" } else { "s" }))
+    };
+    let counts = [
+        (count(terminals, "terminal"), SideItem::Terminals),
+        (count(agents, "agent"), SideItem::Agents),
+        (count(warnings, "warning"), SideItem::Warnings),
+    ];
+    let mut pieces: Vec<StatusSpan> = Vec::new();
+    for (text, item) in counts
+        .into_iter()
+        .filter_map(|(text, item)| text.map(|text| (text, item)))
+    {
+        pieces.push(StatusSpan::item(
+            !pieces.is_empty(),
+            text,
+            ratatui::style::Style::default().dim(),
+            Some(FooterTarget::Count(item)),
+        ));
+    }
+    Box::leak(
+        vec![StatusRow {
+            left: Vec::new(),
+            right: Some(pieces),
+        }]
+        .into_boxed_slice(),
+    )
+}
 #[test]
 fn goal_is_right_aligned_on_the_hint_row_without_shortening_the_status_line() {
     let mut goal = GoalStatus::default();
@@ -87,7 +132,12 @@ fn goal_is_right_aligned_on_the_hint_row_without_shortening_the_status_line() {
     for status_line in [None, Some(&status)] {
         let props = FooterProps {
             goal: Some(&goal),
-            status_line,
+            rows: status_rows(Box::leak(
+                status_line
+                    .map(|status| vec![(status.clone(), None)])
+                    .unwrap_or_default()
+                    .into_boxed_slice(),
+            )),
             ..props(FooterMode::ComposerEmpty)
         };
         let lines = rows(props, 100, footer_height(props, 100));
@@ -126,7 +176,12 @@ fn goal_stays_with_the_shortcut_overlay_footer_when_the_list_is_clipped() {
     for status_line in [None, Some(&status)] {
         let props = FooterProps {
             goal: Some(&goal),
-            status_line,
+            rows: status_rows(Box::leak(
+                status_line
+                    .map(|status| vec![(status.clone(), None)])
+                    .unwrap_or_default()
+                    .into_boxed_slice(),
+            )),
             ..overlay()
         };
         let small = rows(props, 32, 3);
@@ -174,24 +229,14 @@ fn overlay() -> FooterProps<'static> {
     }
 }
 
-/// The counts a session with one terminal, two agents and three warnings
-/// would show.
-fn counts() -> Vec<crate::appearance::SideCount> {
-    use crate::appearance::{SideCount, SideItem};
-    vec![
-        SideCount::new(SideItem::Terminals, 1, "terminal", "terminals"),
-        SideCount::new(SideItem::Agents, 2, "agent", "agents"),
-        SideCount::new(SideItem::Warnings, 3, "warning", "warnings"),
-    ]
-}
-
 #[test]
 fn configured_status_values_reach_the_right_edge_of_their_own_rows() {
-    let first = Line::from("branch");
-    let further = vec![(Line::from("model"), Some(Line::from("remote project")))];
+    let rows = status_rows(&[
+        (Line::default(), Some(Line::from("branch"))),
+        (Line::from("model"), Some(Line::from("remote project"))),
+    ]);
     let props = FooterProps {
-        right_status: Some(&first),
-        further_rows: &further,
+        rows,
         ..props(FooterMode::ComposerEmpty)
     };
     let lines = wrapped_footer(props, 70, u16::MAX).lines;
@@ -199,81 +244,99 @@ fn configured_status_values_reach_the_right_edge_of_their_own_rows() {
     assert!(lines[1].to_string().starts_with("model"));
     assert!(lines[1].to_string().ends_with("remote project"));
     assert_eq!(lines[0].width(), lines[1].width());
+    // The hints follow the rows.
+    assert!(lines[2].to_string().contains("for shortcuts"), "{lines:?}");
 }
 
 #[test]
-fn the_counts_sit_at_the_right_edge_of_the_hint_row() {
-    let counts = counts();
+fn the_counts_sit_at_the_right_edge_of_their_own_row_above_the_hints() {
     let props = FooterProps {
         agents_hint: true,
-        counts: &counts,
+        rows: count_rows(1, 2, 3),
         ..props(FooterMode::ComposerEmpty)
     };
     let lines = rows(props, 80, footer_height(props, 80));
-    let row = lines.last().unwrap();
     assert!(
-        row.starts_with("  ← for agents · ? for shortcuts"),
+        lines[0]
+            .trim_end()
+            .ends_with("1 terminal · 2 agents · 3 warnings"),
         "{lines:?}"
     );
+    assert_eq!(lines[0].chars().count(), 80);
     assert!(
-        row.ends_with("1 terminal · 2 agents · 3 warnings"),
+        lines[1].starts_with("  ← for agents · ? for shortcuts"),
         "{lines:?}"
     );
-    assert_eq!(row.chars().count(), 80);
-    assert_eq!(lines.len(), 1, "the counts fit beside the hints");
+    assert_eq!(lines.len(), 2, "the counts have their own row");
 }
 
 #[test]
 fn a_row_too_narrow_for_both_sides_follows_the_overflow_rule() {
-    // Wide enough for either side alone, not for both.
+    // A status row's left side and the counts at its right: wide enough for
+    // either alone, not for both.
     let width = 40;
-    let counts = counts();
+    let left = "model · ~/a/long/project";
+    let counts = count_rows(1, 2, 3);
+    let both = Box::leak(
+        vec![StatusRow {
+            left: status_rows(&[(Line::from(left), None)])[0].left.clone(),
+            right: counts[0].right.clone(),
+        }]
+        .into_boxed_slice(),
+    );
     let at = |overflow: Overflow| {
         let props = FooterProps {
             agents_hint: true,
-            counts: &counts,
+            rows: both,
             overflow,
             ..props(FooterMode::ComposerEmpty)
         };
         rows(props, width, footer_height(props, width))
     };
 
-    // Both sides move: the counts keep their row, the hints follow them.
+    // Both sides move: the left side keeps its row, the counts go under it.
     let wrapped_all = at(Overflow::WrapAll);
-    assert_eq!(wrapped_all.len(), 2, "{wrapped_all:?}");
+    assert_eq!(wrapped_all.len(), 3, "{wrapped_all:?}");
     assert!(
-        wrapped_all[0].starts_with("  ← for agents"),
+        wrapped_all[0].starts_with(&format!("  {left}")),
         "{wrapped_all:?}"
     );
     assert!(
         wrapped_all[1].trim_end().ends_with("3 warnings"),
         "{wrapped_all:?}"
     );
+    assert!(wrapped_all[2].contains("for shortcuts"), "{wrapped_all:?}");
 
-    // The right side keeps the row; the left side goes under it.
+    // The counts keep the row; the left side goes under it.
     let wrapped_left = at(Overflow::WrapLeft);
-    assert_eq!(wrapped_left.len(), 2, "{wrapped_left:?}");
+    assert_eq!(wrapped_left.len(), 3, "{wrapped_left:?}");
     assert!(
         wrapped_left[0].trim_end().ends_with("3 warnings"),
         "{wrapped_left:?}"
     );
     assert!(
-        wrapped_left[1].starts_with("  ← for agents"),
+        wrapped_left[1].starts_with(&format!("  {left}")),
+        "{wrapped_left:?}"
+    );
+    assert!(
+        wrapped_left[2].contains("for shortcuts"),
         "{wrapped_left:?}"
     );
 
-    // One row: the hints are cut where the counts begin.
+    // One row: the left side is cut where the counts begin.
     let truncated = at(Overflow::Truncate);
-    assert_eq!(truncated.len(), 1, "{truncated:?}");
+    assert_eq!(truncated.len(), 2, "{truncated:?}");
     assert!(truncated[0].ends_with("3 warnings"), "{truncated:?}");
     assert_eq!(truncated[0].chars().count(), width as usize);
+    assert!(!truncated[0].contains("directory"), "cut: {truncated:?}");
+    assert!(truncated[1].contains("for shortcuts"), "{truncated:?}");
 }
 
 #[test]
-fn no_counts_leaves_the_hint_row_as_it_was() {
+fn no_status_rows_leaves_the_hint_row_as_it_was() {
     let with_none = FooterProps {
         agents_hint: true,
-        counts: &[],
+        rows: &[],
         ..props(FooterMode::ComposerEmpty)
     };
     let plain = FooterProps {
@@ -288,17 +351,17 @@ fn no_counts_leaves_the_hint_row_as_it_was() {
 
 #[test]
 fn each_count_is_a_place_the_pointer_can_land_on() {
-    let counts = counts();
     let hits = std::cell::RefCell::new(Vec::new());
     let props = FooterProps {
         agents_hint: true,
-        counts: &counts,
+        rows: count_rows(1, 2, 3),
         hits: &hits,
         ..props(FooterMode::ComposerEmpty)
     };
     let width = 80;
     let height = footer_height(props, width);
     let shown = rows(props, width, height);
+    let texts = ["1 terminal", "2 agents", "3 warnings"];
     for (rect, item) in hits.borrow().iter() {
         let FooterTarget::Count(item) = item else {
             continue;
@@ -308,10 +371,12 @@ fn each_count_is_a_place_the_pointer_can_land_on() {
             .skip(usize::from(rect.x))
             .take(usize::from(rect.width))
             .collect::<String>();
-        assert_eq!(
-            label,
-            counts.iter().find(|c| c.item == *item).unwrap().text()
-        );
+        let expected = match item {
+            crate::appearance::SideItem::Terminals => texts[0],
+            crate::appearance::SideItem::Agents => texts[1],
+            crate::appearance::SideItem::Warnings => texts[2],
+        };
+        assert_eq!(label, expected);
     }
     draw(props, 10, height);
     assert!(
@@ -322,8 +387,8 @@ fn each_count_is_a_place_the_pointer_can_land_on() {
     );
     draw(props, width, height);
 
-    // Three pieces, left to right, each on the counts' row: the row the
-    // counts were drawn on, one up from the bottom.
+    // Three pieces, left to right, each on the counts' row: the first row,
+    // above the hints.
     let hits: Vec<_> = hits
         .into_inner()
         .into_iter()
@@ -342,12 +407,37 @@ fn each_count_is_a_place_the_pointer_can_land_on() {
         ]
     );
     for (rect, _) in &hits {
-        assert_eq!(rect.y, height - 1, "{hits:?}");
+        assert_eq!(rect.y, 0, "{hits:?}");
         assert!(
             rect.width > 0 && rect.right() <= width,
             "{rect:?} is not on the row"
         );
     }
+}
+
+#[test]
+fn a_count_at_zero_has_neither_text_nor_a_hit_box() {
+    let hits = std::cell::RefCell::new(Vec::new());
+    let props = FooterProps {
+        agents_hint: true,
+        rows: count_rows(0, 2, 0),
+        hits: &hits,
+        ..props(FooterMode::ComposerEmpty)
+    };
+    let shown = rows(props, 80, footer_height(props, 80));
+    assert!(shown[0].trim_end().ends_with("2 agents"), "{shown:?}");
+    assert!(!shown[0].contains("terminal") && !shown[0].contains("warning"));
+    draw(props, 80, footer_height(props, 80));
+    let counted: Vec<_> = hits
+        .borrow()
+        .iter()
+        .filter_map(|(rect, target)| match target {
+            FooterTarget::Count(item) => Some((*rect, *item)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(counted.len(), 1, "{counted:?}");
+    assert!(matches!(counted[0].1, crate::appearance::SideItem::Agents));
 }
 
 fn install(entries: &[(&str, &str, &[&str])]) {
@@ -379,7 +469,7 @@ fn footer_snapshots() {
         "footer_status_line_and_agents",
         FooterProps {
             agents_hint: true,
-            status_line: Some(&status),
+            rows: status_rows(&[(status, None)]),
             ..props(FooterMode::ComposerEmpty)
         },
     );
@@ -654,16 +744,30 @@ fn the_guide_uses_modal_bindings_only_when_vim_is_enabled() {
 #[test]
 fn status_text_that_repeats_a_count_is_never_a_button() {
     let status = Line::from("3 warnings");
-    let counts = counts();
     let hits = std::cell::RefCell::new(Vec::new());
+    let both = Box::leak(
+        vec![StatusRow {
+            left: status_rows(&[(status, None)])[0].left.clone(),
+            right: count_rows(0, 0, 3)[0].right.clone(),
+        }]
+        .into_boxed_slice(),
+    );
     let props = FooterProps {
-        status_line: Some(&status),
-        counts: &counts[2..],
+        rows: both,
         hits: &hits,
         ..props(FooterMode::ComposerEmpty)
     };
     draw(props, 60, 1);
-    assert!(hits.borrow().is_empty());
+    // One row shows the counts' row, so the one count is still a button.
+    assert_eq!(
+        hits.borrow()
+            .iter()
+            .filter(|(rect, target)| rect.y == 0 && matches!(target, FooterTarget::Count(_)))
+            .count(),
+        1,
+        "{:?}",
+        hits.borrow()
+    );
     draw(props, 60, 3);
     let hits = hits.borrow();
     let counts = hits
@@ -671,8 +775,8 @@ fn status_text_that_repeats_a_count_is_never_a_button() {
         .filter(|(_, target)| matches!(target, FooterTarget::Count(_)))
         .collect::<Vec<_>>();
     assert_eq!(counts.len(), 1);
-    assert_eq!(counts[0].0.y, 1);
-    assert!(hits.iter().all(|(rect, _)| rect.y != 0));
+    // Only the piece at the right edge, never the same words on the left.
+    assert!(counts[0].0.x > 30, "{counts:?}");
 }
 
 #[test]
@@ -693,7 +797,6 @@ fn a_narrow_completion_footer_preserves_exit_and_all_available_bindings() {
 fn actionable_composer_labels_and_their_hit_areas() {
     let mut frames = Vec::new();
     let hits = std::cell::RefCell::new(Vec::new());
-    let counts = counts();
     for (width, mode, overflow) in [
         (80, FooterMode::ComposerEmpty, Overflow::WrapAll),
         (29, FooterMode::ComposerEmpty, Overflow::WrapLeft),
@@ -703,7 +806,7 @@ fn actionable_composer_labels_and_their_hit_areas() {
     ] {
         let props = FooterProps {
             agents_hint: true,
-            counts: &counts,
+            rows: count_rows(1, 2, 3),
             hits: &hits,
             draft: DraftHints::message(true, false),
             overflow,

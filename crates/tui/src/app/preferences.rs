@@ -11,7 +11,8 @@ use std::io::{self, Write};
 use std::time::Instant;
 
 use hanafubuki_agent_settings_types::{
-    AgentTuiPreferences, AgentTuiPreferencesPatch, SettingChange, SettingWriteOp, SettingsWrite,
+    AgentStatusLinePlace, AgentTuiPreferences, AgentTuiPreferencesPatch, SettingChange,
+    SettingWriteOp, SettingsWrite,
 };
 use ratatui::backend::Backend;
 use serde_json::{json, Value};
@@ -78,8 +79,13 @@ impl App {
                     let entries: Vec<String> = items
                         .iter()
                         .map(|item| match positions.as_ref().and_then(|p| p.get(item)) {
-                            Some(place) => format!("{}:{}", item, place.value()),
+                            // The place the item has without one is not written
+                            // out, so a plain `model` stays plain.
+                            Some(place) if *place != AgentStatusLinePlace::default() => {
+                                format!("{}:{}", item, place.value())
+                            }
                             None => item.clone(),
+                            Some(_) => item.clone(),
                         })
                         .collect();
                     ("tui.statusLine".to_string(), json!(entries))

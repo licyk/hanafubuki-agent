@@ -7,33 +7,64 @@ use insta::assert_snapshot;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::*;
+use crate::agent_bridge::UsageSummary;
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::bottom_pane::BottomPaneView;
 use crate::render::highlight::{resolve_theme_by_name, set_syntax_theme};
+use hanafubuki_agent_foundation::agent_settings::AgentPermissionMode;
 
 #[test]
-fn the_footer_counts_terminals_then_agents_then_warnings() {
+fn the_counts_are_items_with_their_value_or_nothing_and_a_click_target() {
+    use crate::appearance::SideItem;
+    use crate::bottom_pane::footer::FooterTarget;
     use hanafubuki_agent::{AgentBackgroundStatus, AgentBackgroundWork, AgentWakeState};
-    let mut appearance = appearance(&[], &[]);
+    let mut appearance = appearance(&["terminals", "agents", "warnings", "model"], &[]);
     let mut status = status();
-    let counts = |appearance: &Appearance| -> Vec<String> {
-        appearance
-            .side_counts()
+    let right = |appearance: &Appearance| -> Vec<(String, Option<SideItem>)> {
+        appearance.status_rows()[0]
+            .left
             .iter()
-            .map(|count| format!("{:?}: {}", count.item, count.text()))
+            .filter(|piece| piece.target.is_some())
+            .map(|piece| {
+                let FooterTarget::Count(item) = piece.target.unwrap() else {
+                    unreachable!()
+                };
+                (
+                    piece.span.content[piece.target_from..].to_string(),
+                    Some(item),
+                )
+            })
             .collect()
     };
 
-    // Nothing at all: the right side is empty.
+    // Nothing at all: no count, and nothing to click.
     status.tree_background = None;
     appearance.values_mut().status = Some(status.clone());
-    assert!(counts(&appearance).is_empty());
+    appearance.values_mut().warnings = 0;
+    assert!(
+        right(&appearance).is_empty(),
+        "{:?}",
+        appearance.status_line()
+    );
+    assert_eq!(
+        plain(&appearance.status_line().unwrap()),
+        "Main agent · gpt-5"
+    );
 
-    // Counts in the order the footer shows them, the zero ones left out.
-    for (agents, terminals, expected) in [
-        (0, 1, vec!["Terminals: 1 terminal"]),
-        (1, 0, vec!["Agents: 1 agent"]),
-        (2, 1, vec!["Terminals: 1 terminal", "Agents: 2 agents"]),
+    // Counts in the order the setting holds them, the zero ones left out.
+    for (agents, terminals, warnings, expected) in [
+        (0, 1, 0, vec![("1 terminal", SideItem::Terminals)]),
+        (1, 0, 0, vec![("1 agent", SideItem::Agents)]),
+        (
+            2,
+            1,
+            3,
+            vec![
+                ("1 terminal", SideItem::Terminals),
+                ("2 agents", SideItem::Agents),
+                ("3 warnings", SideItem::Warnings),
+            ],
+        ),
     ] {
         status.tree_background = Some(AgentBackgroundStatus {
             work: AgentBackgroundWork { agents, terminals },
@@ -41,35 +72,31 @@ fn the_footer_counts_terminals_then_agents_then_warnings() {
             wake: AgentWakeState::On,
         });
         appearance.values_mut().status = Some(status.clone());
-        appearance.values_mut().warnings = 0;
-        assert_eq!(counts(&appearance), expected);
+        appearance.values_mut().warnings = warnings;
+        let shown: Vec<_> = right(&appearance)
+            .into_iter()
+            .map(|(text, item)| (text, item.unwrap()))
+            .collect();
+        let expected: Vec<_> = expected
+            .into_iter()
+            .map(|(text, item)| (text.to_string(), item))
+            .collect();
+        assert_eq!(shown, expected);
     }
 
     // Warnings come last, and alone they still show.
     status.tree_background = None;
     appearance.values_mut().status = Some(status.clone());
     appearance.values_mut().warnings = 3;
-    assert_eq!(counts(&appearance), vec!["Warnings: 3 warnings"]);
+    assert_eq!(
+        right(&appearance),
+        vec![("3 warnings".to_string(), Some(SideItem::Warnings))]
+    );
     appearance.values_mut().warnings = 1;
-    assert_eq!(counts(&appearance), vec!["Warnings: 1 warning"]);
-}
-
-#[test]
-fn the_status_line_no_longer_carries_the_background_counts() {
-    use hanafubuki_agent::AgentBackgroundStatus;
-    let mut appearance = appearance(&["background-tasks", "model"], &[]);
-    let mut status = status();
-    status.tree_background = Some(AgentBackgroundStatus {
-        work: hanafubuki_agent::AgentBackgroundWork {
-            agents: 2,
-            terminals: 1,
-        },
-        pending_wake_events: 0,
-        wake: hanafubuki_agent::AgentWakeState::On,
-    });
-    appearance.values_mut().status = Some(status);
-    let line = appearance.status_line().unwrap();
-    assert_eq!(plain(&line), "Main agent · gpt-5");
+    assert_eq!(
+        right(&appearance),
+        vec![("1 warning".to_string(), Some(SideItem::Warnings))]
+    );
 }
 
 fn preferences(status_line: &[&str], terminal_title: &[&str]) -> AgentTuiPreferences {
@@ -184,7 +211,12 @@ fn press(view: &mut impl BottomPaneView, code: KeyCode) {
 #[test]
 fn the_palette_view_saves_an_item_and_a_colour_it_offered() {
     let (tx, receiver) = events();
-    let mut view = crate::appearance::palette::PaletteView::new(tx);
+    // The palette as it stands: `model` already has a colour, `goal` too;
+    // saving `model` again keeps `goal`'s entry and replaces `model`'s.
+    let mut view = crate::appearance::palette::PaletteView::new(
+        tx,
+        vec!["model:cyan".to_string(), "goal:@markup.heading".to_string()],
+    );
     // The first item, then the first colour: `model:black`.
     press(&mut view, KeyCode::Enter);
     press(&mut view, KeyCode::Enter);
@@ -196,9 +228,21 @@ fn the_palette_view_saves_an_item_and_a_colour_it_offered() {
             colors: None,
             positions: None,
             overflow: None,
-            palette: Some(vec!["model:black".to_string()]),
+            palette: Some(vec![
+                "goal:@markup.heading".to_string(),
+                "model:black".to_string()
+            ]),
             save: true,
         }]
+    );
+    // A scope is a colour too: it resolves against the theme in use.
+    let parsed = crate::appearance::palette::parse(&["model:@entity.name.type".to_string()]);
+    assert!(parsed.1.is_empty());
+    assert_eq!(
+        parsed.0.get("model"),
+        Some(&crate::appearance::palette::PaletteColor::Scope(
+            "entity.name.type".to_string()
+        ))
     );
 }
 
@@ -227,7 +271,7 @@ fn the_status_line_takes_the_themes_colours_or_is_dimmed() {
     });
     assert_eq!(
         styled(&appearance.status_line().unwrap()),
-        "[Main agent]~[ · ]~[gpt-5 high]~[ · ]~[main]~[ · ]~[Context 25% used]~"
+        "[Main agent]~[ · gpt-5 high]~[ · main]~[ · Context 25% used]~"
     );
 }
 
@@ -313,58 +357,63 @@ fn a_previewed_title_shows_until_it_is_put_back_or_saved() {
 }
 
 #[test]
-fn the_status_line_setup_saves_the_items_in_their_order_and_the_colours() {
+fn the_status_line_editor_saves_the_items_in_their_order() {
     let (tx, receiver) = events();
     let appearance = appearance(&["model", "current-dir"], &[]);
-    let mut view = setup::status_line_setup(&appearance, tx);
+    let mut view = editor::StatusLineEditor::new(&appearance, tx);
     // The items shown come first: `model` is turned off; `git-branch`, the
-    // sixth, is turned on and moved up above `current-dir`.
+    // eighth, is turned on and moved up above `current-dir`.
     press(&mut view, KeyCode::Char(' '));
-    for _ in 0..5 {
+    for _ in 0..7 {
         press(&mut view, KeyCode::Down);
     }
     press(&mut view, KeyCode::Char(' '));
-    for _ in 0..4 {
+    for _ in 0..6 {
         press(&mut view, KeyCode::Left);
     }
     press(&mut view, KeyCode::Enter);
+    let events = appearance_events(&receiver);
+    let AppearanceEvent::StatusLine {
+        items,
+        colors,
+        positions,
+        overflow,
+        palette,
+        save,
+    } = events.last().unwrap()
+    else {
+        panic!("{events:?}");
+    };
     assert_eq!(
-        appearance_events(&receiver),
-        [AppearanceEvent::StatusLine {
-            items: Some(vec!["git-branch".into(), "current-dir".into()]),
-            colors: Some(true),
-            positions: Some(
-                [
-                    (
-                        "git-branch".to_string(),
-                        AgentStatusLinePlace {
-                            row: 1,
-                            right: false,
-                        },
-                    ),
-                    (
-                        "current-dir".to_string(),
-                        AgentStatusLinePlace {
-                            row: 1,
-                            right: false,
-                        },
-                    ),
-                ]
-                .into_iter()
-                .collect()
-            ),
-            overflow: Some(AgentStatusLineOverflow::WrapAll),
-            palette: None,
-            save: true,
-        }]
+        items.as_deref(),
+        Some(["git-branch".to_string(), "current-dir".to_string()].as_slice())
     );
+    assert_eq!(colors, &Some(true));
+    let positions = positions.as_ref().unwrap();
+    assert_eq!(
+        positions.get("git-branch"),
+        Some(&AgentStatusLinePlace {
+            row: 1,
+            right: false
+        })
+    );
+    assert_eq!(
+        positions.get("current-dir"),
+        Some(&AgentStatusLinePlace {
+            row: 1,
+            right: false
+        })
+    );
+    assert_eq!(overflow, &Some(AgentStatusLineOverflow::WrapAll));
+    assert_eq!(palette, &Some(vec![]));
+    assert!(save);
 }
 
 #[test]
 fn the_status_line_setup_steps_an_items_place_and_saves_it() {
     let (tx, receiver) = events();
     let appearance = appearance(&["model"], &[]);
-    let mut view = setup::status_line_setup(&appearance, tx);
+    let mut view = editor::StatusLineEditor::new(&appearance, tx);
     // `p` steps `model` through left-1, left-2, right-1, right-2.
     press(&mut view, KeyCode::Char('p'));
     press(&mut view, KeyCode::Enter);
@@ -389,7 +438,7 @@ fn the_setup_sets_a_side_and_a_row_with_one_key_each() {
     let saved_place = |keys: &[KeyCode]| {
         let (tx, receiver) = events();
         let appearance = appearance(&["model"], &[]);
-        let mut view = setup::status_line_setup(&appearance, tx);
+        let mut view = editor::StatusLineEditor::new(&appearance, tx);
         for key in keys {
             press(&mut view, *key);
         }
@@ -496,9 +545,10 @@ fn an_items_place_moves_it_between_the_rows_and_their_sides() {
     // second row's right, which the footer draws.
     let first = appearance.status_line().unwrap();
     assert_eq!(plain(&first), "gpt-5");
-    let rows = appearance.further_rows();
-    assert!(rows[0].0.spans.is_empty());
-    assert!(plain(rows[0].1.as_ref().unwrap()).contains("project"));
+    let rows = appearance.status_rows();
+    assert!(rows[1].left.is_empty());
+    let right = rows[1].right.as_ref().unwrap();
+    assert!(plain(&pieces_line(right)).contains("project"));
 }
 
 #[test]
@@ -512,4 +562,52 @@ fn a_place_that_is_not_a_side_and_a_row_is_ignored_with_a_warning() {
     assert!(warnings[0].contains("model:middle-3"), "{warnings:?}");
     // The item is gone from the line, which has nothing else to show.
     assert!(appearance.status_line().is_none());
+}
+
+#[test]
+fn the_editor_colours_an_item_from_the_list_and_takes_it_back() {
+    let (tx, receiver) = events();
+    let appearance = appearance(&["model"], &[]);
+    let mut view = editor::StatusLineEditor::new(&appearance, tx);
+    // `model` is the first row. `c` opens the palette: the first colour,
+    // `black`, is chosen from it.
+    press(&mut view, KeyCode::Char('c'));
+    press(&mut view, KeyCode::Enter);
+    press(&mut view, KeyCode::Enter);
+    let saved = appearance_events(&receiver);
+    let AppearanceEvent::StatusLine { palette, .. } = saved.last().unwrap() else {
+        panic!("{saved:?}");
+    };
+    assert_eq!(palette, &Some(vec!["model:black".to_string()]));
+
+    // `0` gives it back the theme's colour: no entry stays.
+    let (tx, receiver) = events();
+    let mut view = editor::StatusLineEditor::new(&appearance, tx);
+    press(&mut view, KeyCode::Char('c'));
+    press(&mut view, KeyCode::Enter);
+    press(&mut view, KeyCode::Enter);
+    press(&mut view, KeyCode::Char('0'));
+    press(&mut view, KeyCode::Enter);
+    let saved = appearance_events(&receiver);
+    let AppearanceEvent::StatusLine { palette, .. } = saved.last().unwrap() else {
+        panic!("{saved:?}");
+    };
+    assert_eq!(palette, &Some(vec![]));
+}
+
+#[test]
+fn the_editor_cycles_the_overflow_rule_and_the_colour_switch() {
+    let (tx, receiver) = events();
+    let appearance = appearance(&["model"], &[]);
+    let mut view = editor::StatusLineEditor::new(&appearance, tx);
+    // `o` cycles wrap-all → wrap-left → truncate → wrap-all.
+    press(&mut view, KeyCode::Char('o'));
+    press(&mut view, KeyCode::Char('o'));
+    press(&mut view, KeyCode::Char('o'));
+    press(&mut view, KeyCode::Enter);
+    let saved = appearance_events(&receiver).pop().unwrap();
+    let AppearanceEvent::StatusLine { overflow, .. } = saved else {
+        panic!();
+    };
+    assert_eq!(overflow, Some(AgentStatusLineOverflow::WrapAll));
 }

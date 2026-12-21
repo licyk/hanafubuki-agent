@@ -45,11 +45,6 @@ pub(crate) type ChangeCallback = Box<dyn Fn(&[MultiSelectItem])>;
 pub(crate) type ConfirmCallback = Box<dyn Fn(&[MultiSelectItem])>;
 /// Told of Esc and Ctrl-C.
 pub(crate) type CancelCallback = Box<dyn Fn()>;
-/// Told `key` when it is not one of the list's own, with the items as they
-/// are and the highlighted one; `true` when it was taken.
-pub(crate) type ExtraKeyCallback =
-    Box<dyn Fn(&mut Vec<MultiSelectItem>, Option<usize>, KeyEvent) -> bool>;
-
 pub(crate) struct MultiSelectPicker {
     buttons: super::ActionButtons,
     title: String,
@@ -61,9 +56,6 @@ pub(crate) struct MultiSelectPicker {
     on_change: Option<ChangeCallback>,
     on_confirm: Option<ConfirmCallback>,
     on_cancel: Option<CancelCallback>,
-    on_extra_key: Option<ExtraKeyCallback>,
-    /// Keys of a caller's own, after the list's in the footer's hint.
-    extra_keys: Option<String>,
 }
 
 impl MultiSelectPicker {
@@ -85,8 +77,6 @@ impl MultiSelectPicker {
             on_change: None,
             on_confirm: None,
             on_cancel: None,
-            on_extra_key: None,
-            extra_keys: None,
         }
     }
 
@@ -108,17 +98,6 @@ impl MultiSelectPicker {
 
     pub(crate) fn on_cancel(mut self, callback: CancelCallback) -> Self {
         self.on_cancel = Some(callback);
-        self
-    }
-
-    pub(crate) fn on_extra_key(mut self, callback: ExtraKeyCallback) -> Self {
-        self.on_extra_key = Some(callback);
-        self
-    }
-
-    /// `hint`, a caller's own keys, said after the list's in the footer.
-    pub(crate) fn with_keys_hint(mut self, hint: &str) -> Self {
-        self.extra_keys = Some(hint.to_string());
         self
     }
 
@@ -251,10 +230,7 @@ impl MultiSelectPicker {
             Hint::key("enter", "confirm", Some(KeyCode::Enter), 7),
             Hint::key("esc", "cancel", Some(KeyCode::Esc), 9),
         ];
-        let mut hints: Vec<_> = hints.into_iter().map(Hint::grouped).collect();
-        if let Some(extra) = &self.extra_keys {
-            hints.extend(extra.split(" · ").map(crate::key_hint::fixed_control));
-        }
+        let hints: Vec<_> = hints.into_iter().map(Hint::grouped).collect();
         Footer::fit_keys(hints, width.saturating_sub(2), height)
     }
 }
@@ -291,14 +267,7 @@ impl BottomPaneView for MultiSelectPicker {
             KeyCode::Char(' ') => self.toggle_selected(),
             KeyCode::Enter => self.confirm(),
             KeyCode::Esc => self.cancel(),
-            _ => {
-                let Some(on_extra_key) = &self.on_extra_key else {
-                    return;
-                };
-                if on_extra_key(&mut self.items, self.state.selected_idx, key) {
-                    self.changed();
-                }
-            }
+            _ => {}
         }
     }
 

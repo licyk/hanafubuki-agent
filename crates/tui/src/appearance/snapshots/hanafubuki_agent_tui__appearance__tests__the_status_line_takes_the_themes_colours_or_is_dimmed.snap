@@ -1,5 +1,6 @@
 ---
 source: crates/tui/src/appearance/tests.rs
+assertion_line: 229
 expression: styled(&appearance.status_line().unwrap())
 ---
-[Main agent][ · ][gpt-5 high]{#BF616A}[ · ]~[main]{#8FA1B3}[ · ]~[Context 25% used]{#D08770}
+[Main agent][ · gpt-5 high]{#BF616A}[ · main]{#8FA1B3}[ · Context 25% used]{#D08770}
