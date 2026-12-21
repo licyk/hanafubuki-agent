@@ -157,6 +157,13 @@ fn daemon_socket_prints_the_path_status_reports() {
     assert_eq!(printed.lines().count(), 1, "{printed:?}");
     assert!(path.ends_with(".sock"), "{path}");
 
+    // On Windows an elevated token cannot start (or connect to) a daemon:
+    // the path is still printed without one.
+    #[cfg(windows)]
+    if let Err(error) = hanafubuki_agent_local_socket::ensure_daemon_launcher() {
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        return;
+    }
     struct Cleanup<'a>(&'a Path);
     impl Drop for Cleanup<'_> {
         fn drop(&mut self) {
