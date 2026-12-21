@@ -79,6 +79,8 @@ Each entry of `tools.allow` and `tools.deny` is one of:
 
 An entry that is none of these (empty, with a space, or with another `kind:`) is left out, with an issue. A pattern that matches no tool is not an error: tools come and go.
 
+The Agent-wide `disabledTools` ([Configuration reference](/docs/config-reference#general)) holds the same patterns. Every session's scope takes them under its role, as the chain's lowest link: they join every role's `deny`, so no `allow` lets a tool they name back in, and a sub-agent's scope takes them too.
+
 ## Where roles come from [#sources]
 
 Roles come from these sources, lowest first. A role of a higher source **replaces** a role of the same name below it, whole: nothing of the lower one is kept. To build on a role, give yours another name and `extends` it.

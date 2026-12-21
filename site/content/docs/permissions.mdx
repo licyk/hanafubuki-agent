@@ -236,4 +236,5 @@ Approved action:
 - [计划模式](/docs/plan-mode)引导模型在所选的沙箱和权限模式下调查任务。
 - MCP 服务器有自己的审批策略（`allow`、`ask`、`deny`），见 [MCP](/docs/mcp#policies)。
 - `disabledPlugins` 可以整个去掉某类工具，例如 `["execution"]` 让模型无法运行命令，见[配置参考](/docs/config-reference#general)。
+- `disabledTools` 可以在任何角色之下按名字去掉工具，例如 `["apply_patch"]` 保留其余文件工具，见[配置参考](/docs/config-reference#general)。
 - 模型会被告知当前的权限模式和[沙箱](#sandbox-context)，以便据此规划。

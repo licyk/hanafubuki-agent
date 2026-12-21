@@ -7,7 +7,22 @@ use hanafubuki_agent_kernel::{AgentPermissionMode, ToolIdentity, ToolPattern};
 use super::*;
 
 fn resolve(packages: Vec<AgentPackageRoles>, sources: Vec<RoleSource>) -> AgentRoleCatalog {
-    super::resolve::resolve(packages, sources, Path::new("."))
+    super::resolve::resolve(
+        packages,
+        sources,
+        AgentCapabilityScope::default(),
+        Path::new("."),
+    )
+}
+
+/// The catalog as `disabledTools` leaves it.
+fn resolve_with_global(sources: Vec<RoleSource>, disabled: &[&str]) -> AgentRoleCatalog {
+    let mut global = AgentCapabilityScope::default();
+    global.tools.deny = texts(disabled)
+        .into_iter()
+        .map(|text| ToolPattern::parse(&text).unwrap())
+        .collect();
+    super::resolve::resolve(Vec::new(), sources, global, Path::new("."))
 }
 
 fn role(name: &str) -> RoleDefinition {
@@ -69,6 +84,51 @@ fn provenance<'a>(role: &'a AgentResolvedRole, field: &str) -> Vec<&'a str> {
         .get(field)
         .map(|roles| roles.iter().map(String::as_str).collect())
         .unwrap_or_default()
+}
+
+#[test]
+fn disabled_tools_deny_every_role_whatever_it_allows() {
+    let mut reader = role("reader");
+    reader.tools_allow = Some(texts(&["read_file", "apply_patch"]));
+    let catalog = resolve_with_global(
+        user(vec![reader]),
+        &["apply_patch", "plugin:web", "mcp__github__*"],
+    );
+
+    for name in [DEFAULT_ROLE, "reader"] {
+        let scope = catalog.session_role(name).unwrap().scope;
+        assert!(!scope.tools.allows(&tool("apply_patch")), "{name}");
+        assert!(
+            !scope.tools.allows(&ToolIdentity {
+                name: "web_search",
+                owner: "web",
+                provider: None,
+            }),
+            "{name}"
+        );
+        assert!(
+            !scope.tools.allows(&ToolIdentity {
+                name: "mcp__github__list_issues",
+                owner: "mcp",
+                provider: Some("mcp.github"),
+            }),
+            "{name}"
+        );
+        assert!(scope.tools.allows(&tool("read_file")), "{name}");
+        // Not the chain's: the global patterns are in no role's provenance.
+        assert!(provenance(catalog.role(name).unwrap(), "tools.deny").is_empty());
+        assert_eq!(
+            catalog.role(name).unwrap().scope.role.as_deref(),
+            Some(name)
+        );
+    }
+    // The resolved role itself keeps the chain's scope alone.
+    assert!(catalog
+        .role("reader")
+        .unwrap()
+        .scope
+        .tools
+        .allows(&tool("apply_patch")));
 }
 
 #[test]

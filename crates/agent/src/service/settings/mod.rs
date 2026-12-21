@@ -182,6 +182,10 @@ impl AgentApplicationService {
         }
         let config = self.config.clone();
         let options = self.host.option_schemas();
+        let disabled_tools_written = write
+            .changes
+            .iter()
+            .any(|change| change.key == "disabledTools");
         let outcome = hanafubuki_agent_foundation::blocking::run_blocking_operation(
             self.blocking.as_ref(),
             "agent settings values write worker",
@@ -190,6 +194,9 @@ impl AgentApplicationService {
         .await??;
         self.apply_saved_network_settings().await;
         self.memory.signal_scan(None);
+        if disabled_tools_written {
+            self.refresh_session_scopes().await;
+        }
         Ok(outcome)
     }
 

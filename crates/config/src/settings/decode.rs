@@ -7,8 +7,11 @@ use super::memory::validate_memory;
 use super::packages::{decode_marketplaces, decode_plugins};
 use super::sandbox::{decode_sandbox_mode, validate_sandbox_workspace_write};
 use super::web::{decode_search_provider, decode_searxng_base_url};
-use super::{is_plugin_name, AgentSettings, MAX_AGENT_DISABLED_PLUGINS};
-use crate::keys::DISABLED_PLUGINS;
+use super::{
+    is_plugin_name, is_tool_pattern, AgentSettings, MAX_AGENT_DISABLED_PLUGINS,
+    MAX_AGENT_DISABLED_TOOLS,
+};
+use crate::keys::{DISABLED_PLUGINS, DISABLED_TOOLS};
 use crate::plugin_options::decode_plugin_options;
 use crate::sections::{no_rule, LayerRead, SettingsRead};
 
@@ -33,6 +36,7 @@ pub(crate) fn decode_settings(
     let windows = read.read("windows", &defaults.windows, no_rule);
     let memory = read.read("memory", &defaults.memory, validate_memory);
     let disabled_plugins = decode_disabled_plugins(&mut read, &defaults.disabled_plugins);
+    let disabled_tools = decode_disabled_tools(&mut read, &defaults.disabled_tools);
     let wake_on_background_tasks = read.read(
         "wakeOnBackgroundTasks",
         &defaults.wake_on_background_tasks,
@@ -69,6 +73,7 @@ pub(crate) fn decode_settings(
         windows,
         memory,
         disabled_plugins,
+        disabled_tools,
         wake_on_background_tasks,
         web_search_provider,
         searxng_base_url,
@@ -118,5 +123,45 @@ fn decode_disabled_plugins(
         }
     }
     read.mark(DISABLED_PLUGINS);
+    kept
+}
+
+/// As `disabledPlugins`: a pattern that cannot be one is dropped alone, so
+/// the others still deny what they name. Whether a pattern names a tool is
+/// the role resolution's to say.
+fn decode_disabled_tools(
+    read: &mut SettingsRead<'_>,
+    default: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    let fields = read.fields();
+    let Some(raw) = fields.raw(DISABLED_TOOLS) else {
+        return default.clone();
+    };
+    let Some(items) = raw.as_array() else {
+        fields.invalid(
+            DISABLED_TOOLS,
+            Some("the disabled tool list is unreadable; every tool is offered until tools are turned off again"),
+        );
+        read.mark(DISABLED_TOOLS);
+        return BTreeSet::new();
+    };
+    let mut kept = BTreeSet::new();
+    for (index, value) in items.iter().enumerate() {
+        let field = format!("{DISABLED_TOOLS}[{index}]");
+        match value.as_str().filter(|pattern| is_tool_pattern(pattern)) {
+            Some(pattern) if kept.len() < MAX_AGENT_DISABLED_TOOLS => {
+                kept.insert(pattern.to_string());
+            }
+            Some(_) => fields.invalid(
+                &field,
+                Some("the disabled tool list holds too many patterns; this one was dropped and the tools it names are offered"),
+            ),
+            None => fields.invalid(
+                &field,
+                Some("a disabled tool pattern that cannot be one was dropped"),
+            ),
+        }
+    }
+    read.mark(DISABLED_TOOLS);
     kept
 }

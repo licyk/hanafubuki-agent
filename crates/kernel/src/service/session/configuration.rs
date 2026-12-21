@@ -192,6 +192,20 @@ impl AgentService {
         })
     }
 
+    /// Gives the session `scope` alone: its role's instructions, model and
+    /// effort stay. For a setting that narrows every role (`disabledTools`),
+    /// applied to a session that holds a role as the setting changes. Only
+    /// while no turn or compaction runs, as [`Self::set_session_role`].
+    pub fn refresh_session_scope(
+        &self,
+        session_id: AgentSessionId,
+        scope: crate::AgentCapabilityScope,
+    ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
+        self.change_session_instructions(session_id, None, move |config| {
+            config.scope = scope;
+        })
+    }
+
     pub fn set_session_instructions(
         &self,
         session_id: AgentSessionId,

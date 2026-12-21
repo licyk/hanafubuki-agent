@@ -237,4 +237,5 @@ A [review](/docs/sessions#reviews) session is read-only, in place of the read-on
 - [Plan mode](/docs/plan-mode) guides exploration under the selected sandbox and permission mode.
 - MCP servers have their own approval policies (`allow`, `ask`, `deny`); see [MCP](/docs/mcp#policies).
 - `disabledPlugins` removes a whole kind of tool: `["execution"]` leaves the model no way to run commands; see the [Configuration reference](/docs/config-reference#general).
+- `disabledTools` removes tools by name under every role: `["apply_patch"]` leaves the model the other file tools; see the [Configuration reference](/docs/config-reference#general).
 - The model is told the permission mode and the [sandbox](#sandbox-context), so it can plan with them.

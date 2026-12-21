@@ -40,6 +40,7 @@ pub(super) struct Candidate {
 pub(super) fn resolve(
     packages: Vec<AgentPackageRoles>,
     sources: Vec<RoleSource>,
+    global: AgentCapabilityScope,
     workspace: &Path,
 ) -> AgentRoleCatalog {
     let mut issues = Vec::new();
@@ -116,6 +117,7 @@ pub(super) fn resolve(
         roles,
         unusable,
         issues,
+        global,
     }
 }
 

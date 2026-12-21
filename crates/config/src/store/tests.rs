@@ -217,6 +217,60 @@ fn an_invalid_value_takes_its_default_and_the_original_is_kept() {
 }
 
 #[test]
+fn disabled_tools_keep_the_patterns_that_can_be_one_and_drop_the_rest_alone() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(AGENT_SETTINGS_FILE);
+    let original = "disabledTools = [\"apply_patch\", \"plugin:web\", \"mcp__github__*\", \"\", \"has space\", \"tool:\\u0007\"]\n";
+    fs::write(&path, original).unwrap();
+
+    let config = AgentConfig::new(directory.path());
+    let settings = config.settings().unwrap();
+
+    assert_eq!(
+        settings.disabled_tools.into_iter().collect::<Vec<_>>(),
+        ["apply_patch", "mcp__github__*", "plugin:web"]
+    );
+    let recoveries = config.recoveries();
+    assert_eq!(recoveries.len(), 1);
+    let AgentConfigProblem::Repaired { repairs } = &recoveries[0].problem else {
+        panic!("{:?}", recoveries[0].problem);
+    };
+    let dropped: Vec<&String> = repairs
+        .iter()
+        .filter(|repair| repair.starts_with("disabledTools["))
+        .collect();
+    assert_eq!(dropped.len(), 3, "{repairs:?}");
+    assert!(dropped
+        .iter()
+        .all(|repair| repair.ends_with("cannot be one was dropped")));
+    // The others stay as written: the file is rewritten with them alone.
+    assert_eq!(recovered(directory.path()).len(), 1);
+}
+
+#[test]
+fn an_unreadable_disabled_tool_list_offers_every_tool() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join(AGENT_SETTINGS_FILE);
+    fs::write(&path, "disabledTools = \"apply_patch\"\n").unwrap();
+
+    let config = AgentConfig::new(directory.path());
+    let settings = config.settings().unwrap();
+
+    assert!(settings.disabled_tools.is_empty());
+    let recoveries = config.recoveries();
+    assert_eq!(recoveries.len(), 1);
+    let AgentConfigProblem::Repaired { repairs } = &recoveries[0].problem else {
+        panic!("{:?}", recoveries[0].problem);
+    };
+    assert!(
+        repairs
+            .iter()
+            .any(|repair| repair.contains("the disabled tool list is unreadable")),
+        "{repairs:?}"
+    );
+}
+
+#[test]
 fn a_file_that_is_not_toml_is_kept_and_replaced_by_the_defaults() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join(AGENT_PROVIDERS_FILE);

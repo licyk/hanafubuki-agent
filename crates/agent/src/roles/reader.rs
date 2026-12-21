@@ -41,9 +41,10 @@ impl AgentRoleCatalogReader {
     /// names, by name, when no usable role `name` is spawnable.
     pub(crate) fn spawn_role(&self, name: &str) -> Result<AgentSessionRole, Vec<String>> {
         let catalog = self.roles.current();
-        match catalog.role(name) {
-            Some(role) if role.spawnable => Ok(role.session_role()),
-            _ => Err(catalog
+        let spawnable = catalog.role(name).is_some_and(|role| role.spawnable);
+        match catalog.session_role(name).filter(|_| spawnable) {
+            Some(role) => Ok(role),
+            None => Err(catalog
                 .roles()
                 .filter(|role| role.spawnable)
                 .map(|role| role.name.clone())

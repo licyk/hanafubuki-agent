@@ -76,7 +76,7 @@ impl AgentApplicationService {
     pub(super) fn session_role(&self, name: Option<&str>) -> Result<AgentSessionRole, AgentError> {
         let name = name.unwrap_or(DEFAULT_ROLE);
         let catalog = self.roles();
-        let Some(role) = catalog.role(name) else {
+        let Some(role) = catalog.session_role(name) else {
             let usable = catalog
                 .roles()
                 .map(|role| role.name.as_str())
@@ -90,6 +90,43 @@ impl AgentApplicationService {
                 "{why}; the usable roles are {usable}"
             )));
         };
-        Ok(role.session_role())
+        Ok(role)
+    }
+
+    /// After `disabledTools` changed: the catalog is read again, and every
+    /// loaded session that holds a role takes the scope the role now
+    /// resolves to. A session whose turn or compaction runs keeps its scope
+    /// until its role is set again; a session in the history store alone
+    /// takes it when it is resumed.
+    pub(crate) async fn refresh_session_scopes(&self) {
+        self.roles
+            .rebuild(&self.config, || self.packages.loaded().roles());
+        let catalog = self.roles();
+        let scopes: Vec<_> = self
+            .session_snapshots()
+            .into_iter()
+            .filter_map(|snapshot| {
+                let name = snapshot
+                    .role
+                    .clone()
+                    .unwrap_or_else(|| DEFAULT_ROLE.to_string());
+                catalog
+                    .session_role(&name)
+                    .map(|role| (snapshot.id, role.scope))
+            })
+            .collect();
+        let service = self.clone();
+        let _ = hanafubuki_agent_foundation::blocking::run_blocking_operation(
+            self.blocking.as_ref(),
+            "agent session scope refresh worker",
+            move || {
+                for (session_id, scope) in scopes {
+                    if let Err(error) = service.core.refresh_session_scope(session_id, scope) {
+                        log::debug!("session {session_id} keeps its scope: {error}");
+                    }
+                }
+            },
+        )
+        .await;
     }
 }

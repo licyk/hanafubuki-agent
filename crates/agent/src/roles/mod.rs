@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use hanafubuki_agent_config::{AgentConfig, RoleDefinition, RoleLayer, RoleOrigin};
 use hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort;
-use hanafubuki_agent_kernel::AgentCapabilityScope;
+use hanafubuki_agent_kernel::{AgentCapabilityScope, AgentToolScope, ToolPattern};
 use parking_lot::{Mutex, RwLock};
 
 pub use builtin::{DEFAULT_ROLE, EXPLORER_ROLE, WORKER_ROLE};
@@ -81,14 +81,19 @@ pub struct AgentResolvedRole {
 }
 
 impl AgentResolvedRole {
-    /// What a session takes of the role. `default` narrows nothing: the
-    /// empty scope, which a session's record leaves out.
-    pub(crate) fn session_role(&self) -> AgentSessionRole {
-        if self.name == DEFAULT_ROLE {
-            return AgentSessionRole::default();
-        }
+    /// What a session takes of the role: its scope narrowed by `global`,
+    /// the Agent's `disabledTools`. `default` takes the global patterns
+    /// alone; with none set, the empty scope, which a session's record
+    /// leaves out.
+    pub(crate) fn session_role(&self, global: &AgentCapabilityScope) -> AgentSessionRole {
         AgentSessionRole {
-            scope: self.scope.clone(),
+            scope: if self.name == DEFAULT_ROLE {
+                // No role of its own, so the snapshot shows none; the
+                // global patterns still deny.
+                AgentCapabilityScope::default().narrow(global)
+            } else {
+                self.scope.narrow(global)
+            },
             instructions: self.instructions.clone(),
             model: self.model.clone(),
             reasoning_effort: self.reasoning_effort.clone(),
@@ -138,6 +143,8 @@ pub struct AgentRoleCatalog {
     roles: BTreeMap<String, AgentResolvedRole>,
     unusable: BTreeMap<String, AgentUnusableRole>,
     issues: Vec<AgentRoleIssue>,
+    /// What `disabledTools` denies; every role's scope is narrowed by it.
+    global: AgentCapabilityScope,
 }
 
 /// The roles of one installed plugin that is on, each named
@@ -170,18 +177,21 @@ impl AgentRoleCatalog {
         safe_mode: bool,
         workspace: &Path,
     ) -> Self {
-        let (packages, package_issues) = match config.settings() {
+        let (packages, package_issues, global) = match config.settings() {
             Ok(settings) => {
-                crate::packages::read_installed_roles(plugins_root, &settings, safe_mode)
+                let (packages, issues) =
+                    crate::packages::read_installed_roles(plugins_root, &settings, safe_mode);
+                (packages, issues, global_scope(&settings))
             }
             Err(error) => (
                 Vec::new(),
                 vec![format!(
                     "the installed plugins' roles are not read: {error}"
                 )],
+                AgentCapabilityScope::default(),
             ),
         };
-        let mut catalog = Self::load_with(config, packages, workspace);
+        let mut catalog = Self::load_with(config, packages, global, workspace);
         catalog
             .issues
             .extend(package_issues.into_iter().map(|message| AgentRoleIssue {
@@ -192,11 +202,16 @@ impl AgentRoleCatalog {
     }
 
     /// The roles of `config` and of `packages`, over the built-in ones.
-    fn load_with(config: &AgentConfig, packages: Vec<AgentPackageRoles>, workspace: &Path) -> Self {
+    fn load_with(
+        config: &AgentConfig,
+        packages: Vec<AgentPackageRoles>,
+        global: AgentCapabilityScope,
+        workspace: &Path,
+    ) -> Self {
         match config.role_sources() {
-            Ok(sources) => resolve::resolve(packages, sources, workspace),
+            Ok(sources) => resolve::resolve(packages, sources, global, workspace),
             Err(error) => {
-                let mut catalog = resolve::resolve(packages, Vec::new(), workspace);
+                let mut catalog = resolve::resolve(packages, Vec::new(), global, workspace);
                 catalog.issues.push(AgentRoleIssue {
                     role: None,
                     message: format!("the roles of the configuration are not read: {error}"),
@@ -209,6 +224,14 @@ impl AgentRoleCatalog {
     /// The usable role `name`.
     pub fn role(&self, name: &str) -> Option<&AgentResolvedRole> {
         self.roles.get(name)
+    }
+
+    /// What a session takes of the usable role `name`, its scope narrowed
+    /// by the Agent's `disabledTools`.
+    pub(crate) fn session_role(&self, name: &str) -> Option<AgentSessionRole> {
+        self.roles
+            .get(name)
+            .map(|role| role.session_role(&self.global))
     }
 
     /// The usable roles, by name.
@@ -233,6 +256,31 @@ impl AgentRoleCatalog {
     }
 }
 
+/// The scope `disabledTools` makes: each pattern a deny pattern of its
+/// own, as a role's `tools.deny` would write it. A pattern that cannot be
+/// read is left out, as a persisted scope's is.
+pub(crate) fn global_scope(
+    settings: &hanafubuki_agent_config::AgentSettings,
+) -> AgentCapabilityScope {
+    AgentCapabilityScope {
+        tools: AgentToolScope {
+            allow: Vec::new(),
+            deny: settings
+                .disabled_tools
+                .iter()
+                .filter_map(|text| match ToolPattern::parse(text) {
+                    Ok(pattern) => Some(pattern),
+                    Err(error) => {
+                        log::warn!("Agent disabled tool pattern `{text}` is left out: {error}");
+                        None
+                    }
+                })
+                .collect(),
+        },
+        ..AgentCapabilityScope::default()
+    }
+}
+
 /// The instance's role catalog, rebuilt from the configuration and the
 /// installed plugins whenever the settings or the plugins are published.
 pub(crate) struct AgentRoles {
@@ -252,7 +300,10 @@ impl AgentRoles {
         Self {
             rebuild: Mutex::new(()),
             catalog: RwLock::new(Arc::new(AgentRoleCatalog::load_with(
-                config, packages, &workspace,
+                config,
+                packages,
+                global_scope(&config.settings().unwrap_or_default()),
+                &workspace,
             ))),
             workspace,
         }
@@ -274,6 +325,7 @@ impl AgentRoles {
         let catalog = Arc::new(AgentRoleCatalog::load_with(
             config,
             packages(),
+            global_scope(&config.settings().unwrap_or_default()),
             &self.workspace,
         ));
         *self.catalog.write() = catalog;

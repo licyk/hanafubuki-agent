@@ -53,6 +53,13 @@ pub struct AgentSettings {
     /// name no plugin carries is kept but means nothing, and the core plugins
     /// ignore it. Changed through the plugin enablement call, never patched.
     pub disabled_plugins: BTreeSet<String>,
+    /// Tool patterns the Agent never offers, whatever the session's role
+    /// allows: a tool name (`*` matches any run), `plugin:NAME` or
+    /// `provider:ID`, as a role's `tools.deny` writes them. Each session's
+    /// scope takes them at its next role resolution. A pattern no tool
+    /// matches is kept but means nothing. Changed through the settings page
+    /// or `config set`, never patched as part of the whole.
+    pub disabled_tools: BTreeSet<String>,
     /// Whether a conversation is resumed by itself when its background
     /// work reports (a sub-agent finishes or sends it a message). Each
     /// session takes it at its next activation.
@@ -103,6 +110,7 @@ impl Default for AgentSettings {
             windows: AgentWindowsSettings::default(),
             memory: AgentMemorySettings::default(),
             disabled_plugins: BTreeSet::new(),
+            disabled_tools: BTreeSet::new(),
             wake_on_background_tasks: true,
             web_search_provider: AgentWebSearchProvider::Auto,
             searxng_base_url: None,
@@ -121,6 +129,12 @@ impl Default for AgentSettings {
 pub const MAX_AGENT_DISABLED_PLUGINS: usize = 64;
 /// The longest Agent plugin name `disabledPlugins` holds.
 pub const MAX_AGENT_PLUGIN_NAME_BYTES: usize = 128;
+/// At most this many patterns in `disabledTools`. A session's scope holds
+/// at most 128 tool patterns, so more here would turn every tool off
+/// instead of the named ones.
+pub const MAX_AGENT_DISABLED_TOOLS: usize = 128;
+/// The longest tool pattern `disabledTools` holds, as a role's does.
+pub const MAX_AGENT_TOOL_PATTERN_BYTES: usize = 256;
 
 /// A change to the settings from the settings page: each field present is
 /// replaced, and the result is validated as a whole before it is written.
@@ -228,6 +242,14 @@ pub(crate) fn validate_disabled_plugins(names: &BTreeSet<String>) -> Result<(), 
     Ok(())
 }
 
+/// The shape of a tool pattern, without saying which tools it names: not
+/// empty, within the bound, no whitespace or control character.
+pub(crate) fn is_tool_pattern(pattern: &str) -> bool {
+    !pattern.is_empty()
+        && pattern.len() <= MAX_AGENT_TOOL_PATTERN_BYTES
+        && !pattern.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 /// `permissionMode`, `wakeOnBackgroundTasks` and `disabledPlugins`.
 /// `logLevel` is the standalone Agent's ([`crate::standalone`]).
 pub(crate) fn general_section() -> SettingsSection {
@@ -277,6 +299,20 @@ pub(crate) fn general_section() -> SettingsSection {
                         },
                     ),
                     "The Agent plugins turned off",
+                )
+            },
+            SettingSpec {
+                advanced: true,
+                ..described(
+                    SettingSpec::new(
+                        "disabledTools",
+                        "Disabled tools",
+                        SettingKind::TextList {
+                            maximum_items: Some(MAX_AGENT_DISABLED_TOOLS as u32),
+                            maximum_item_chars: Some(MAX_AGENT_TOOL_PATTERN_BYTES as u32),
+                        },
+                    ),
+                    "Tool patterns never offered, whatever the role allows: a tool name, `plugin:NAME` or `provider:ID`",
                 )
             },
         ],

@@ -70,7 +70,7 @@ pub use settings::{
     AgentModelDiscovery, AgentModelMetadataSettings, AgentPermissionMode, AgentSandboxMode,
     AgentSandboxWorkspaceWrite, AgentSettings, AgentSettingsPatch, AgentWebSearchProvider,
     AgentWindowsSandbox, AgentWindowsSettings, MAX_AGENT_DISABLED_PLUGINS,
-    MAX_AGENT_PLUGIN_NAME_BYTES,
+    MAX_AGENT_DISABLED_TOOLS, MAX_AGENT_PLUGIN_NAME_BYTES, MAX_AGENT_TOOL_PATTERN_BYTES,
 };
 pub use standalone::{AgentLogLevel, AgentStandaloneSettings, AgentStandaloneSettingsPatch};
 pub use store::{
