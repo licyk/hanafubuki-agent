@@ -172,6 +172,31 @@ pub(crate) async fn connect(
         )
         .await;
     }
+    // A socket on the far side, reached through the tunnel: ssh's `-L`
+    // hands the local loopback port the far side's stream, which speaks the
+    // same lines a local socket does — not WebSocket.
+    if config.mode == crate::config::RemoteMode::Tunnel && config.url.trim().starts_with('/') {
+        let authority = url
+            .strip_prefix("ws://")
+            .and_then(|rest| rest.split_once('/'))
+            .map(|(authority, _)| authority)
+            .ok_or_else(|| {
+                format!("the tunnel's local endpoint {url} is not a loopback address")
+            })?;
+        let stream = tokio::net::TcpStream::connect(authority)
+            .await
+            .map_err(|error| format!("the tunnel at {authority} was not reached: {error}"))?;
+        let (reader, writer) = tokio::io::split(stream);
+        return start(
+            StreamSource(reader),
+            outbound(StreamSink(writer)),
+            config,
+            handlers,
+            channels,
+            tunnel,
+        )
+        .await;
+    }
     let request = request_for(url, config)?;
     let connector = crate::endpoint::connector(request.uri())?;
     // Startup sends several small RPCs together. With Nagle enabled a

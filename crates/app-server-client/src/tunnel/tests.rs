@@ -19,7 +19,7 @@ fn a_socket_url_forwards_to_the_socket_path_and_dials_a_loopback_websocket() {
         .unwrap();
     assert_eq!(
         forward,
-        "127.0.0.1:3737:127.0.0.1:/run/user/1000/hanafubuki-agent/daemon.sock"
+        "127.0.0.1:3737:/run/user/1000/hanafubuki-agent/daemon.sock"
     );
     assert_eq!(local_url(&config.url, 3737), "ws://127.0.0.1:3737/");
 }
