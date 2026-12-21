@@ -22,7 +22,10 @@ impl ChatWidget {
                 .into_iter()
                 .map(|text| Warning::new(WarningSource::Interface, text)),
         );
-        let count = self.visible_warnings(config).len();
+        // The configuration's are the Agent's: kept for the count and
+        // `/warnings`, not only counted in the line below.
+        self.agent_warnings = config;
+        let count = self.visible_warnings(self.agent_warnings.clone()).len();
         if count > 0 {
             let noun = if count == 1 { "warning" } else { "warnings" };
             self.add_info_message(format!("{count} {noun}: /warnings"));
@@ -32,11 +35,17 @@ impl ChatWidget {
 
     /// `/warnings`: the Agent's `warnings` and the chat's, in the view.
     pub(crate) fn show_warnings(&mut self, warnings: Vec<Warning>) {
-        self.agent_warnings = warnings;
+        self.set_agent_warnings(warnings);
         let visible = self.visible_warnings(self.agent_warnings.clone());
         self.run_command(&commands::WARNINGS, |context| {
             commands::show_warnings(context, visible)
         });
+    }
+
+    /// The Agent's warnings as they are now, behind the footer's count
+    /// whether or not `/warnings` is open.
+    pub(crate) fn set_agent_warnings(&mut self, warnings: Vec<Warning>) {
+        self.agent_warnings = warnings;
         self.sync_warning_count();
     }
 

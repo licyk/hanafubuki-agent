@@ -3,7 +3,7 @@
 use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 
-use super::chat;
+use super::{chat, screen};
 use crate::app::WorkspaceEvent;
 use crate::app_event::{AgentCommand, AppEvent, Op};
 use crate::appearance::SideItem;
@@ -64,6 +64,36 @@ fn a_click_on_the_agents_opens_the_task_manager_at_its_agents_section() {
         matches!(opened, TasksEvent::Open(Some(Section::Agents))),
         "{opened:?}"
     );
+}
+
+#[test]
+fn the_startup_warnings_are_counted_in_the_footer_and_a_dismissal_removes_one() {
+    let (mut chat, events) = chat();
+    assert!(!screen(&chat, 100).contains("warning"), "none yet");
+
+    chat.add_startup_warnings(
+        Vec::new(),
+        vec![crate::agent_bridge::Warning::new(
+            crate::agent_bridge::WarningSource::Configuration,
+            "config.toml has the unknown key `thisKeyDoesNotExist`; it is ignored".to_string(),
+        )],
+    );
+    let shown = screen(&chat, 100);
+    assert!(shown.contains("1 warning"), "the footer counts it: {shown}");
+    assert!(
+        events
+            .try_iter()
+            .any(|event| matches!(event, AppEvent::InsertHistoryCell(_))),
+        "the transcript is told once"
+    );
+
+    let key = chat
+        .agent_warnings
+        .first()
+        .map(|warning| warning.key())
+        .unwrap();
+    chat.dismiss_warning(key);
+    assert!(!screen(&chat, 100).contains("1 warning"), "dismissed");
 }
 
 #[test]
