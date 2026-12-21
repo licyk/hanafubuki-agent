@@ -407,6 +407,19 @@ pub(crate) fn message_delta(text: String) -> crate::agent_bridge::TurnUpdate {
     crate::agent_bridge::TurnUpdate::MessageDelta(MESSAGE_ID, text)
 }
 
+/// The runtime the scripted model's server runs on: two workers, not one
+/// per core. Each test in the binary builds a harness of its own, and a
+/// runtime per harness with a worker per core left hundreds of threads
+/// competing for the machine: a test whose terminal starts a real process
+/// then missed its deadline under the load.
+pub(crate) fn model_runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap()
+}
+
 pub(crate) fn bind_key(context: &str, action: &str, key: &str) {
     use std::collections::BTreeMap;
     let (map, warnings) = crate::keymap::Keymap::resolve(&BTreeMap::from([(

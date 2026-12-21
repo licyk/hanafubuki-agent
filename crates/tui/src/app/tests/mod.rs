@@ -51,7 +51,7 @@ impl Harness {
         // The Provider stays at the same URL while only the Agent restarts.
         let model_runtime = std::mem::replace(
             &mut self._model_runtime,
-            tokio::runtime::Runtime::new().unwrap(),
+            crate::test_support::model_runtime(),
         );
         let placeholder = self
             ._model_runtime
@@ -130,7 +130,7 @@ impl Harness {
         configure: impl FnOnce(&AgentConfig),
         profile: Option<&str>,
     ) -> Self {
-        let model_runtime = tokio::runtime::Runtime::new().unwrap();
+        let model_runtime = crate::test_support::model_runtime();
         let server = model_runtime.block_on(FakeServer::start(responses));
         Self::serving(
             home,
@@ -150,7 +150,7 @@ impl Harness {
         mode: TranscriptMode,
         configure: impl FnOnce(&AgentConfig),
     ) -> Self {
-        let model_runtime = tokio::runtime::Runtime::new().unwrap();
+        let model_runtime = crate::test_support::model_runtime();
         let server = model_runtime.block_on(FakeServer::with_listings(Vec::new(), listings));
         let home = tempfile::tempdir().unwrap();
         Self::serving(home, model_runtime, server, true, mode, configure, None)
