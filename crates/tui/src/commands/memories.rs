@@ -23,7 +23,7 @@ pub(crate) static MEMORIES: CommandSpec = CommandSpec {
     aliases: &[],
     description: "use, generate or reset the memories",
     inline_args: false,
-    during_task: false,
+    during_task: true,
     needs_session: false,
     dispatch: |context, _args| super::open_settings(context, "memory"),
 };

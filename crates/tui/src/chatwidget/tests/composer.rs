@@ -360,16 +360,17 @@ fn unconfirmed_steering_is_never_resent_and_a_failed_submission_unblocks_the_nex
 }
 
 #[test]
-fn vim_is_an_idle_main_command_and_can_wait_in_the_queue() {
+fn vim_runs_during_a_task_and_stays_a_main_conversation_command() {
     let (mut widget, events) = chat();
     widget.handle_turn_update(TurnUpdate::Started);
     widget.set_composer_text("/vim ".into());
     widget.handle_key_event(key(KeyCode::Enter));
-    assert_eq!(widget.composer_text(), "/vim ");
-    widget.handle_key_event(key(KeyCode::Tab));
-    assert!(widget.has_pending_input());
-    widget.handle_turn_update(TurnUpdate::Ended(TurnEnd::Completed));
-    assert!(events.try_iter().any(|event| matches!(event, AppEvent::QueuedAction(_, action) if matches!(*action,AppEvent::Command(crate::app_event::AppCommand::ToggleVim)))));
+    assert_eq!(widget.composer_text(), "");
+    assert!(!widget.has_pending_input());
+    assert!(events.try_iter().any(|event| matches!(
+        event,
+        AppEvent::Command(crate::app_event::AppCommand::ToggleVim)
+    )));
     let (mut side, _events) = chat();
     side.allow_side_commands(true);
     side.set_composer_text("/vim ".into());

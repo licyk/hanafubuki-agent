@@ -13,7 +13,7 @@ pub(crate) static THEME: CommandSpec = CommandSpec {
     aliases: &[],
     description: "choose a syntax highlighting theme",
     inline_args: false,
-    during_task: false,
+    during_task: true,
     needs_session: false,
     dispatch,
 };

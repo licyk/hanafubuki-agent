@@ -11,7 +11,7 @@ pub(super) static TUI: CommandSpec = CommandSpec {
     aliases: &[],
     description: "choose the interface mode for the next launch",
     inline_args: false,
-    during_task: false,
+    during_task: true,
     needs_session: false,
     dispatch,
 };
@@ -25,7 +25,7 @@ pub(super) static VIM: CommandSpec = CommandSpec {
     aliases: &[],
     description: "toggle Vim editing for this TUI",
     inline_args: false,
-    during_task: false,
+    during_task: true,
     needs_session: false,
     dispatch: |context, _| {
         context.send(crate::app_event::AppEvent::Command(
