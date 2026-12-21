@@ -54,6 +54,7 @@ pub use hanafubuki_agent_client_types::{SettingsCatalog, SettingsToolChoices};
 impl AgentApplicationService {
     fn settings_tool_choices(&self) -> SettingsToolChoices {
         use hanafubuki_agent_contracts::{RegistryService, RESERVED_TOOL_NAMES};
+        use hanafubuki_agent_kernel::CORE_PLUGINS;
         let registries = self.host.registries();
         let mut names =
             std::collections::BTreeSet::from_iter(RESERVED_TOOL_NAMES.map(String::from));
@@ -68,9 +69,23 @@ impl AgentApplicationService {
         for source in registries.tool_sources.registry().snapshot().items() {
             names.extend(source.configuration_tool_names());
         }
+        // The patterns `disabledTools` and a role's `tools.deny` take: each
+        // plugin that is on, and each MCP server that is connected. The core
+        // rows' tools are never in a plan, so they are not offered.
+        let plugins = self
+            .host
+            .status()
+            .into_iter()
+            .filter(|plugin| plugin.enabled && !CORE_PLUGINS.contains(&plugin.name.as_str()))
+            .map(|plugin| format!("plugin:{}", plugin.name))
+            .collect();
+        let mcp = self.mcp_application.mcp.listed_tool_names();
+        let providers = mcp.keys().map(|id| format!("provider:mcp.{id}")).collect();
         SettingsToolChoices {
             agent: names.into_iter().collect(),
-            mcp: self.mcp_application.mcp.listed_tool_names(),
+            plugins,
+            providers,
+            mcp,
         }
     }
 }

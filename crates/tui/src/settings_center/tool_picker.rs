@@ -37,10 +37,15 @@ impl ToolField {
         let choices = &catalog.tool_choices;
         let value = match spec.picker.as_ref()? {
             SettingPicker::AgentTools => {
+                let mut names = choices.agent.clone();
+                names.extend(choices.plugins.iter().cloned());
+                names.extend(choices.providers.iter().cloned());
+                names.sort();
+                names.dedup();
                 return Some(Self {
-                    names: choices.agent.clone(),
+                    names,
                     value: RuleValue::Name,
-                })
+                });
             }
             SettingPicker::NamedTools { names } => {
                 return Some(Self {

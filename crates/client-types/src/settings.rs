@@ -229,11 +229,19 @@ impl SettingsCatalog {
     }
 }
 
-/// Suggestions for editable tool fields. MCP filters use original server names.
+/// Suggestions for editable tool fields. MCP filters use original server
+/// names. `plugins` and `providers` are the patterns a tool pattern takes
+/// beside a name (`plugin:web`, `provider:mcp.github`), so a field that
+/// takes patterns can offer them; a field that takes names alone ignores
+/// them.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsToolChoices {
     pub agent: Vec<String>,
+    #[serde(default)]
+    pub plugins: Vec<String>,
+    #[serde(default)]
+    pub providers: Vec<String>,
     pub mcp: BTreeMap<String, Vec<String>>,
 }
 

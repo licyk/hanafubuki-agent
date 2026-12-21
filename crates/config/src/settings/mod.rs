@@ -311,7 +311,8 @@ pub(crate) fn general_section() -> SettingsSection {
                             maximum_items: Some(MAX_AGENT_DISABLED_TOOLS as u32),
                             maximum_item_chars: Some(MAX_AGENT_TOOL_PATTERN_BYTES as u32),
                         },
-                    ),
+                    )
+                    .with_picker(crate::SettingPicker::AgentTools),
                     "Tool patterns never offered, whatever the role allows: a tool name, `plugin:NAME` or `provider:ID`",
                 )
             },

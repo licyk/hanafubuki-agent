@@ -778,6 +778,57 @@ fn calls_events(calls: &[(&str, Option<&str>, &str, &str)]) -> Vec<u8> {
     events.into_bytes()
 }
 
+/// The settings center's tool choices: every tool name, a `plugin:` pattern
+/// for each plugin that is on (the core rows excepted, a turned-off plugin
+/// gone), and a `provider:` pattern for each MCP server that is connected.
+#[tokio::test(flavor = "multi_thread")]
+async fn tool_choices_offer_tools_on_plugins_and_connected_servers() {
+    let model = FakeServer::start(Vec::new()).await;
+    let mcp = echo_server().await;
+    let (service, paths) = pipeline_service("tool-choices", &model, &mcp).await;
+    service
+        .set_plugin_enabled("titles".into(), false)
+        .await
+        .unwrap();
+
+    let choices = tokio::time::timeout(TEST_WAIT, async {
+        loop {
+            let choices = service.settings_catalog().await.unwrap().tool_choices;
+            if choices
+                .providers
+                .contains(&"provider:mcp.fixture".to_string())
+            {
+                break choices;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap();
+
+    assert!(
+        choices.agent.contains(&"read_file".to_string()),
+        "{:?}",
+        choices.agent
+    );
+    assert!(choices.plugins.contains(&"plugin:web".to_string()));
+    assert!(
+        !choices.plugins.contains(&"plugin:titles".to_string()),
+        "turned off"
+    );
+    assert!(
+        !choices
+            .plugins
+            .iter()
+            .any(|pattern| pattern.contains("agent-wake")),
+        "a core row is not offered: {:?}",
+        choices.plugins
+    );
+    assert_eq!(choices.providers, ["provider:mcp.fixture"]);
+    assert!(choices.mcp.contains_key("fixture"));
+    finish(service, paths);
+}
+
 fn finish(service: AgentApplicationService, paths: TestPaths) {
     assert_eq!(
         service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),

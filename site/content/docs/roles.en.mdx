@@ -81,6 +81,8 @@ An entry that is none of these (empty, with a space, or with another `kind:`) is
 
 The Agent-wide `disabledTools` ([Configuration reference](/docs/config-reference#general)) holds the same patterns. Every session's scope takes them under its role, as the chain's lowest link: they join every role's `deny`, so no `allow` lets a tool they name back in, and a sub-agent's scope takes them too.
 
+In the settings center, a `tools.allow` or `tools.deny` list is edited from the tools registered now, with a `plugin:` entry for each plugin that is on and a `provider:` entry for each connected MCP server; a pattern typed in their place is added as custom.
+
 ## Where roles come from [#sources]
 
 Roles come from these sources, lowest first. A role of a higher source **replaces** a role of the same name below it, whole: nothing of the lower one is kept. To build on a role, give yours another name and `extends` it.

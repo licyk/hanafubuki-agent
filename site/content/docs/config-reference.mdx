@@ -45,7 +45,7 @@ icon: ListTree
 | `workspace-context` | 模型看不到 `AGENTS.md`、工作区目录和环境信息                                                            |
 | `permission-mode`   | 模型不再被告知当前的权限模式                                                                            |
 
-`disabledTools` 列出 Agent 永远不提供的工具，不论会话的角色允许什么。每一项是一个[工具模式](/docs/roles#tool-patterns)，写法与角色的 `tools.deny` 相同：工具名（`apply_patch`、`mcp__github__*`、`read_*`）、`plugin:名字`（`plugin:web`）或 `provider:ID`（`provider:mcp.github`）。会话的 scope 在任何角色之下都带上这些模式，相当于角色链最底下的一环：角色的 `allow` 不能把它们放回来，子代理的 scope 也带上它们。内核自己的工具（`update_plan`、`request_user_input`、`new_context`）不是模式能命名的工具。命中不了任何工具的模式会保留但没有效果；读不出来的模式会被丢弃并给出警告。修改后，没有运行中回合的会话立即生效，其余会话在重新设置角色或恢复时生效。`disabledPlugins` 把插件的工具、上下文和调用一起关闭，`disabledTools` 只去掉工具；MCP 服务器自己的 `disabledTools`（[见下](#mcp)）只过滤该服务器的工具。
+`disabledTools` 列出 Agent 永远不提供的工具，不论会话的角色允许什么。每一项是一个[工具模式](/docs/roles#tool-patterns)，写法与角色的 `tools.deny` 相同：工具名（`apply_patch`、`mcp__github__*`、`read_*`）、`plugin:名字`（`plugin:web`）或 `provider:ID`（`provider:mcp.github`）。在设置中心里，这个列表从当前注册的工具中编辑：每个已启用的插件有一个 `plugin:` 条目，每个已连接的 MCP 服务器有一个 `provider:` 条目；输入即过滤，输入的不是其中任何一个时作为自定义项加入，每个条目显示它是否已配置。会话的 scope 在任何角色之下都带上这些模式，相当于角色链最底下的一环：角色的 `allow` 不能把它们放回来，子代理的 scope 也带上它们。内核自己的工具（`update_plan`、`request_user_input`、`new_context`）不是模式能命名的工具。命中不了任何工具的模式会保留但没有效果；读不出来的模式会被丢弃并给出警告。修改后，没有运行中回合的会话立即生效，其余会话在重新设置角色或恢复时生效。`disabledPlugins` 把插件的工具、上下文和调用一起关闭，`disabledTools` 只去掉工具；MCP 服务器自己的 `disabledTools`（[见下](#mcp)）只过滤该服务器的工具。
 
 其他名字会被接受但没有效果。
 
