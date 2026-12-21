@@ -995,31 +995,31 @@ flowchart TD
 
 计数和其他项目一样是状态栏的项目：`terminals`、`agents` 和 `warnings`，默认放在第二行右侧（形如 `2 terminals · 1 agent · 3 warnings`，按此顺序）。为零的项不显示，不显示的项目不可点击；有值时点击会打开它对应的地方：终端和 Agent 打开 `/tasks` 的相应页签，警告打开 `/warnings`。既然是项目，它们和其他项目一样可以设置位置、颜色和调色板条目。警告就是 `/warnings` 会列出的那些，忽略一条后计数随之减少。
 
-| 项目                                         | 显示                                                                                                         |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `model`                                      | 模型                                                                                                         |
-| `model-with-reasoning`                       | 模型及其推理强度（默认显示）                                                                                 |
-| `terminals`、`agents`                        | `1 terminal`、`2 agents`：运行中的终端和 Agent（都没有时不显示）；点击打开 `/tasks` 对应页签。默认在第二行右侧 |
-| `warnings`                                   | `3 warnings`：`/warnings` 会列出的警告（没有时不显示）；点击打开 `/warnings`。默认在第二行右侧 |
-| `reasoning`                                  | 推理强度                                                                                                     |
-| `current-dir`                                | 工作目录，主目录写作 `~`（默认显示）                                                                         |
-| `git-branch`                                 | 第一个工作区目录检出的分支，分离状态时是短提交号，从 `.git` 读取                                             |
-| `context-remaining`、`context-used`          | `Context 75% left`、`Context 25% used`，知道模型的上下文窗口之后显示                                         |
-| `context-window`                             | `Context 1M`，模型的上下文窗口大小，知道之后显示                                                             |
-| `context-used-tokens`、`context-left-tokens` | `184K used`、`816K left`，上下文中已有的 token 与剩余空间，知道窗口之后显示                                  |
-| `cache-hit-rate`                             | `Cache 87% hit`：上一次提示中被提供方缓存命中的比例，在提供方上报缓存读或写之后显示                          |
-| `cache-hit-tokens`、`cache-miss-tokens`      | `Cache 79K read`、`Cache 12K uncached`：上一次提示中命中与未命中缓存的部分                                   |
-| `used-tokens`                                | 会话的输入和输出 token 总数，有用量之后显示                                                                  |
-| `total-input-tokens`、`total-output-tokens`  | `12K in`、`3.4K out`                                                                                         |
+| 项目                                         | 显示                                                                                                                                                                                           |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `model`                                      | 模型                                                                                                                                                                                           |
+| `model-with-reasoning`                       | 模型及其推理强度（默认显示）                                                                                                                                                                   |
+| `terminals`、`agents`                        | `1 terminal`、`2 agents`：运行中的终端和 Agent（都没有时不显示）；点击打开 `/tasks` 对应页签。默认在第二行右侧                                                                                 |
+| `warnings`                                   | `3 warnings`：`/warnings` 会列出的警告（没有时不显示）；点击打开 `/warnings`。默认在第二行右侧                                                                                                 |
+| `reasoning`                                  | 推理强度                                                                                                                                                                                       |
+| `current-dir`                                | 工作目录，主目录写作 `~`（默认显示）                                                                                                                                                           |
+| `git-branch`                                 | 第一个工作区目录检出的分支，分离状态时是短提交号，从 `.git` 读取                                                                                                                               |
+| `context-remaining`、`context-used`          | `Context 75% left`、`Context 25% used`，知道模型的上下文窗口之后显示                                                                                                                           |
+| `context-window`                             | `Context 1M`，模型的上下文窗口大小，知道之后显示                                                                                                                                               |
+| `context-used-tokens`、`context-left-tokens` | `184K used`、`816K left`，上下文中已有的 token 与剩余空间，知道窗口之后显示                                                                                                                    |
+| `cache-hit-rate`                             | `Cache 87% hit`：上一次提示中被提供方缓存命中的比例，在提供方上报缓存读或写之后显示                                                                                                            |
+| `cache-hit-tokens`、`cache-miss-tokens`      | `Cache 79K read`、`Cache 12K uncached`：上一次提示中命中与未命中缓存的部分                                                                                                                     |
+| `used-tokens`                                | 会话的输入和输出 token 总数，有用量之后显示                                                                                                                                                    |
+| `total-input-tokens`、`total-output-tokens`  | `12K in`、`3.4K out`                                                                                                                                                                           |
 | `token-speed`                                | `42.0 tok/s`：上一条回复的输出 token 除以其生成秒数（从首个输出 token 到消息结束，不含等待与首 token 之前的时间），与 deepseek-harness 的 TPS 算法一致；回复完成后才有值，此前不显示。默认禁用 |
-| `session-id`                                 | 会话 ID                                                                                                      |
-| `session-title`                              | 会话标题（默认显示）                                                                                         |
-| `task-progress`                              | `Tasks 2/5`：最近的任务计划中已完成的步骤数和总步骤数                                                        |
-| `permission-mode`                            | 会话的权限模式，没有时是配置的 `permissionMode`                                                              |
-| `goal`                                       | `Goal: 目标 (状态)`，会话设有目标时显示                                                                      |
-| `compression`                                | `3 blocks, 42K saved`：[分层压缩](#compression)的活动块数和折叠所替换的 token 数，会话运行过它之后显示       |
-| `role`                                       | `Role: 名字`，会话有 `default` 以外的[角色](#role)时显示                                                     |
-| `advisor`                                    | `Advisor 2/5`：[advisor](#advisor) 的咨询次数和可选上限（未激活且没有咨询时不显示）                                    |
+| `session-id`                                 | 会话 ID                                                                                                                                                                                        |
+| `session-title`                              | 会话标题（默认显示）                                                                                                                                                                           |
+| `task-progress`                              | `Tasks 2/5`：最近的任务计划中已完成的步骤数和总步骤数                                                                                                                                          |
+| `permission-mode`                            | 会话的权限模式，没有时是配置的 `permissionMode`                                                                                                                                                |
+| `goal`                                       | `Goal: 目标 (状态)`，会话设有目标时显示                                                                                                                                                        |
+| `compression`                                | `3 blocks, 42K saved`：[分层压缩](#compression)的活动块数和折叠所替换的 token 数，会话运行过它之后显示                                                                                         |
+| `role`                                       | `Role: 名字`，会话有 `default` 以外的[角色](#role)时显示                                                                                                                                       |
+| `advisor`                                    | `Advisor 2/5`：[advisor](#advisor) 的咨询次数和可选上限（未激活且没有咨询时不显示）                                                                                                            |
 
 终端标题（OSC 0）有自己的项目，以 `|` 连接；默认是旋转指示、会话标题和项目名称。
 
