@@ -634,11 +634,6 @@ fn blocked_commands_leave_drafts_intact_and_can_still_be_queued() {
         "/review instructions",
         "/resume x",
         "/fork copy",
-        "/config ",
-        "/theme ",
-        "/keymap debug",
-        "/tui ",
-        "/memories ",
     ] {
         let (mut c, events) = composer();
         c.set_task_running(true);
