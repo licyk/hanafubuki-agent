@@ -295,7 +295,7 @@ impl RemoteConfig {
         // A URL that is a path names a socket on `host`: ssh's `-L` can
         // forward to it, and no port is involved.
         let url = self.url.trim();
-        let (remote_socket, resolve_name) = if url.starts_with('/') {
+        let (remote_socket, resolve_name) = if looks_like_socket_path(url) {
             (Some(url.to_string()), None)
         } else if url.starts_with("ws://") || url.starts_with("wss://") || url.is_empty() {
             (None, None)
@@ -345,6 +345,18 @@ impl RemoteConfig {
             idle_stop_seconds: self.tunnel_idle_stop_seconds,
         })
     }
+}
+
+/// Whether `text` is a socket's path on the platform: a `/…` path, or a
+/// Windows drive path (`C:\…` or `C:/…`).  Anything else is a name to
+/// resolve.
+pub(crate) fn looks_like_socket_path(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    text.starts_with('/')
+        || (bytes.len() >= 3
+            && bytes[1] == b':'
+            && (bytes[2] == b'\\' || bytes[2] == b'/')
+            && bytes[0].is_ascii_alphabetic())
 }
 
 /// The SSH forward the `tunnel` mode runs, as [`RemoteConfig::tunnel`] read it.

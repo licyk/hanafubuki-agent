@@ -87,6 +87,16 @@ fn a_tunnel_names_the_forward_the_configuration_asked_for() {
 }
 
 #[test]
+fn a_windows_drive_path_is_a_socket_path_and_a_bare_word_is_a_name() {
+    assert!(looks_like_socket_path("/tmp/daemon.sock"));
+    assert!(looks_like_socket_path(r"C:\Temp\daemon.sock"));
+    assert!(looks_like_socket_path("C:/Temp/daemon.sock"));
+    assert!(!looks_like_socket_path("default"));
+    assert!(!looks_like_socket_path("ws://127.0.0.1:8788"));
+    assert!(!looks_like_socket_path(""));
+}
+
+#[test]
 fn a_name_url_resolves_to_a_socket_on_the_far_side() {
     let config = decode(serde_json::json!({
         "mode": "tunnel",

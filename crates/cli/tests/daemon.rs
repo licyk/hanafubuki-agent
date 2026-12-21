@@ -155,7 +155,6 @@ fn daemon_socket_prints_the_path_status_reports() {
     let printed = text(command(root.path(), "a", "socket").output().unwrap());
     let path = printed.trim();
     assert_eq!(printed.lines().count(), 1, "{printed:?}");
-    assert!(path.starts_with('/'), "{path}");
     assert!(path.ends_with(".sock"), "{path}");
 
     struct Cleanup<'a>(&'a Path);

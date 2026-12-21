@@ -475,7 +475,7 @@ async fn resolve_socket(name: &str, config: &TunnelConfig) -> Result<String, Str
         .find(|line| !line.is_empty())
         .unwrap_or_default()
         .to_string();
-    if !path.starts_with('/') {
+    if !crate::config::looks_like_socket_path(&path) {
         return Err(format!(
             "resolving `{name}` on {} printed no socket path: {path:?}",
             config.host
