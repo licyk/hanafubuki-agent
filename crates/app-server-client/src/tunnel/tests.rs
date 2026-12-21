@@ -2,6 +2,29 @@ use super::*;
 use crate::RemoteConfig;
 
 #[test]
+fn a_socket_url_forwards_to_the_socket_path_and_dials_a_loopback_websocket() {
+    let config = RemoteConfig {
+        mode: crate::RemoteMode::Tunnel,
+        url: "/run/user/1000/hanafubuki-agent/daemon.sock".into(),
+        tunnel_host: "build-box".into(),
+        tunnel_local_port: 0,
+        ..Default::default()
+    };
+    let tunnel = config.tunnel().unwrap();
+    let args = arguments(&tunnel, 3737);
+    let forward = args
+        .iter()
+        .skip_while(|arg| arg.as_str() != "-L")
+        .nth(1)
+        .unwrap();
+    assert_eq!(
+        forward,
+        "127.0.0.1:3737:127.0.0.1:/run/user/1000/hanafubuki-agent/daemon.sock"
+    );
+    assert_eq!(local_url(&config.url, 3737), "ws://127.0.0.1:3737/");
+}
+
+#[test]
 fn repeated_calls_can_share_an_active_forward_and_release_it_independently() {
     let config = RemoteConfig {
         tunnel_host: "build-box".into(),

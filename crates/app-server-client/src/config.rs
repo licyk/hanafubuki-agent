@@ -243,6 +243,17 @@ impl RemoteConfig {
     /// Reuse credentials and SSH settings only for the endpoint the user configured.
     /// An explicit launch with no saved endpoint may use the environment bearer token.
     pub fn for_endpoint(&self, url: &str, launch: bool) -> Self {
+        // `tunnel:<url>` reaches the endpoint through the SSH forward this
+        // configuration names: the mode is the one written before the URL,
+        // the tunnel's host, port and options stay as configured.
+        if let Some(url) = url.strip_prefix("tunnel:") {
+            return Self {
+                mode: RemoteMode::Tunnel,
+                url: url.to_string(),
+                token: self.token.clone(),
+                ..self.clone()
+            };
+        }
         if self.url == url {
             return self.clone();
         }
@@ -274,7 +285,14 @@ impl RemoteConfig {
         if host.is_empty() {
             return Err("the remote mode is tunnel, but no tunnelHost is configured".to_string());
         }
-        if self.tunnel_remote_port == 0 {
+        // A URL that is a path names a socket on `host`: ssh's `-L` can
+        // forward to it, and no port is involved.
+        let remote_socket = self
+            .url
+            .trim()
+            .starts_with('/')
+            .then(|| self.url.trim().to_string());
+        if self.tunnel_remote_port == 0 && remote_socket.is_none() {
             return Err("the remote mode is tunnel, but tunnelRemotePort is 0".to_string());
         }
         if self.tunnel_ssh.trim().is_empty() {
@@ -306,6 +324,7 @@ impl RemoteConfig {
                 .map(|path| path.trim().to_string())
                 .filter(|path| !path.is_empty()),
             remote_port: self.tunnel_remote_port,
+            remote_socket,
             local_port: self.tunnel_local_port,
             options: self.tunnel_options.clone(),
             probe_timeout_seconds: self.tunnel_probe_timeout_seconds,
@@ -330,6 +349,10 @@ pub struct TunnelConfig {
     pub identity_file: Option<String>,
     /// The peer's port on `host`.
     pub remote_port: u16,
+    /// The peer's Unix socket on `host`, when the URL is a path instead of an
+    /// address (`tunnel:/path/to/daemon.sock`): ssh's `-L` forwards the local
+    /// loopback port to that socket, and `remote_port` is not used.
+    pub remote_socket: Option<String>,
     /// The loopback port to listen on; `0` has one picked.
     pub local_port: u16,
     /// Further ssh arguments.

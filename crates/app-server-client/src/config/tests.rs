@@ -72,6 +72,7 @@ fn a_tunnel_names_the_forward_the_configuration_asked_for() {
             port: Some(2222),
             identity_file: Some("~/.ssh/id_ed25519".to_string()),
             remote_port: 9000,
+            remote_socket: None,
             local_port: 9100,
             options: vec![
                 "-o".to_string(),
@@ -80,6 +81,46 @@ fn a_tunnel_names_the_forward_the_configuration_asked_for() {
             probe_timeout_seconds: 10,
             idle_stop_seconds: 300,
         }
+    );
+}
+
+#[test]
+fn a_socket_url_tunnels_to_that_socket_and_needs_no_remote_port() {
+    let config = decode(serde_json::json!({
+        "mode": "tunnel",
+        "url": "/run/user/1000/hanafubuki-agent/daemon.sock",
+        "tunnelHost": "build-box",
+        "tunnelRemotePort": 0,
+    }));
+    let tunnel = config.tunnel().expect("a socket needs no port");
+    assert_eq!(
+        tunnel.remote_socket.as_deref(),
+        Some("/run/user/1000/hanafubuki-agent/daemon.sock")
+    );
+    assert_eq!(tunnel.remote_port, 0);
+}
+
+#[test]
+fn a_tunnel_prefixed_endpoint_keeps_the_configured_tunnel_and_takes_the_tunnel_mode() {
+    let profile = decode(serde_json::json!({
+        "mode": "direct",
+        "url": "",
+        "tunnelHost": "build-box",
+        "tunnelUser": "dev",
+        "tunnelOptions": ["-F", "/dev/null"],
+        "token": "secret",
+    }));
+    let config = profile.for_endpoint("tunnel:/run/user/1000/hanafubuki-agent/daemon.sock", true);
+    assert_eq!(config.mode, RemoteMode::Tunnel);
+    assert_eq!(config.url, "/run/user/1000/hanafubuki-agent/daemon.sock");
+    assert_eq!(config.tunnel_host, "build-box");
+    assert_eq!(config.tunnel_user.as_deref(), Some("dev"));
+    assert_eq!(config.tunnel_options, ["-F", "/dev/null"]);
+    assert_eq!(config.token.as_deref(), Some("secret"));
+    let tunnel = config.tunnel().expect("the tunnel is the configured one");
+    assert_eq!(
+        tunnel.remote_socket.as_deref(),
+        Some("/run/user/1000/hanafubuki-agent/daemon.sock")
     );
 }
 

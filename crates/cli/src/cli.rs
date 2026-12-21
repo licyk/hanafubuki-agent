@@ -64,7 +64,8 @@ pub(crate) struct GlobalArgs {
     /// scrollback, off the alternate screen.
     #[arg(long, global = true)]
     pub(crate) no_alt_screen: bool,
-    /// Connects the terminal to a remote server. Use "configured" for the saved endpoint.
+    /// Connects the terminal to a remote server. Use "configured" for the saved
+    /// endpoint, or "tunnel:URL" to reach URL through the configured SSH forward.
     #[arg(long, value_name = "ENDPOINT", global = true)]
     pub(crate) connect: Option<String>,
     /// Starts the Agent in safe mode: only its core runs, with no plugin

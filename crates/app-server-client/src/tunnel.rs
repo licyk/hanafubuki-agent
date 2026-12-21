@@ -369,6 +369,11 @@ impl Drop for TunnelLease {
 /// The endpoint the client dials through `port`: the path the configured url
 /// names, carried over because the transport serves at that path.
 pub(crate) fn local_url(url: &str, port: u16) -> String {
+    // A URL that is a path names the peer's socket on the far side; the
+    // local end of the forward is a WebSocket on the loopback port.
+    if url.trim().starts_with('/') {
+        return format!("ws://127.0.0.1:{port}/");
+    }
     let rest = url.split_once("://").map(|(_, rest)| rest).unwrap_or(url);
     let path = match rest.find('/') {
         Some(index) => &rest[index..],
@@ -385,10 +390,15 @@ fn arguments(config: &TunnelConfig, local_port: u16) -> Vec<String> {
     // `config.host`: that is the machine ssh logs into, and a name like
     // `build-box` does not resolve there. It is the peer as `host` can reach
     // it — its loopback unless the configuration names another.
+    // A socket on the far side is forwarded the same way, its path in
+    // place of the port: `-L local:host:/path/to.sock`.
+    let remote = match &config.remote_socket {
+        Some(socket) => socket.clone(),
+        None => config.remote_port.to_string(),
+    };
     args.push(format!(
-        "127.0.0.1:{local_port}:{}:{}",
+        "127.0.0.1:{local_port}:{}:{remote}",
         bracket(&config.destination),
-        config.remote_port
     ));
     if let Some(port) = config.port {
         args.push("-p".to_string());
