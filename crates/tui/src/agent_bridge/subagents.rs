@@ -136,19 +136,15 @@ impl AgentBridge {
         let Some(session) = self.session_id else {
             return;
         };
-        // The tree is the driven Agent's, so its root is read there.
-        let root_of_session = {
-            let backend = self.backend.clone();
-            super::workspace::block_on_backend(&self.io, move || async move {
-                super::subagents::navigation_root(&*backend, session).await
-            })
-        };
-        if root_of_session.ok() != Some(root) {
-            return;
-        }
-        self.send_session_status();
+        // The tree is the driven Agent's, so its root is read there; the
+        // reads run off the interface's thread, so a slow link holds no
+        // frame nor key. The status line is refreshed when the read comes
+        // back (`AgentBridge::reply`), as before the answer was immediate.
         let backend = self.backend.clone();
         self.spawn(async move {
+            if navigation_root(&*backend, session).await.ok() != Some(root) {
+                return Ok(None);
+            }
             let read = navigation_agents(&*backend, root)
                 .await
                 .map_err(|error| format!("the subagents were not read: {error}"))?;

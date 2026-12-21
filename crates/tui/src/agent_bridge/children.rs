@@ -25,6 +25,15 @@ use hanafubuki_agent_session_types::{
 use super::{AgentBridge, AgentReply, TurnUpdate};
 use crate::app_event::{AppEvent, AppEventSender};
 
+/// What a subagent asked of a person, on its way from the event to the
+/// overlay: the bridge reads its title and whether it still waits off the
+/// interface's thread, then this reply shows it.
+#[derive(Debug)]
+pub(crate) enum ChildRequest {
+    Approval(Box<ApprovalRequest>),
+    Question(Box<AgentUserInputRequest>),
+}
+
 /// What the subagents ask that the bridge shows, by request.
 #[derive(Default)]
 pub(super) struct ChildRequests {
@@ -51,50 +60,41 @@ impl AgentBridge {
         if Some(root) != self.session_id {
             return None;
         }
-        let child = event.session_id;
-        let turn_id = event.turn_id?;
-        // Opening a session reads its pending requests off-thread. A live
-        // resolution can reach the interface before that initial read.
-        if matches!(
-            event.kind,
-            AgentEventKind::ApprovalRequested { .. } | AgentEventKind::UserInputRequested { .. }
-        ) && self.request_was_resolved(&event)
-        {
-            return None;
-        }
-        match event.kind {
-            AgentEventKind::ApprovalRequested { mut request }
+        let AgentEvent {
+            session_id: child,
+            turn_id,
+            generation,
+            sequence,
+            activity,
+            kind,
+        } = event;
+        let turn_id = turn_id?;
+        let asked_event = |kind| AgentEvent {
+            session_id: child,
+            turn_id: Some(turn_id),
+            generation,
+            sequence,
+            activity: activity.clone(),
+            kind,
+        };
+        match kind {
+            AgentEventKind::ApprovalRequested { request }
                 if !self.children.approvals.contains_key(&request.request_id) =>
             {
-                request.action.summary = format!(
-                    "Subagent {}: {}",
-                    self.child_title(child),
-                    request.action.summary
-                );
-                let asked = Asked {
-                    child,
-                    turn_id,
-                    generation: event.generation,
-                    shown: request.clone(),
-                };
-                self.children.approvals.insert(request.request_id, asked);
-                Some(TurnUpdate::ApprovalRequested(request))
+                let check = asked_event(AgentEventKind::ApprovalRequested {
+                    request: request.clone(),
+                });
+                self.show_child_request(check, ChildRequest::Approval(Box::new(request)));
+                None
             }
-            AgentEventKind::UserInputRequested { mut request }
+            AgentEventKind::UserInputRequested { request }
                 if !self.children.questions.contains_key(&request.request_id) =>
             {
-                let title = self.child_title(child);
-                for question in &mut request.questions {
-                    question.header = format!("Subagent {title}: {}", question.header);
-                }
-                let asked = Asked {
-                    child,
-                    turn_id,
-                    generation: event.generation,
-                    shown: request.clone(),
-                };
-                self.children.questions.insert(request.request_id, asked);
-                Some(TurnUpdate::UserInputRequested(request))
+                let check = asked_event(AgentEventKind::UserInputRequested {
+                    request: request.clone(),
+                });
+                self.show_child_request(check, ChildRequest::Question(Box::new(request)));
+                None
             }
             AgentEventKind::ApprovalResolved { request_id, .. } => self
                 .children
@@ -111,6 +111,85 @@ impl AgentBridge {
                 None
             }
             _ => None,
+        }
+    }
+
+    /// Reads the subagent's title and whether its request still waits off the
+    /// interface's thread, as a [`AgentReply::ChildRequest`] then shows it.
+    fn show_child_request(&self, event: AgentEvent, request: ChildRequest) {
+        let backend = self.backend.clone();
+        let app_event_tx = self.app_event_tx.clone();
+        let child = event.session_id;
+        let (Some(turn_id), generation) = (event.turn_id, event.generation) else {
+            return;
+        };
+        self.io.handle().spawn(async move {
+            // Opening a session reads its pending requests off-thread. A live
+            // resolution can reach the interface before that initial read.
+            if request_resolved(&*backend, &event).await {
+                return;
+            }
+            let title = child_title(&*backend, child).await;
+            let request = match request {
+                ChildRequest::Approval(mut request) => {
+                    request.action.summary =
+                        format!("Subagent {title}: {}", request.action.summary);
+                    ChildRequest::Approval(request)
+                }
+                ChildRequest::Question(mut request) => {
+                    for question in &mut request.questions {
+                        question.header = format!("Subagent {title}: {}", question.header);
+                    }
+                    ChildRequest::Question(request)
+                }
+            };
+            app_event_tx.send(AppEvent::AgentReply(AgentReply::ChildRequest {
+                child,
+                turn_id,
+                generation,
+                request,
+            }));
+        });
+    }
+
+    /// The subagent's request `request` arrived, its title read: shown when
+    /// the same request is not already in the list.
+    pub(super) fn child_request(
+        &mut self,
+        child: AgentSessionId,
+        turn_id: AgentTurnId,
+        generation: AgentGeneration,
+        request: ChildRequest,
+    ) -> Option<TurnUpdate> {
+        match request {
+            ChildRequest::Approval(request) => {
+                if self.children.approvals.contains_key(&request.request_id) {
+                    return None;
+                }
+                let shown = (*request).clone();
+                let asked = Asked {
+                    child,
+                    turn_id,
+                    generation,
+                    shown,
+                };
+                self.children.approvals.insert(request.request_id, asked);
+                Some(TurnUpdate::ApprovalRequested(*request))
+            }
+            ChildRequest::Question(request) => {
+                if self.children.questions.contains_key(&request.request_id) {
+                    return None;
+                }
+                let shown = (*request).clone();
+                let asked = Asked {
+                    child,
+                    turn_id,
+                    generation,
+                    shown,
+                };
+                self.children.questions.insert(request.request_id, asked);
+                Some(TurnUpdate::UserInputRequested(*request))
+            }
         }
     }
 
@@ -216,46 +295,47 @@ impl AgentBridge {
         }
     }
 
-    fn child_title(&self, child: AgentSessionId) -> String {
-        let backend = self.backend.clone();
-        super::workspace::block_on_backend(&self.io, move || async move {
-            backend.read_snapshot(child).await
-        })
-        .ok()
-        .and_then(|snapshot| snapshot.title)
-        .map_or_else(|| child.to_string(), |title| title.value)
-    }
-
-    fn request_was_resolved(&self, request: &AgentEvent) -> bool {
-        let backend = self.backend.clone();
-        let (id, seq) = (request.session_id, request.sequence);
-        let Ok(later) = super::workspace::block_on_backend(&self.io, move || async move {
-            backend.events_since(id, Some(seq)).await
-        }) else {
-            return true;
-        };
-        later.events.iter().any(|event| {
-            if event.turn_id == request.turn_id && event.kind.is_terminal() {
-                return true;
-            }
-            match (&request.kind, &event.kind) {
-                (
-                    AgentEventKind::ApprovalRequested { request },
-                    AgentEventKind::ApprovalResolved { request_id, .. },
-                ) => request.request_id == *request_id,
-                (
-                    AgentEventKind::UserInputRequested { request },
-                    AgentEventKind::UserInputResolved { resolution },
-                ) => request.request_id == resolution.request_id,
-                _ => false,
-            }
-        })
-    }
-
     fn send_update(&self, update: TurnUpdate) {
         let update = AgentReply::Update(Box::new(update));
         self.app_event_tx.send(AppEvent::AgentReply(update));
     }
+}
+
+/// The subagent's title, as its requests name it; its id when it has none.
+async fn child_title(backend: &dyn super::backend::AgentBackend, child: AgentSessionId) -> String {
+    backend
+        .read_snapshot(child)
+        .await
+        .ok()
+        .and_then(|snapshot| snapshot.title)
+        .map_or_else(|| child.to_string(), |title| title.value)
+}
+
+/// Whether `request` was answered or its turn ended after it was asked.
+async fn request_resolved(
+    backend: &dyn super::backend::AgentBackend,
+    request: &AgentEvent,
+) -> bool {
+    let (id, seq) = (request.session_id, request.sequence);
+    let Ok(later) = backend.events_since(id, Some(seq)).await else {
+        return true;
+    };
+    later.events.iter().any(|event| {
+        if event.turn_id == request.turn_id && event.kind.is_terminal() {
+            return true;
+        }
+        match (&request.kind, &event.kind) {
+            (
+                AgentEventKind::ApprovalRequested { request },
+                AgentEventKind::ApprovalResolved { request_id, .. },
+            ) => request.request_id == *request_id,
+            (
+                AgentEventKind::UserInputRequested { request },
+                AgentEventKind::UserInputResolved { resolution },
+            ) => request.request_id == resolution.request_id,
+            _ => false,
+        }
+    })
 }
 
 /// Tells the loop what `parent`'s running subagents still ask, as the Agent
