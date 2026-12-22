@@ -1,7 +1,7 @@
 //! The `review` plugin: each target's request, the reviewer's answer read
 //! tolerantly, and on a running Agent over a scripted model a review whose
-//! findings reach the parent, whose mutating command is denied while a
-//! read-only `git` runs, one interrupted, the targets of a repository, and
+//! findings reach the parent, whose prompt asks for read-only commands
+//! while a read-only `git` runs, one interrupted, the targets of a repository, and
 //! the plugin turned off.
 
 use std::path::{Path, PathBuf};
@@ -14,7 +14,6 @@ use hanafubuki_agent_kernel::{
 };
 
 use super::output::parse_review_answer;
-use super::read_only::READ_ONLY_REASON;
 use super::request::{review_prompt, user_facing_hint};
 use super::{
     AgentReviewCodeLocation, AgentReviewCommit, AgentReviewFinding, AgentReviewLineRange,
@@ -295,9 +294,10 @@ fn exit_notes(service: &AgentApplicationService, session: AgentSessionId) -> Vec
         .collect()
 }
 
-/// The review runs in a child session with the rubric: its mutating
-/// command is denied while a read-only `git` runs, its answer is the
-/// output, and the parent's model reads the findings at its next turn.
+/// The review runs in a child session with the rubric and the read-only
+/// instruction: a read-only `git` runs, commands are not refused by name,
+/// its answer is the output, and the parent's model reads the findings at
+/// its next turn.
 // The turns' tasks must finish while `shutdown` blocks this thread.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_review_reads_only_and_its_findings_reach_the_parent() {
@@ -353,6 +353,10 @@ async fn a_review_reads_only_and_its_findings_reach_the_parent() {
     assert_eq!(children(&service, parent), vec![child]);
     let first = body(&server, 1);
     assert!(first.contains("# Review guidelines:"), "{first}");
+    assert!(
+        first.contains("prefer read-only commands"),
+        "the prompt asks for read-only commands: {first}"
+    );
     assert!(first.contains("Review the current code changes"));
     assert!(first.contains(r#""name":"exec_command""#));
     assert!(
@@ -361,16 +365,17 @@ async fn a_review_reads_only_and_its_findings_reach_the_parent() {
     );
 
     let after_tools = body(&server, 2);
-    assert_eq!(
-        after_tools.matches(&READ_ONLY_REASON[..40]).count(),
-        1,
-        "only the removal is denied: {after_tools}"
-    );
     assert!(
         after_tools.contains("Seed the repository"),
         "the read-only git ran: {after_tools}"
     );
-    assert!(workspace.join("keep.txt").exists());
+    assert!(
+        !after_tools.contains("is denied"),
+        "commands are not refused by name: {after_tools}"
+    );
+    // The review is read-only by instruction only: the removal ran in the
+    // turn's full access.
+    assert!(!workspace.join("keep.txt").exists());
 
     let notes = exit_notes(&service, parent);
     assert_eq!(notes.len(), 1);

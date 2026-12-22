@@ -1,15 +1,13 @@
 //! The `review` plugin: Codex's `/review` over the session driver. A review
 //! is a durable child session of origin `Review`, started empty with
-//! Codex's rubric as a prompt fragment and the target's request as its
-//! first message, kept read-only by an approval rule; its final answer is
-//! read as findings, and the reviewed conversation is told how it ended.
-//! The plugin provides [`ReviewService`] under its name, which the facade's
+//! Codex's rubric and the read-only guidance as a prompt fragment and the
+//! target's request as its first message; its final answer is read as
+//! findings, and the reviewed conversation is told how it ended. The
+//! plugin provides [`ReviewService`] under its name, which the facade's
 //! review calls resolve per call; with the plugin off, those calls are
-//! unavailable, and a review session neither sees the rubric nor is kept
-//! read-only.
+//! unavailable, and a review session does not see the rubric.
 
 mod output;
-mod read_only;
 mod request;
 mod rubric;
 mod service;
@@ -17,8 +15,7 @@ mod service;
 use std::sync::Arc;
 
 use hanafubuki_agent_contracts::{
-    ApprovalRuleRegistry, BlockingService, ContextRendererRegistry, PromptContributorRegistry,
-    Register,
+    BlockingService, ContextRendererRegistry, PromptContributorRegistry, Register,
 };
 use hanafubuki_agent_worktree::GitQueries;
 use kardia_core::{Context, Inject, PluginDef, Service};
@@ -26,7 +23,6 @@ use kardia_core::{Context, Inject, PluginDef, Service};
 pub use self::output::{
     AgentReviewCodeLocation, AgentReviewFinding, AgentReviewLineRange, AgentReviewOutput,
 };
-use self::read_only::ReviewIsReadOnly;
 use self::rubric::{ReviewRubricPrompt, REVIEW_INSTRUCTIONS_RENDERER};
 pub(crate) use self::service::ReviewService;
 use crate::session_driver::AgentSessionDriver;
@@ -36,7 +32,7 @@ pub(crate) const REVIEW_PLUGIN: &str = "review";
 
 pub use hanafubuki_agent_client_types::{AgentReviewCommit, AgentReviewTarget, AgentReviewTargets};
 
-/// Registers the rubric, the read-only rule and the [`ReviewService`] over
+/// Registers the rubric and the [`ReviewService`] over
 /// `driver`, with `git` for the targets.
 pub(crate) fn review_plugin(driver: AgentSessionDriver, git: GitQueries) -> PluginDef {
     PluginDef::new(move |ctx: Context, _| {
@@ -48,8 +44,6 @@ pub(crate) fn review_plugin(driver: AgentSessionDriver, git: GitQueries) -> Plug
                 git,
                 blocking: ctx.get::<BlockingService>()?.arc().clone(),
             });
-            ctx.get::<ApprovalRuleRegistry>()?
-                .register(Arc::new(ReviewIsReadOnly))?;
             ctx.get::<PromptContributorRegistry>()?
                 .register(Arc::new(ReviewRubricPrompt {
                     service: service.clone(),
@@ -64,7 +58,6 @@ pub(crate) fn review_plugin(driver: AgentSessionDriver, git: GitQueries) -> Plug
     .provides([REVIEW_PLUGIN])
     .inject(
         Inject::new()
-            .with(ApprovalRuleRegistry::NAME)
             .with(PromptContributorRegistry::NAME)
             .with(ContextRendererRegistry::NAME)
             .with(BlockingService::NAME),

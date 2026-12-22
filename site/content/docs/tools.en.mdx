@@ -93,7 +93,7 @@ Only `cmd` is required: `shell`, `login`, `tty`, `yield_time_ms`, `max_output_by
 
 The terminal interface shows a running command as `• Running …` with its output as it streams ([Tool calls](/docs/terminal-interface#tools)); `exec --json` has its `execution_progress` events.
 
-In a [review](/docs/sessions#reviews), only plain `git --no-pager` reads run; see [Permissions](/docs/permissions#review).
+In a [review](/docs/sessions#reviews), the prompt asks for read-only commands such as plain `git --no-pager` reads; no command is refused by name; see [Permissions](/docs/permissions#review).
 
 ## Files [#files]
 

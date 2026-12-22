@@ -118,11 +118,11 @@ OUTPUT FORMAT:
 * The code_location should overlap with the diff.
 * Do not generate a PR fix."##;
 
-/// What a review runs, after the rubric: the approval rule's limits
-/// (`read_only.rs`), so the model does not learn them from denials.
-const READ_ONLY_NOTE: &str = "## What this review may run
-
-This review is read-only: read files with the file tools, and run only `git --no-pager <command>` for one of the commands `status`, `diff`, `show`, `log`, `blame`, `rev-parse`, `merge-base` and `ls-files`, with plain arguments (no quotes, variables, redirections, pipes or other commands). Anything else that runs or changes something is denied. Do not try to fix what you find.";
+/// What a review runs, after the rubric: a review is read-only by
+/// instruction, so prefer read-only commands and change nothing. Commands
+/// are not refused by name: the session's approval and sandbox still
+/// apply, and the turn runs in full access.
+const READ_ONLY_NOTE: &str = "## What this review may run\n\nThis review is read-only: read files with the file tools, and prefer read-only commands such as `git --no-pager` reads (`status`, `diff`, `show`, `log`, `blame`, `rev-parse`, `merge-base`, `ls-files`) with plain arguments. Do not run commands that change the working tree and do not try to fix what you find. Commands are not refused by name; the session's approvals and sandbox still apply.";
 
 const REVIEW_INSTRUCTIONS: ContextSectionKind = ContextSectionKind::fixed("review_instructions");
 

@@ -38,7 +38,7 @@ The plugin names that mean something in `disabledPlugins`:
 | `trajectory`        | Stop collecting new trajectory measurements and turn off trajectory queries. Existing history and `/context` remain available             |
 | `goal`              | No session goals: no goal tools, context or continuation, no goal calls; a goal already set stays stored                                  |
 | `subagents`         | No sub-agents: the model has no sub-agent tools or guidance; the facade's `subagents` calls are unavailable                               |
-| `review`            | No reviews: the review calls are unavailable, and a review session is neither guided nor kept read-only                                   |
+| `review`            | No reviews: the review calls are unavailable, and a review session does not see the rubric                                                |
 | `worktree`          | No worktrees (`/worktree`, the facade's `worktree_*` calls)                                                                               |
 | `hooks`             | No hooks run, yours or the installed plugins'; the hook calls are unavailable, and the settings center's Hooks collection is empty        |
 | `plugins`           | The model is not told of the installed plugins, and their code stops; their Skills, MCP servers and hooks still run, and their roles stay |
