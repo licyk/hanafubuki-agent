@@ -1031,3 +1031,45 @@ fn tab_queues_a_message_a_shell_command_and_a_slash_command_with_their_kind() {
         assert_eq!(composer.current_text_with_pending(), "");
     }
 }
+
+#[test]
+fn the_shortcut_overlay_scrolls_with_the_help_keys_and_the_wheel() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    let mut composer = ChatComposer::new(
+        true,
+        sender(),
+        false,
+        "Ask Codex to do anything".to_string(),
+    );
+    let area = Rect::new(0, 0, 50, 14);
+    let draw = |composer: &mut ChatComposer| -> String {
+        let mut buf = Buffer::empty(area);
+        composer.render(area, &mut buf);
+        (0..area.height)
+            .map(|y| {
+                (0..area.width)
+                    .map(|x| buf[(x, y)].symbol().to_string())
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    composer.handle_key_event(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
+    assert_eq!(composer.footer_mode(), FooterMode::ShortcutOverlay);
+    let top = draw(&mut composer);
+    assert!(top.contains("… more: /keymap"), "{top}");
+    composer.handle_key_event(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
+    let page = draw(&mut composer);
+    assert_ne!(page, top, "Page Down scrolls the guide: {page}");
+    assert_eq!(composer.footer_mode, FooterMode::ShortcutOverlay);
+    composer.handle_key_event(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
+    assert_eq!(draw(&mut composer), top, "Home returns to the top");
+    composer.scroll_shortcut_guide(KeyCode::Down);
+    assert_ne!(draw(&mut composer), top, "Down scrolls one line");
+    composer.handle_key_event(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
+    composer.scroll_shortcut_guide_by(true);
+    assert_ne!(draw(&mut composer), top, "the wheel scrolls the guide");
+    composer.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
+    assert_eq!(composer.footer_mode, FooterMode::ComposerEmpty);
+    assert_eq!(composer.shortcut_scroll, 0, "closing resets the scroll");
+}

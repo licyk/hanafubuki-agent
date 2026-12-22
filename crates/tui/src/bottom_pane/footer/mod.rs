@@ -70,6 +70,9 @@ pub(crate) enum Overflow {
 pub(crate) struct FooterProps<'a> {
     pub(crate) mode: FooterMode,
     pub(crate) shortcut_view: ShortcutView,
+    /// The first guide line shown: the shortcut overlay scrolls with the
+    /// help keys when it does not fit over the composer.
+    pub(crate) shortcut_scroll: usize,
     pub(crate) use_shift_enter_hint: bool,
     /// Which key the user must press again to quit.
     ///

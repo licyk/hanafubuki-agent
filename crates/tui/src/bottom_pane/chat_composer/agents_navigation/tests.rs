@@ -180,7 +180,7 @@ fn the_shortcuts_cut_on_a_short_screen_keep_the_input() {
     assert!(
         guide
             .iter()
-            .any(|row| row.contains("esc close · /keymap customize")),
+            .any(|row| row.contains("esc close · ↑/↓ scroll · /keymap customize")),
         "{shown}"
     );
 }

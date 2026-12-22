@@ -197,6 +197,26 @@ impl BottomPane {
             && self.composer.footer_mode() == footer::FooterMode::ShortcutOverlay
     }
 
+    /// The wheel over the open shortcut overlay: it scrolls the guide.
+    pub(crate) fn wheel_scrolls_shortcut_help(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+    ) -> bool {
+        use ratatui::crossterm::event::MouseEventKind;
+        if !self.shortcut_help_open()
+            || !matches!(
+                mouse.kind,
+                MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
+            )
+        {
+            return false;
+        }
+        self.composer
+            .scroll_shortcut_guide_by(mouse.kind == MouseEventKind::ScrollDown);
+        self.request_redraw();
+        true
+    }
+
     fn active_view(&self) -> Option<&dyn BottomPaneView> {
         self.view_stack.last().map(std::convert::AsRef::as_ref)
     }

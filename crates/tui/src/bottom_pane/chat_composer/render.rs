@@ -154,6 +154,7 @@ impl ChatComposer {
         FooterProps {
             mode,
             shortcut_view: self.shortcut_view,
+            shortcut_scroll: self.shortcut_scroll,
             use_shift_enter_hint: self.use_shift_enter_hint,
             quit_shortcut_key: self.quit_shortcut_key,
             rows: &self.status_rows,
@@ -248,6 +249,9 @@ impl Renderable for ChatComposer {
     fn render(&self, area: Rect, buf: &mut Buffer) {
         let [composer_rect, textarea_rect, popup_rect, footer_rect] = self.layout_areas(area);
         self.textarea_area.set(textarea_rect);
+        if self.footer_mode() == FooterMode::ShortcutOverlay {
+            self.shortcut_page.set(usize::from(popup_rect.height));
+        }
         self.footer_hits.borrow_mut().clear();
         match &self.active_popup {
             ActivePopup::Command(popup) => popup.render(popup_rect, buf),

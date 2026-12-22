@@ -312,6 +312,9 @@ impl ChatWidget {
     fn handle_footer_mouse(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
         use crate::bottom_pane::FooterTarget;
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
+        if self.bottom_pane.wheel_scrolls_shortcut_help(mouse) {
+            return true;
+        }
         let hit = self.bottom_pane.footer_target_at(mouse);
         let action = self.footer_press.update(mouse, hit);
         if mouse.kind == MouseEventKind::Down(MouseButton::Left) {

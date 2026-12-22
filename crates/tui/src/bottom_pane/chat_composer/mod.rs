@@ -147,6 +147,10 @@ pub(crate) struct ChatComposer {
     paste_burst: PasteBurst,
     footer_mode: FooterMode,
     shortcut_view: super::footer::ShortcutView,
+    /// The first guide line shown: the shortcut overlay's scroll.
+    shortcut_scroll: usize,
+    /// The guide rows the overlay showed last, its page for Page Up/Down.
+    shortcut_page: std::cell::Cell<usize>,
     /// The `@` query the file search was last asked for.
     current_file_query: Option<String>,
     /// The mention occurrence Esc dismissed, until its query changes.
@@ -224,6 +228,8 @@ impl ChatComposer {
             paste_burst: PasteBurst::default(),
             footer_mode: FooterMode::ComposerEmpty,
             shortcut_view: super::footer::ShortcutView::List,
+            shortcut_scroll: 0,
+            shortcut_page: Default::default(),
             current_file_query: None,
             dismissed_mention_token: None,
             mention_catalog: Default::default(),
@@ -405,6 +411,9 @@ impl ChatComposer {
                         && key_event.modifiers.contains(KeyModifiers::CONTROL)))
             {
                 self.footer_mode = FooterMode::ComposerEmpty;
+                self.shortcut_scroll = 0;
+            } else if key_event.kind == KeyEventKind::Press {
+                self.scroll_shortcut_guide(key_event.code);
             }
             return (InputResult::None, true);
         }
@@ -592,8 +601,27 @@ impl ChatComposer {
         );
         let changed = next != self.footer_mode;
         self.shortcut_view = super::footer::ShortcutView::List;
+        self.shortcut_scroll = 0;
         self.footer_mode = next;
         changed
+    }
+
+    /// Scrolls the shortcut overlay by `code`: the help's own keys (↑/k,
+    /// ↓/j, Page Up/Down, Home/End). The overlay is drawn clamped, so a
+    /// large offset settles at the last page.
+    pub(crate) fn scroll_shortcut_guide(&mut self, code: KeyCode) {
+        let page = self.shortcut_page.get().max(1);
+        crate::shortcut_help::scroll(&mut self.shortcut_scroll, code, page, usize::MAX);
+    }
+
+    /// The guide's scroll, for the wheel over the open overlay.
+    pub(crate) fn scroll_shortcut_guide_by(&mut self, down: bool) {
+        let step = 3usize;
+        if down {
+            self.shortcut_scroll = self.shortcut_scroll.saturating_add(step);
+        } else {
+            self.shortcut_scroll = self.shortcut_scroll.saturating_sub(step);
+        }
     }
 
     pub fn set_task_running(&mut self, running: bool) {

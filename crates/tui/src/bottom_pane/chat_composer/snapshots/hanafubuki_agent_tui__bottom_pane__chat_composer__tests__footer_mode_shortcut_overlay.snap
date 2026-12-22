@@ -27,7 +27,7 @@ expression: terminal.backend()
 "                                      ctrl + home / ctrl + end       Top / latest                   "
 "                                      shift + ⌥ + , / shift + ⌥ + .  Top / latest                   "
 "                                                                                                    "
-"  esc close · /keymap customize                                                                     "
+"  esc close · ↑/↓ scroll · /keymap customize                                                        "
 "                                                                                                    "
 "› Ask Codex to do anything                                                                          "
 "                                                                                                    "
