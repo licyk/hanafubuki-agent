@@ -734,3 +734,58 @@ fn labels_activate_the_current_choice_only_if_it_survives_the_press() {
         Some(KeyCode::Esc)
     );
 }
+
+/// A page of the settings center (`plain_surface`) draws every row the
+/// screen holds, is not capped at the popup's rows and paints no menu
+/// surface behind its content.
+fn plain_page(count: usize) -> ListSelectionView {
+    let (tx_raw, _rx) = unbounded_channel::<AppEvent>();
+    let tx = AppEventSender::new(tx_raw);
+    let items = (0..count)
+        .map(|n| SelectionItem {
+            name: format!("action-{n:02}"),
+            ..Default::default()
+        })
+        .collect();
+    ListSelectionView::new(
+        SelectionViewParams {
+            title: Some("Keymap".to_string()),
+            items,
+            is_searchable: true,
+            plain_surface: true,
+            ..Default::default()
+        },
+        tx,
+    )
+}
+
+#[test]
+fn a_plain_surface_page_is_as_tall_as_its_rows_and_paints_no_menu_background() {
+    let count = 20;
+    let view = plain_page(count);
+    let height = view.desired_height(60);
+    assert!(
+        height >= count as u16,
+        "every row is measured, not capped at the popup's {MAX_POPUP_ROWS}: {height}"
+    );
+    // A popup of the same rows keeps the popup's row limit.
+    let popup = long_list(count);
+    assert!(popup.desired_height(60) < height);
+
+    let area = Rect::new(0, 0, 60, height);
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let surface = crate::style::user_message_style();
+    assert!(
+        buf.content.iter().all(|cell| cell.style().bg != surface.bg),
+        "a plain page paints the menu surface nowhere"
+    );
+    let lines = render_lines_with_width(&view, 60);
+    assert!(lines.contains("action-19"), "{lines}");
+
+    // The rows the screen cannot show are reached with the wheel and PgDn.
+    let mut view = plain_page(count);
+    view.handle_key_event(KeyEvent::from(KeyCode::PageDown));
+    assert_eq!(view.selected_index(), Some(MAX_POPUP_ROWS));
+    assert_eq!(view.state.scroll_top, 1);
+}

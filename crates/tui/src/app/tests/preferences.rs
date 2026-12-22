@@ -755,3 +755,71 @@ fn interface_changed_installs_usage_and_marks_instead_of_clearing_them() {
     );
     assert!(harness.app.tui_state.agents.pinned.contains(&pinned));
 }
+
+/// The `/keymap` page's stages are breadcrumbs of their own: the list is
+/// `Settings › Keymap`, an action's menu adds its path, the capture adds
+/// its row's name; Esc goes back one stage, and the command's crumb goes
+/// back to its list.
+#[test]
+fn keymap_stages_are_breadcrumbs_and_escape_goes_back_one_stage() {
+    let mut harness = Harness::start(Vec::new());
+    harness.pump_until_screen_shows("fixture-model");
+    harness.open("/keymap", "Pick an action");
+    let screen = harness.screen();
+    assert!(screen.contains("Settings › Keymap"), "{screen}");
+    // The page is as tall as the settings center's body: more than the
+    // popup's 8 rows are listed.
+    assert!(
+        screen
+            .lines()
+            .filter(|line| line.contains("global."))
+            .count()
+            > 8,
+        "{screen}"
+    );
+
+    // Pick an action: its menu is a deeper page in the breadcrumbs.
+    harness.type_text("open_transcript");
+    harness.key(KeyCode::Enter);
+    let screen = harness.pump_until_screen_shows("Replace with a key");
+    assert!(
+        screen.contains("Settings › Keymap › global.open_transcript"),
+        "{screen}"
+    );
+
+    // Entering the capture names its own stage.
+    harness.key(KeyCode::Enter);
+    let screen = harness.pump_until_screen_shows("Press the new key now");
+    assert!(
+        screen.contains("Settings › Keymap › Replace with a key"),
+        "{screen}"
+    );
+    // Esc in the capture goes back to the action's menu, not out.
+    harness.key(KeyCode::Esc);
+    let screen = harness.pump_until_screen_shows("Replace with a key");
+    assert!(
+        screen.contains("Settings › Keymap › global.open_transcript"),
+        "{screen}"
+    );
+    assert!(harness.app.chat_widget.has_command_view("keymap"));
+
+    // The command's own crumb goes back to the list: the view's Esc.
+    let (row, column) = harness.find("Keymap");
+    harness.click(column + 1, row);
+    let screen = harness.pump_until_screen_shows("Pick an action");
+    assert!(
+        screen.lines().any(|line| {
+            line.contains("Settings › Keymap") && !line.contains("global.open_transcript")
+        }),
+        "the breadcrumb is back on the command's own page: {screen}"
+    );
+    assert!(harness.app.chat_widget.has_command_view("keymap"));
+
+    // Esc on the list leaves the page, back to Settings' own tabs.
+    harness.key(KeyCode::Esc);
+    harness.pump_until("the settings tabs", |harness| {
+        !harness.app.chat_widget.has_command_view("keymap")
+            && harness.screen().contains("esc close")
+    });
+    assert!(harness.app.workspace.settings().is_some());
+}

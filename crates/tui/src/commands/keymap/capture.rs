@@ -38,7 +38,14 @@ pub(super) struct KeymapCapture {
     add: bool,
     first: Option<KeyStroke>,
     error: Option<String>,
-    complete: bool,
+    /// How the capture ended, when it has.
+    ended: Option<Ended>,
+}
+
+/// The two ways a capture ends: the binding was saved, or it was left.
+pub(super) enum Ended {
+    Saved,
+    Cancelled,
 }
 
 impl KeymapCapture {
@@ -79,8 +86,7 @@ impl KeymapCapture {
             add,
             first: None,
             error: None,
-
-            complete: false,
+            ended: None,
         }
     }
 
@@ -134,9 +140,14 @@ impl KeymapCapture {
     fn captured(&mut self, binding: Binding) {
         let result = (self.apply)(binding);
         match result {
-            Ok(()) => self.complete = true,
+            Ok(()) => self.ended = Some(Ended::Saved),
             Err(error) => self.error = Some(error),
         }
+    }
+
+    /// Whether the capture has ended, and how.
+    pub(super) fn take_ended(&mut self) -> Option<Ended> {
+        self.ended.take()
     }
 }
 
@@ -155,7 +166,7 @@ impl BottomPaneView for KeymapCapture {
         }
         self.buttons.cancel();
         if key.code == KeyCode::Esc && key.modifiers.is_empty() {
-            self.complete = true;
+            self.ended = Some(Ended::Cancelled);
             return;
         }
         let Some(stroke) = KeyStroke::of(&key) else {
@@ -172,11 +183,11 @@ impl BottomPaneView for KeymapCapture {
     }
 
     fn is_complete(&self) -> bool {
-        self.complete
+        self.ended.is_some()
     }
 
     fn on_ctrl_c(&mut self) -> CancellationEvent {
-        self.complete = true;
+        self.ended = Some(Ended::Cancelled);
         CancellationEvent::Handled
     }
 
