@@ -267,7 +267,7 @@ fn plugin_with_agent(root: &Path, name: &str) {
     );
     write(
         &root.join("agents/reviewer.md"),
-        "---\nname: reviewer\ndescription: Reviews the change.\ntools: Read, Grep\n\
+        "---\nname: reviewer\ndescription: Reviews the change.\ntools: Read, Bash\n\
          model: sonnet\n---\nReview it.\n",
     );
 }
@@ -349,7 +349,7 @@ fn roles_and_doctor_read_the_installed_plugins_roles_without_writing_to_the_stor
         "{show}"
     );
     assert!(
-        show.contains("tools.allow: every one of [read_file, search_text]"),
+        show.contains("tools.allow: every one of [exec_command, read_file]"),
         "{show}"
     );
     assert!(show.contains("instructions: Review it."), "{show}");

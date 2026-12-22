@@ -146,7 +146,7 @@ Run Posix command outside the sandbox in /home/me/project: npm install (reason: 
 | 运行命令（`exec_command`）                               | 每次都需要                                           | 严重（critical）                     |
 | 向运行中的命令输入、调整终端大小                         | 不需要                                               |                                      |
 | 修改文件（`apply_patch`）                                | 需要                                                 | 高；修改工作区目录以外的文件时为严重 |
-| 移动、删除文件（`move_path`、`delete_path`）             | 需要                                                 | 高；递归删除为严重                   |
+| 用 shell 命令移动、删除文件（`mv`、`rm`）                | 需要                                                 | 高；递归删除为严重                   |
 | 读取文件、列出目录、搜索文本                             | 不需要                                               |                                      |
 | 网页搜索和抓取                                           | 不需要                                               |                                      |
 | MCP 工具                                                 | 取决于服务器的审批策略，见 [MCP](/docs/mcp#policies) | 高；工具声明有破坏性时为严重         |

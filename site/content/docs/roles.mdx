@@ -24,7 +24,7 @@ reasoningEffort = "low"
 permissionModeCap = "manual"
 
 [tools]
-allow = ["read_file", "search_text", "list_directory"]
+allow = ["read_file", "view_image", "exec_command"]
 deny = ["fetch_web_page"]
 
 [plugins]
@@ -134,11 +134,11 @@ model = "gpt-5.4"
 
 ## 内置角色 [#built-in]
 
-| 角色       | 收窄的内容                                                                                                | 可派生 |
-| ---------- | --------------------------------------------------------------------------------------------------------- | ------ |
-| `default`  | 什么都不收窄：即按配置运行的 Agent。没有指定角色的会话就是这个角色                                        | 是     |
-| `explorer` | 它的工具：只有 `list_directory`、`search_text`、`read_file`、`view_image`、`web_search`、`fetch_web_page` | 是     |
-| `worker`   | 继承父会话允许的工具，可以实现功能、修复问题、补测试或完成范围明确的重构                                  | 是     |
+| 角色       | 收窄的内容                                                                                                                            | 可派生 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| `default`  | 什么都不收窄：即按配置运行的 Agent。没有指定角色的会话就是这个角色                                                                    | 是     |
+| `explorer` | 它的工具：只有 `read_file`、`view_image`、`exec_command`、`web_search`、`fetch_web_page`（在沙箱中运行只读 shell 命令，从不编辑文件） | 是     |
+| `worker`   | 继承父会话允许的工具，可以实现功能、修复问题、补测试或完成范围明确的重构                                                              | 是     |
 
 可通过 `--role worker`、`/role worker` 或 `spawn_agent` 的 `worker` 选项使用这一角色。
 请明确分配负责的文件或职责，保留他人并行提交的修改。工作区、审批和父会话的工具限制仍然有效。
@@ -243,7 +243,7 @@ model: gpt-5.4-mini  [from reader]
 reasoningEffort: low  [from reader]
 spawnable: true  [from explorer]
 permissionModeCap: manual  [from reader]
-tools.allow: every one of [list_directory, read_file, search_text] and [fetch_web_page, list_directory, read_file, search_text, view_image, web_search]  [from reader, explorer]
+tools.allow: every one of [exec_command, read_file, view_image] and [exec_command, fetch_web_page, read_file, view_image, web_search]  [from reader, explorer]
 tools.deny: fetch_web_page  [from reader]
 plugins.off: goal, titles  [from reader]
 ```

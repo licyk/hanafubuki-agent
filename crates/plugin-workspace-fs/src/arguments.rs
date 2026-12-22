@@ -2,13 +2,11 @@
 
 use hanafubuki_agent_contracts::object_arguments;
 use hanafubuki_agent_contracts::tools::arguments::{
-    clamped_usize, optional_bool, optional_bounded_string, optional_clamped_u64,
-    optional_clamped_usize, optional_u64, required_bool, required_bounded_string, ArgumentNotes,
+    clamped_usize, optional_bool, optional_u64, required_bounded_string, ArgumentNotes,
 };
 use hanafubuki_agent_contracts::ToolCallValidationError;
 use hanafubuki_agent_workspace_fs::{
-    ApplyPatchRequest, DeletePathRequest, ListDirectoryRequest, MovePathRequest, ReadFileRequest,
-    ReadFileStart, SearchTextRequest, WorkspaceFsRequest,
+    ApplyPatchRequest, ReadFileRequest, ReadFileStart, WorkspaceFsRequest,
 };
 use serde_json::Value;
 
@@ -17,8 +15,6 @@ use crate::tool::FsToolKind;
 /// The bounds of the limit arguments, as the schemas in `specs.rs` state
 /// them. A limit the model omits takes the default here; one out of range is
 /// clamped into these bounds (never past them) and the result says so.
-const MAX_DEPTH: usize = 8;
-const MAX_LIST_ENTRIES: usize = 500;
 const MAX_READ_OFFSET: usize = 128 * 1024 * 1024;
 const MAX_READ_BYTES: usize = 256 * 1024;
 
@@ -36,30 +32,6 @@ pub(crate) fn parse(
         _ => object_arguments(raw)?,
     };
     let request = match kind {
-        FsToolKind::ListDirectory => WorkspaceFsRequest::ListDirectory(ListDirectoryRequest {
-            path: required_bounded_string(arguments, "path", 4096)?,
-            max_depth: clamped_usize(arguments, "maxDepth", 1, MAX_DEPTH, 2, &mut notes)?,
-            max_entries: clamped_usize(
-                arguments,
-                "maxEntries",
-                1,
-                MAX_LIST_ENTRIES,
-                200,
-                &mut notes,
-            )?,
-        }),
-        FsToolKind::SearchText => WorkspaceFsRequest::SearchText(SearchTextRequest {
-            path: optional_bounded_string(arguments, "path", 4096)?.unwrap_or_else(|| ".".into()),
-            query: arguments
-                .get("query")
-                .ok_or(ToolCallValidationError::MissingArgument("query"))?
-                .as_str()
-                .ok_or(ToolCallValidationError::InvalidArgument("query"))?
-                .to_owned(),
-            max_depth: optional_clamped_usize(arguments, "maxDepth", 0, usize::MAX, &mut notes)?,
-            max_results: clamped_usize(arguments, "maxResults", 1, usize::MAX, 50, &mut notes)?,
-            max_bytes: optional_clamped_u64(arguments, "maxBytes", 0, u64::MAX, &mut notes)?,
-        }),
         FsToolKind::ReadFile => WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: required_bounded_string(arguments, "path", 4096)?,
             start: match optional_u64(arguments, "startLine", 1, u64::MAX)? {
@@ -93,15 +65,6 @@ pub(crate) fn parse(
                 &mut notes,
             )?,
             line_numbers: optional_bool(arguments, "lineNumbers")?.unwrap_or(false),
-        }),
-        FsToolKind::MovePath => WorkspaceFsRequest::MovePath(MovePathRequest {
-            source: required_bounded_string(arguments, "source", 4096)?,
-            destination: required_bounded_string(arguments, "destination", 4096)?,
-        }),
-        FsToolKind::DeletePath => WorkspaceFsRequest::DeletePath(DeletePathRequest {
-            path: required_bounded_string(arguments, "path", 4096)?,
-            // Destructive intent stays explicit: no default.
-            recursive: required_bool(arguments, "recursive")?,
         }),
         FsToolKind::ApplyPatch => apply_patch(raw)?,
     };

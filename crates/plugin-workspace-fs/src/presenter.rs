@@ -1,39 +1,22 @@
-//! How an interface shows the filesystem tools' calls: the path or query
-//! each acts on, and what it read, listed, found or changed. A patch is
-//! read by the parser that applies it, so a rejected patch shows as the
-//! tool read it.
+//! How an interface shows the filesystem tools' calls: the path each acts
+//! on, and what it read or changed. A patch is read by the parser that
+//! applies it, so a rejected patch shows as the tool read it.
 
-use hanafubuki_agent_contracts::{
-    structured_output, AgentListingEntry, AgentListingEntryKind, AgentMutationKind,
-    AgentSearchMatch, AgentToolDisplay, AgentToolPresenter,
-};
+use hanafubuki_agent_contracts::{structured_output, AgentToolDisplay, AgentToolPresenter};
 use hanafubuki_agent_tool_contracts::ToolOutput;
-use hanafubuki_agent_workspace_fs::{
-    preview_patch, PatchPreview, WorkspaceFsResult, WorkspacePathKind,
-};
+use hanafubuki_agent_workspace_fs::{preview_patch, PatchPreview, WorkspaceFsResult};
 use serde_json::Value;
 
 pub(crate) struct FsPresenter {
     pub(crate) streaming: bool,
 }
 
-const LIST_DIRECTORY: &str = "list_directory";
-const SEARCH_TEXT: &str = "search_text";
 const READ_FILE: &str = "read_file";
 const APPLY_PATCH: &str = "apply_patch";
-const MOVE_PATH: &str = "move_path";
-const DELETE_PATH: &str = "delete_path";
 
 impl AgentToolPresenter for FsPresenter {
     fn tools(&self) -> &[&'static str] {
-        &[
-            LIST_DIRECTORY,
-            SEARCH_TEXT,
-            READ_FILE,
-            APPLY_PATCH,
-            MOVE_PATH,
-            DELETE_PATH,
-        ]
+        &[READ_FILE, APPLY_PATCH]
     }
 
     fn streams_input(&self, tool: &str) -> bool {
@@ -47,20 +30,8 @@ impl AgentToolPresenter for FsPresenter {
 
     fn subject(&self, tool: &str, arguments: &Value) -> Option<String> {
         match tool {
-            LIST_DIRECTORY | READ_FILE | DELETE_PATH => text(arguments, "path").map(str::to_string),
-            SEARCH_TEXT => {
-                let query = text(arguments, "query")?;
-                Some(match text(arguments, "path") {
-                    Some(path) => format!("\"{query}\" in {path}"),
-                    None => format!("\"{query}\""),
-                })
-            }
+            READ_FILE => text(arguments, "path").map(str::to_string),
             APPLY_PATCH => patch_subject(&preview_patch(patch(arguments)?)),
-            MOVE_PATH => Some(format!(
-                "{} → {}",
-                text(arguments, "source")?,
-                text(arguments, "destination")?
-            )),
             _ => None,
         }
     }
@@ -93,47 +64,9 @@ impl AgentToolPresenter for FsPresenter {
                 text: read.content,
                 truncated: read.truncated,
             },
-            WorkspaceFsResult::DirectoryListing(listing) => AgentToolDisplay::Listing {
-                path: listing.root,
-                entries: listing
-                    .entries
-                    .into_iter()
-                    .map(|entry| AgentListingEntry {
-                        path: entry.path,
-                        size: (entry.kind == WorkspacePathKind::File).then_some(entry.size),
-                        kind: match entry.kind {
-                            WorkspacePathKind::File => AgentListingEntryKind::File,
-                            WorkspacePathKind::Directory => AgentListingEntryKind::Directory,
-                        },
-                    })
-                    .collect(),
-                truncated: listing.truncated,
-            },
-            WorkspaceFsResult::SearchResults(results) => AgentToolDisplay::Search {
-                query: text(arguments, "query").unwrap_or_default().to_string(),
-                path: Some(results.root),
-                matches: results
-                    .matches
-                    .into_iter()
-                    .map(|found| AgentSearchMatch {
-                        path: found.path,
-                        line: found.line as u64,
-                        text: found.preview,
-                    })
-                    .collect(),
-                truncated: results.truncated,
-            },
-            WorkspaceFsResult::PathMoved(moved) => AgentToolDisplay::Mutation {
-                kind: AgentMutationKind::Moved,
-                paths: vec![moved.source, moved.destination],
-                removed_lines: None,
-            },
-            WorkspaceFsResult::PathDeleted(deleted) => AgentToolDisplay::Mutation {
-                kind: AgentMutationKind::Deleted,
-                removed_lines: deleted.removed_lines,
-                paths: vec![deleted.path],
-            },
             WorkspaceFsResult::FileWritten(_) | WorkspaceFsResult::PatchApplied(_) => return None,
+            // The other results answer tools this plugin no longer offers.
+            _ => return None,
         })
     }
 }

@@ -146,7 +146,7 @@ Where this machine has no sandbox, the presets that need one cannot be chosen.
 | Running a command (`exec_command`)                                          | Every time                                                     | Critical                                            |
 | Writing to a running command, resizing its terminal                         | No                                                             |                                                     |
 | Changing files (`apply_patch`)                                              | Yes                                                            | High; critical outside the workspace roots          |
-| Moving or deleting files (`move_path`, `delete_path`)                       | Yes                                                            | High; critical for a recursive delete               |
+| Moving or deleting files with a shell command (`mv`, `rm`)                  | Yes                                                            | High; critical for a recursive delete               |
 | Reading files, listing directories, searching text                          | No                                                             |                                                     |
 | Web search and fetch                                                        | No                                                             |                                                     |
 | MCP tools                                                                   | By the server's approval policy; see [MCP](/docs/mcp#policies) | High; critical when the tool says it is destructive |

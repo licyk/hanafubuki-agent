@@ -635,7 +635,8 @@ fn a_role_narrows_the_session_and_an_unknown_one_fails_before_any_turn() {
     let request: Value = serde_json::from_slice(&model.server.requests()[0].body).unwrap();
     let tools = request["tools"].to_string();
     assert!(tools.contains("read_file"), "{tools}");
-    assert!(!tools.contains("exec_command"), "{tools}");
+    assert!(tools.contains("exec_command"), "{tools}");
+    assert!(!tools.contains("apply_patch"), "{tools}");
     let listed = home.run(&["sessions", "list", "--json"]).expect(0);
     let summary: Value = serde_json::from_str(listed.stdout().trim()).unwrap();
     assert_eq!(summary["role"], "explorer");

@@ -15,7 +15,7 @@ model = "role-model"
 permissionModeCap = "manual"
 
 [tools]
-allow = ["read_file", "list_directory"]
+allow = ["read_file", "view_image"]
 
 [plugins]
 off = ["titles"]
@@ -171,12 +171,12 @@ async fn a_session_takes_its_role_and_an_unknown_role_is_refused() {
     assert_eq!(
         offered,
         [
-            "list_directory",
             "new_context",
             "read_file",
             "request_user_input",
             "request_user_input_async",
-            "update_plan"
+            "update_plan",
+            "view_image"
         ]
     );
     // The cap: the turn ran in manual, and its permission section says so.
@@ -254,8 +254,8 @@ async fn a_role_switches_between_turns_and_default_clears_it() {
     let explored = tools(&body(&server, 0));
     assert!(explored.contains(&"read_file".to_string()), "{explored:?}");
     assert!(
-        !explored.contains(&"exec_command".to_string()),
-        "{explored:?}"
+        explored.contains(&"exec_command".to_string()),
+        "explorer runs read-only commands: {explored:?}"
     );
     assert!(
         !explored.contains(&"apply_patch".to_string()),

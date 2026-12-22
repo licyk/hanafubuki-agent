@@ -24,7 +24,7 @@ reasoningEffort = "low"
 permissionModeCap = "manual"
 
 [tools]
-allow = ["read_file", "search_text", "list_directory"]
+allow = ["read_file", "view_image", "exec_command"]
 deny = ["fetch_web_page"]
 
 [plugins]
@@ -134,11 +134,11 @@ So a role removes any one inherited tool with `deny`, and an allow list narrows 
 
 ## The built-in roles [#built-in]
 
-| Role       | Narrows                                                                                                     | Spawnable |
-| ---------- | ----------------------------------------------------------------------------------------------------------- | --------- |
-| `default`  | Nothing: the Agent as it is configured. The role a session has without one                                  | yes       |
-| `explorer` | Its tools: `list_directory`, `search_text`, `read_file`, `view_image`, `web_search`, `fetch_web_page` alone | yes       |
-| `worker`   | Keeps the parent's allowed tools for implementation, fixes, tests and bounded refactors                     | yes       |
+| Role       | Narrows                                                                                                                                                    | Spawnable |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `default`  | Nothing: the Agent as it is configured. The role a session has without one                                                                                 | yes       |
+| `explorer` | Its tools: `read_file`, `view_image`, `exec_command`, `web_search`, `fetch_web_page` alone (read-only shell commands in the sandbox; it never edits files) | yes       |
+| `worker`   | Keeps the parent's allowed tools for implementation, fixes, tests and bounded refactors                                                                    | yes       |
 
 Use `--role worker`, `/role worker` or the `worker` choice of `spawn_agent`.
 Name the files or responsibility to take on. Preserve concurrent changes.
@@ -245,7 +245,7 @@ model: gpt-5.4-mini  [from reader]
 reasoningEffort: low  [from reader]
 spawnable: true  [from explorer]
 permissionModeCap: manual  [from reader]
-tools.allow: every one of [list_directory, read_file, search_text] and [fetch_web_page, list_directory, read_file, search_text, view_image, web_search]  [from reader, explorer]
+tools.allow: every one of [exec_command, read_file, view_image] and [exec_command, fetch_web_page, read_file, view_image, web_search]  [from reader, explorer]
 tools.deny: fetch_web_page  [from reader]
 plugins.off: goal, titles  [from reader]
 ```

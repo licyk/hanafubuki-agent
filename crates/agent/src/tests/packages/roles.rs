@@ -18,7 +18,7 @@ use serde_json::Value;
 use super::*;
 
 const REVIEWER: &str = "---\nname: reviewer\ndescription: Reviews a change; never edits.\n\
-tools: Read, Grep, Task\nmodel: sonnet\ncolor: green\n---\n\nReview the diff and list the \
+tools: Read, Bash, Task\nmodel: sonnet\ncolor: green\n---\n\nReview the diff and list the \
 problems.\n";
 /// Every tool it lists is one this Agent has no counterpart for.
 const PLANNER: &str = "---\ndescription: Plans only.\ntools: Task, TodoWrite\nmodel: inherit\n\
@@ -115,8 +115,8 @@ async fn a_plugins_roles_are_in_the_catalog_while_it_is_on() {
     assert_eq!(reviewer.model, None);
     assert!(reviewer.spawnable);
     assert!(reviewer.scope.tools.allows(&tool("read_file")));
-    assert!(reviewer.scope.tools.allows(&tool("search_text")));
-    assert!(!reviewer.scope.tools.allows(&tool("exec_command")));
+    assert!(reviewer.scope.tools.allows(&tool("exec_command")));
+    assert!(!reviewer.scope.tools.allows(&tool("apply_patch")));
     assert!(reviewer
         .source
         .to_string()
@@ -174,8 +174,8 @@ async fn a_plugins_roles_are_in_the_catalog_while_it_is_on() {
         .iter()
         .filter_map(|tool| tool["name"].as_str())
         .collect();
-    assert!(tools.contains(&"read_file") && tools.contains(&"search_text"));
-    assert!(!tools.contains(&"exec_command") && !tools.contains(&"apply_patch"));
+    assert!(tools.contains(&"read_file") && tools.contains(&"exec_command"));
+    assert!(!tools.contains(&"apply_patch"));
     let text = request.to_string();
     assert!(text.contains("Review the diff and list the problems."));
     // The reviewer cannot spawn (Claude's `Task` has no counterpart), so it
@@ -404,7 +404,7 @@ async fn a_claude_agents_denied_tools_and_permission_mode_narrow_its_sessions() 
 
     let (guarded_mode, guarded) = &requests[0];
     assert_eq!(*guarded_mode, AgentPermissionMode::FullAccess);
-    assert!(guarded.contains("read_file") && guarded.contains("delete_path"));
+    assert!(guarded.contains("read_file") && guarded.contains("view_image"));
     assert!(!guarded.contains("exec_command") && !guarded.contains("apply_patch"));
     let (planner_mode, planner) = &requests[1];
     assert_eq!(*planner_mode, AgentPermissionMode::Manual);

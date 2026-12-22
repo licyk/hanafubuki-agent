@@ -35,7 +35,7 @@ fn agent(contents: &str) -> ClaudeAgent {
 #[test]
 fn every_key_is_read_and_the_body_is_the_instructions() {
     let agent = agent(
-        "---\nname: reviewer\ndescription: Reviews a change.\ntools: Read, Grep, Glob, LS, \
+        "---\nname: reviewer\ndescription: Reviews a change.\ntools: Read, Edit, \
          mcp__github__list_issues\nmodel: inherit\n---\n\nReview the diff.\n",
     );
 
@@ -45,10 +45,9 @@ fn every_key_is_read_and_the_body_is_the_instructions() {
     assert_eq!(
         agent.tools,
         Some(vec![
-            "list_directory".to_string(),
+            "apply_patch".to_string(),
             "mcp__github__list_issues".to_string(),
             "read_file".to_string(),
-            "search_text".to_string(),
         ])
     );
     assert_eq!(agent.unusable, None);
@@ -59,9 +58,6 @@ fn every_key_is_read_and_the_body_is_the_instructions() {
 fn the_tool_table_maps_each_claude_tool() {
     let table = [
         ("Read", "read_file"),
-        ("Grep", "search_text"),
-        ("Glob", "list_directory"),
-        ("LS", "list_directory"),
         ("Edit", "apply_patch"),
         ("MultiEdit", "apply_patch"),
         ("Write", "apply_patch"),
@@ -76,6 +72,10 @@ fn the_tool_table_maps_each_claude_tool() {
     for unknown in [
         "Task",
         "TodoWrite",
+        // The Agent has no directory listing or text search tool any more.
+        "Grep",
+        "Glob",
+        "LS",
         "Bash(git:*)",
         "mcp__docs",
         "mcp____x",

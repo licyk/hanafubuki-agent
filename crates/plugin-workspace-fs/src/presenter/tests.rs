@@ -52,60 +52,6 @@ fn a_read_shows_its_text_numbered_from_the_line_it_starts_on() {
 }
 
 #[test]
-fn a_listing_and_a_search_show_their_entries_and_matches() {
-    let listing = output(json!({
-        "type": "directory_listing", "root": "/w/src", "truncated": false,
-        "entries": [
-            { "path": "src/bin", "kind": "directory", "size": 0, "depth": 1 },
-            { "path": "src/lib.rs", "kind": "file", "size": 42, "depth": 1 }
-        ]
-    }));
-    assert_eq!(
-        PRESENTER.display(LIST_DIRECTORY, &json!({ "path": "src" }), &listing),
-        Some(AgentToolDisplay::Listing {
-            path: "/w/src".to_string(),
-            entries: vec![
-                AgentListingEntry {
-                    path: "src/bin".to_string(),
-                    kind: AgentListingEntryKind::Directory,
-                    size: None,
-                },
-                AgentListingEntry {
-                    path: "src/lib.rs".to_string(),
-                    kind: AgentListingEntryKind::File,
-                    size: Some(42),
-                },
-            ],
-            truncated: false,
-        })
-    );
-
-    let search = json!({ "path": "src", "query": "fn main" });
-    let found = output(json!({
-        "type": "search_results", "root": "/w/src", "scannedFiles": 3, "scannedBytes": 90,
-        "truncated": false,
-        "matches": [{ "path": "src/main.rs", "line": 7, "column": 1, "preview": "fn main() {" }]
-    }));
-    assert_eq!(
-        PRESENTER.subject(SEARCH_TEXT, &search).as_deref(),
-        Some("\"fn main\" in src")
-    );
-    assert_eq!(
-        PRESENTER.display(SEARCH_TEXT, &search, &found),
-        Some(AgentToolDisplay::Search {
-            query: "fn main".to_string(),
-            path: Some("/w/src".to_string()),
-            matches: vec![AgentSearchMatch {
-                path: "src/main.rs".to_string(),
-                line: 7,
-                text: "fn main() {".to_string(),
-            }],
-            truncated: false,
-        })
-    );
-}
-
-#[test]
 fn a_patch_shows_its_diff_from_a_function_or_a_freeform_call() {
     let applied =
         output(json!({ "type": "patch_applied", "added": [], "modified": [], "deleted": [] }));
@@ -141,52 +87,6 @@ fn a_failed_patch_takes_the_fallback_so_its_reason_shows() {
     }))
     .output;
     assert_eq!(PRESENTER.display(APPLY_PATCH, &arguments, &output), None);
-}
-
-#[test]
-fn a_move_and_a_delete_name_their_paths_and_an_error_takes_the_fallback() {
-    let moving = json!({ "source": "a.txt", "destination": "b.txt" });
-    let moved = output(json!({
-        "type": "path_moved", "source": "/w/a.txt", "destination": "/w/b.txt", "kind": "file"
-    }));
-    assert_eq!(
-        PRESENTER.subject(MOVE_PATH, &moving).as_deref(),
-        Some("a.txt → b.txt")
-    );
-    assert_eq!(
-        PRESENTER.display(MOVE_PATH, &moving, &moved),
-        Some(AgentToolDisplay::Mutation {
-            kind: AgentMutationKind::Moved,
-            paths: vec!["/w/a.txt".to_string(), "/w/b.txt".to_string()],
-            removed_lines: None,
-        })
-    );
-    let deleting = json!({ "path": "old", "recursive": true });
-    let deleted = output(json!({
-        "type": "path_deleted", "path": "/w/old", "kind": "directory", "bytes": null, "sha256": null
-    }));
-    assert_eq!(
-        PRESENTER.display(DELETE_PATH, &deleting, &deleted),
-        Some(AgentToolDisplay::Mutation {
-            kind: AgentMutationKind::Deleted,
-            paths: vec!["/w/old".to_string()],
-            removed_lines: None,
-        })
-    );
-    // A text file's lines were counted before it was removed.
-    let removed = output(json!({
-        "type": "path_deleted", "path": "/w/old.txt", "kind": "file", "bytes": 42, "sha256": null, "removedLines": 10
-    }));
-    assert_eq!(
-        PRESENTER.display(DELETE_PATH, &deleting, &removed),
-        Some(AgentToolDisplay::Mutation {
-            kind: AgentMutationKind::Deleted,
-            paths: vec!["/w/old.txt".to_string()],
-            removed_lines: Some(10),
-        })
-    );
-    let failed = ToolResult::model_visible_error(json!({ "error": "path missing" })).output;
-    assert_eq!(PRESENTER.display(DELETE_PATH, &deleting, &failed), None);
 }
 
 #[test]

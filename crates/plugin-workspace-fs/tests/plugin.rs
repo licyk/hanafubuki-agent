@@ -1,5 +1,5 @@
-//! The workspace-fs plugin registers its six tools and their presenter while
-//! it runs and removes them when it stops.
+//! The workspace-fs plugin registers read_file and apply_patch (and their
+//! presenter) while it runs and removes them when it stops.
 
 use std::sync::Arc;
 
@@ -68,11 +68,7 @@ async fn registers_the_filesystem_tools_and_removes_them_when_stopped() {
         registered,
         [
             ("apply_patch".to_string(), ToolEffect::Mutating),
-            ("delete_path".to_string(), ToolEffect::Mutating),
-            ("list_directory".to_string(), ToolEffect::ReadOnly),
-            ("move_path".to_string(), ToolEffect::Mutating),
             ("read_file".to_string(), ToolEffect::ReadOnly),
-            ("search_text".to_string(), ToolEffect::ReadOnly),
         ]
     );
     assert!(snapshot

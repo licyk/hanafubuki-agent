@@ -14,7 +14,7 @@ const LEAD: &str = r#"description = "Leads."
 instructions = "Lead the work."
 
 [tools]
-allow = ["read_file", "list_directory", "apply_patch", "spawn_agent", "list_agents"]
+allow = ["read_file", "view_image", "apply_patch", "spawn_agent", "list_agents"]
 "#;
 
 fn write_role(paths: &TestPaths, name: &str, definition: &str) {
@@ -201,11 +201,11 @@ async fn a_child_is_its_parent_narrowed_by_its_role() {
     assert_eq!(
         tools(&explorer),
         [
-            "list_directory",
             "new_context",
             "read_file",
             "request_user_input",
-            "update_plan"
+            "update_plan",
+            "view_image"
         ]
     );
     let instructions = explorer["instructions"].as_str().unwrap();
@@ -217,12 +217,12 @@ async fn a_child_is_its_parent_narrowed_by_its_role() {
         [
             "apply_patch",
             "list_agents",
-            "list_directory",
             "new_context",
             "read_file",
             "request_user_input",
             "spawn_agent",
-            "update_plan"
+            "update_plan",
+            "view_image"
         ]
     );
     let instructions = helper["instructions"].as_str().unwrap();

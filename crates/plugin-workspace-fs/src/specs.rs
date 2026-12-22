@@ -15,26 +15,6 @@ pub(crate) struct FsToolSpec {
 
 pub(crate) fn spec(kind: FsToolKind) -> FsToolSpec {
     match kind {
-        FsToolKind::ListDirectory => object(
-            "List a bounded directory tree after exact approval of its resolved root.",
-            json!({
-                "path": bounded_string(4096),
-                "maxDepth": { "type": "integer", "minimum": 1, "maximum": 8 },
-                "maxEntries": { "type": "integer", "minimum": 1, "maximum": 500 }
-            }),
-            &["path", "maxDepth", "maxEntries"],
-        ),
-        FsToolKind::SearchText => object(
-            "Search with ripgrep regular expressions. Paths default to the working directory. Return one result per match with a 1-based byte column. maxResults defaults to 50; maxDepth and maxBytes are optional scan budgets.",
-            json!({
-                "path": {"type":["string","null"], "maxLength":4096},
-                "query": {"type":"string"},
-                "maxDepth": {"type":["integer","null"], "minimum":0},
-                "maxResults": {"type":["integer","null"], "minimum":1},
-                "maxBytes": {"type":["integer","null"], "minimum":0}
-            }),
-            &["query"],
-        ),
         FsToolKind::ReadFile => object(
             "Read one bounded UTF-8 page from a file up to 128 MiB. Start at a byte offset (default 0) or at startLine (1-based). endLine is inclusive. While truncated, continue with offset=nextOffset and keep the same endLine. Set lineNumbers to also get each line of the page with the number it has in the file; content and nextOffset stay as they are.",
             json!({
@@ -48,27 +28,11 @@ pub(crate) fn spec(kind: FsToolKind) -> FsToolSpec {
             &["path"],
         ),
         FsToolKind::ApplyPatch => object(
-            "Create, rewrite, rename, and delete files. This is the only tool that writes files; prefer it over shell commands that would write. The patch must use the *** Begin Patch / *** End Patch envelope and Add File, Delete File, or Update File sections. Add File with no '+' lines creates an empty file. Add File and Move to automatically create missing parent directories. Paths may be relative to the workspace or absolute; a path outside the workspace is written through the same approval flow as every other mutation.",
+            "Create, rewrite, rename, and delete files. Prefer this structured patch over shell commands that would write; shell commands can also write, with approval and inside the sandbox. The patch must use the *** Begin Patch / *** End Patch envelope and Add File, Delete File, or Update File sections. Add File with no '+' lines creates an empty file. Add File and Move to automatically create missing parent directories. Paths may be relative to the workspace or absolute; a path outside the workspace is written through the same approval flow as every other mutation.",
             json!({
                 "patch": { "type": "string", "minLength": 1 }
             }),
             &["patch"],
-        ),
-        FsToolKind::MovePath => object(
-            "Move one resolved file or directory to a non-existing target after exact approval.",
-            json!({
-                "source": bounded_string(4096),
-                "destination": bounded_string(4096)
-            }),
-            &["source", "destination"],
-        ),
-        FsToolKind::DeletePath => object(
-            "Delete one resolved file or directory after exact approval; recursive intent must be explicit.",
-            json!({
-                "path": bounded_string(4096),
-                "recursive": { "type": "boolean" }
-            }),
-            &["path", "recursive"],
         ),
     }
 }

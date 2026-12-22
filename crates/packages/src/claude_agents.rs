@@ -25,19 +25,17 @@ const MAX_DIRECTORY_DEPTH: usize = 8;
 /// The `model` that keeps the model of the session or the parent role.
 const INHERIT_MODEL: &str = "inherit";
 /// The plugin tools restricted by an imported Claude role's `permissionMode: plan`.
-pub const CLAUDE_PLAN_DENIED_TOOLS: [&str; 20] = [
+pub const CLAUDE_PLAN_DENIED_TOOLS: [&str; 18] = [
     "memories__add_ad_hoc_note",
     "apply_patch",
     "create_goal",
     "create_thread",
-    "delete_path",
     "disable_skill",
     "enable_skill",
     "exec_command",
     "followup_task",
     "fork_thread",
     "interrupt_agent",
-    "move_path",
     "resize_execution",
     "send_message",
     "send_message_to_thread",
@@ -119,8 +117,6 @@ pub fn read_claude_agents(paths: &[PathBuf]) -> ClaudeAgentFiles {
 fn claude_tool_name(name: &str) -> Option<&str> {
     let ours = match name {
         "Read" => "read_file",
-        "Grep" => "search_text",
-        "Glob" | "LS" => "list_directory",
         "Edit" | "MultiEdit" | "Write" => "apply_patch",
         "Bash" => "exec_command",
         "WebFetch" => "fetch_web_page",

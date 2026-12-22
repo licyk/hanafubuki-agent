@@ -164,6 +164,9 @@ fn without_reworded(mut request: Value) -> Value {
             Some(
                 "web_search"
                     | "search_text"
+                    | "list_directory"
+                    | "move_path"
+                    | "delete_path"
                     | "skills_list"
                     | "skills_read"
                     | "enable_skill"
@@ -237,6 +240,9 @@ fn without_reworded(mut request: Value) -> Value {
                     .lines()
                     // Worker was added later. Current request goldens pin its guidance.
                     .filter(|line| !line.starts_with("- `worker`: "))
+                    // Explorer's guidance changed with its tools (it may run
+                    // read-only commands now). The current goldens pin it.
+                    .filter(|line| !line.starts_with("- `explorer`: "))
                     .filter(|line| {
                         !line.starts_with(
                             "[Application context snapshot; replaces any earlier section of kind ",

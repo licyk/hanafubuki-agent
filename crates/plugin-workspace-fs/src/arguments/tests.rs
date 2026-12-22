@@ -1,7 +1,6 @@
 use hanafubuki_agent_contracts::ToolCallValidationError;
 use hanafubuki_agent_workspace_fs::{
-    ApplyPatchRequest, ListDirectoryRequest, ReadFileRequest, ReadFileStart, SearchTextRequest,
-    WorkspaceFsRequest,
+    ApplyPatchRequest, ReadFileRequest, ReadFileStart, WorkspaceFsRequest,
 };
 use serde_json::json;
 
@@ -12,28 +11,12 @@ use crate::tool::FsToolKind;
 fn filesystem_tools_are_typed_bounded_contracts_without_raw_escape_hatches() {
     let cases = [
         (
-            FsToolKind::ListDirectory,
-            json!({"path": ".", "maxDepth": 2, "maxEntries": 100}),
-        ),
-        (
-            FsToolKind::SearchText,
-            json!({"path": ".", "query": "needle", "maxDepth": 3, "maxResults": 20, "maxBytes": 4096}),
-        ),
-        (
             FsToolKind::ReadFile,
             json!({"path": "README.md", "offset": 0, "maxBytes": 4096}),
         ),
         (
             FsToolKind::ApplyPatch,
             json!({"patch": "*** Begin Patch\n*** Update File: notes.txt\n@@\n-a\n+b\n*** End Patch"}),
-        ),
-        (
-            FsToolKind::MovePath,
-            json!({"source": "a", "destination": "b"}),
-        ),
-        (
-            FsToolKind::DeletePath,
-            json!({"path": "b", "recursive": false}),
         ),
     ];
     for (kind, arguments) in cases {
@@ -48,11 +31,6 @@ fn filesystem_tools_are_typed_bounded_contracts_without_raw_escape_hatches() {
             assert_eq!(parse(kind, &forged).unwrap().0, request);
         }
     }
-
-    assert_eq!(
-        parse(FsToolKind::DeletePath, &json!({"path": "x"})),
-        Err(ToolCallValidationError::MissingArgument("recursive"))
-    );
 }
 
 #[test]
@@ -92,20 +70,6 @@ fn limits_out_of_range_are_clamped_to_their_bounds_with_a_note() {
             ..
         })
     ));
-    let (request, notes) = parse(
-        FsToolKind::ListDirectory,
-        &json!({"path": ".", "maxDepth": 0, "maxEntries": -3}),
-    )
-    .unwrap();
-    assert_eq!(
-        request,
-        WorkspaceFsRequest::ListDirectory(ListDirectoryRequest {
-            path: ".".to_string(),
-            max_depth: 1,
-            max_entries: 1,
-        })
-    );
-    assert_eq!(notes.notes().len(), 2);
     // A limit that is not a number is an error naming the field.
     assert_eq!(
         parse(
@@ -121,22 +85,22 @@ fn limits_out_of_range_are_clamped_to_their_bounds_with_a_note() {
 
 #[test]
 fn omitted_or_null_limits_take_their_defaults_without_widening_containment() {
+    // The path is passed through as given: the domain resolves and contains
+    // it, so defaults never change which path is checked.
     let (request, notes) = parse(
-        FsToolKind::SearchText,
-        &json!({"path": "../outside", "query": "needle", "maxDepth": null}),
+        FsToolKind::ReadFile,
+        &json!({"path": "../outside", "offset": null, "maxBytes": null}),
     )
     .unwrap();
     assert!(notes.is_empty());
-    // The path is passed through as given: the domain resolves and contains
-    // it, so defaults never change which path is checked.
     assert_eq!(
         request,
-        WorkspaceFsRequest::SearchText(SearchTextRequest {
+        WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "../outside".to_string(),
-            query: "needle".to_string(),
-            max_depth: None,
-            max_results: 50,
-            max_bytes: None,
+            start: ReadFileStart::Offset(0),
+            end_line: None,
+            max_bytes: 65536,
+            line_numbers: false,
         })
     );
     assert!(parse(FsToolKind::ReadFile, &json!({"path": "x"})).is_ok());
@@ -201,21 +165,12 @@ fn read_file_accepts_a_line_range_without_byte_arguments() {
         .contains("either offset or startLine"));
 }
 
+/// The four tools that left the plugin are no longer kinds; the plugin's
+/// registered set is exactly read_file and apply_patch.
 #[test]
-fn search_preserves_regex_text_and_optional_budgets() {
-    for query in [String::new(), " ".into(), "中".repeat(1100)] {
-        let args = json!({"query": query, "maxResults": 501});
-        let (request, notes) = parse(FsToolKind::SearchText, &args).unwrap();
-        assert!(notes.is_empty());
-        assert_eq!(
-            request,
-            WorkspaceFsRequest::SearchText(SearchTextRequest {
-                path: ".".into(),
-                query,
-                max_depth: None,
-                max_results: 501,
-                max_bytes: None,
-            })
-        );
-    }
+fn only_read_file_and_apply_patch_remain() {
+    assert_eq!(
+        FsToolKind::ALL.map(|kind| format!("{kind:?}")),
+        ["ReadFile".to_string(), "ApplyPatch".to_string()]
+    );
 }

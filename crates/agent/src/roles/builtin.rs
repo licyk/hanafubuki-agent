@@ -22,7 +22,8 @@ const DEFAULT_DESCRIPTION: &str =
 
 const EXPLORER_DESCRIPTION: &str = "Use `explorer` for specific, well-scoped questions about \
 the codebase. Explorers are fast and authoritative: they list, search and read files and \
-images and search and read the web, and never edit files or run commands.
+images, search and read the web, and may run read-only shell commands such as rg, ls, find or \
+git --no-pager in the sandbox. They never edit files.
 Rules:
 - Do not explore again what an explorer already covered: trust its findings without checking \
 them again. You may still read the code yourself for the context you need.
@@ -30,12 +31,11 @@ them again. You may still read the code yourself for the context you need.
 independently, and keep working on what does not depend on their answers meanwhile.
 - Reuse an explorer for related questions.";
 
-/// What `explorer` may use: reading tools alone.
-const EXPLORER_TOOLS: [&str; 6] = [
-    "list_directory",
-    "search_text",
+/// What `explorer` may use: reading tools and read-only commands alone.
+const EXPLORER_TOOLS: [&str; 5] = [
     "read_file",
     "view_image",
+    "exec_command",
     "web_search",
     "fetch_web_page",
 ];

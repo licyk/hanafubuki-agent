@@ -155,16 +155,20 @@ fn the_built_in_roles_preserve_or_narrow_the_configured_tools() {
     assert!(explorer.spawnable);
     assert!(explorer.description.contains("`explorer`"));
     for name in [
-        "list_directory",
-        "search_text",
         "read_file",
         "view_image",
+        "exec_command",
         "web_search",
         "fetch_web_page",
     ] {
         assert!(explorer.scope.tools.allows(&tool(name)), "{name}");
     }
-    for name in ["apply_patch", "exec_command", "spawn_agent"] {
+    for name in [
+        "apply_patch",
+        "spawn_agent",
+        "list_directory",
+        "search_text",
+    ] {
         assert!(!explorer.scope.tools.allows(&tool(name)), "{name}");
     }
 }
@@ -275,9 +279,9 @@ fn allow_is_intersected_and_an_absent_one_is_the_parents() {
 
     let reader = usable(&catalog, "reader");
     assert!(reader.scope.tools.allows(&tool("read_file")));
-    assert!(!reader.scope.tools.allows(&tool("search_text")));
+    assert!(!reader.scope.tools.allows(&tool("web_search")));
     // Its own allow list cannot add what explorer leaves out.
-    assert!(!reader.scope.tools.allows(&tool("exec_command")));
+    assert!(!reader.scope.tools.allows(&tool("apply_patch")));
     assert_eq!(provenance(reader, "tools.allow"), ["reader", EXPLORER_ROLE]);
 
     let same = usable(&catalog, "same");

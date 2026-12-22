@@ -19,39 +19,24 @@ use crate::specs::{apply_patch_freeform, apply_patch_function, spec};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FsToolKind {
-    ListDirectory,
-    SearchText,
     ReadFile,
     ApplyPatch,
-    MovePath,
-    DeletePath,
 }
 
 impl FsToolKind {
-    pub(crate) const ALL: [Self; 6] = [
-        Self::ListDirectory,
-        Self::SearchText,
-        Self::ReadFile,
-        Self::ApplyPatch,
-        Self::MovePath,
-        Self::DeletePath,
-    ];
+    pub(crate) const ALL: [Self; 2] = [Self::ReadFile, Self::ApplyPatch];
 
     fn name(self) -> &'static str {
         match self {
-            Self::ListDirectory => "list_directory",
-            Self::SearchText => "search_text",
             Self::ReadFile => "read_file",
             Self::ApplyPatch => "apply_patch",
-            Self::MovePath => "move_path",
-            Self::DeletePath => "delete_path",
         }
     }
 
     fn effect(self) -> ToolEffect {
         match self {
-            Self::ListDirectory | Self::SearchText | Self::ReadFile => ToolEffect::ReadOnly,
-            Self::ApplyPatch | Self::MovePath | Self::DeletePath => ToolEffect::Mutating,
+            Self::ReadFile => ToolEffect::ReadOnly,
+            Self::ApplyPatch => ToolEffect::Mutating,
         }
     }
 }
