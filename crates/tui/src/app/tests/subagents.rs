@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use hanafubuki_agent::test_support::{assistant_events, tool_calls_events};
+use hanafubuki_agent::test_support::{assistant_events, tool_calls_events, HOLD};
 use hanafubuki_agent::{AgentBackgroundEvent, AgentEventKind, AgentSessionId, AgentSessionOrigin};
 use ratatui::crossterm::event::KeyCode;
 
@@ -27,6 +27,25 @@ pub(super) fn spawn_and_wait(task: &str) -> Vec<u8> {
         ("call-spawn", "spawn_agent", &spawn),
         ("call-wait", "wait_agent", r#"{"timeout_ms":30000}"#),
     ])
+}
+
+/// The child's one tool call, held at `HOLD` right after its response
+/// starts: the call cannot arrive until the test has shown the child and
+/// releases the hold, so the approval always lands in the shown view.
+fn child_tool_call_held() -> Vec<u8> {
+    let events = tool_calls_events(&[(
+        "call-child",
+        "exec_command",
+        &command_arguments("echo child-output"),
+    )]);
+    let created = format!(
+        "data: {}\n\n",
+        serde_json::json!({ "type": "response.created", "response": { "id": "resp-calls" } })
+    );
+    let rest = events
+        .strip_prefix(created.as_bytes())
+        .expect("tool_calls_events starts with response.created");
+    [created.as_bytes(), HOLD.as_bytes(), rest].concat()
 }
 
 impl Harness {
@@ -156,14 +175,7 @@ fn a_running_subagent_shown_follows_its_turn_and_takes_its_approval() {
     let mut harness = Harness::start_timed(
         vec![
             (spawn_and_wait("Run the command."), Duration::ZERO),
-            (
-                tool_calls_events(&[(
-                    "call-child",
-                    "exec_command",
-                    &command_arguments("echo child-output"),
-                )]),
-                Duration::from_secs(2),
-            ),
+            (child_tool_call_held(), Duration::ZERO),
             (
                 assistant_events("The command printed child-output."),
                 Duration::ZERO,
@@ -183,14 +195,22 @@ fn a_running_subagent_shown_follows_its_turn_and_takes_its_approval() {
     });
     harness.type_and_submit("/subagents");
     harness.pump_until_screen_shows("Enter shows one in place of this conversation");
-    // The list's own state word (`running · <model> · default`), not the
-    // `(running…)` line a tool entry shows: an approval that arrived first
-    // would put that other line on screen with the picker gone.
-    harness.pump_until_screen_shows("running · ");
+    // The `counter` row of the picker itself (its description follows the
+    // name with ` · `): the transcript's `Starting agent counter` line has
+    // no state word, and the root's row (`Main agent · …`) is not it.
+    harness.pump_until("the counter row in the picker", |harness| {
+        harness.screen().lines().any(|line| {
+            let name_at = line.find("counter");
+            name_at.is_some_and(|at| line[at..].contains(" · "))
+        })
+    });
     harness.key(KeyCode::Down);
     harness.key(KeyCode::Enter);
-    harness.pump_until_screen_shows("Subagent counter");
+    // The status line names the shown agent (`Agent <title>`), so the child
+    // is the one on screen however the screen has scrolled.
+    harness.pump_until_screen_shows("Agent counter ·");
     // Its call arrives once shown: the approval is asked here.
+    harness.server.hold.notify_one();
     harness.pump_until_screen_shows("Yes, proceed");
     assert!(!harness.screen().contains("Subagent counter: Run"));
     harness.key(KeyCode::Char('y'));
