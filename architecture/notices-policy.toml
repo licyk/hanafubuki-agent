@@ -871,6 +871,14 @@ path = "crates/tui/src/chatwidget/tests/entries.rs"
 reason = "The chat's thinking and tool calls as entries, in both presentations."
 
 [[original]]
+path = "crates/tui/src/chatwidget/turn/preview.rs"
+reason = "The patch previews a streaming apply_patch call writes, one entry per call, and the call taking its own entry over. Codex has no streaming patch preview."
+
+[[original]]
+path = "crates/tui/src/chatwidget/tests/patch_preview.rs"
+reason = "Exercises the patch preview's entries and the call taking its own entry over, including several calls written at once."
+
+[[original]]
 path = "crates/tui/src/app/scrollback.rs"
 reason = "Scrollback's tail of entries that change in place above the chat, written for the Agent's timeline."
 

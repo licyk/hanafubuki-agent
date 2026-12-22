@@ -4,7 +4,6 @@ use ratatui::{buffer::Buffer, layout::Rect, style::Stylize, text::Line, widgets:
 
 use super::{ListSelectionView, SelectionViewParams, MAX_POPUP_ROWS};
 use crate::app_event::AppEventSender;
-use crate::bottom_pane::selection_popup_common::GenericDisplayRow;
 use crate::bottom_pane::selection_popup_common::{start_index, visible_height};
 use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 

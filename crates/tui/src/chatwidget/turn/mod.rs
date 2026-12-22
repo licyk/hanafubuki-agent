@@ -15,6 +15,8 @@ use crate::history_cell::{self, LiveCell, ThinkingCell, ToolCallCell};
 use crate::status_indicator_widget::StatusIndicatorWidget;
 use hanafubuki_agent_session_types::AgentSessionMode;
 
+mod preview;
+
 const WORKING: &str = "Working";
 const APPLY_PATCH: &str = "apply_patch";
 
@@ -324,48 +326,6 @@ impl ChatWidget {
         self.complete_live_entry(cell);
     }
 
-    /// The patch still being written shows as its own entry, so the status
-    /// line keeps saying **Working**: one update replaces the entry in
-    /// place, and the call that starts takes the entry over, which is then
-    /// the call's own (`PatchPreviewCell::take_over`) rather than a second
-    /// entry beside it.
-    fn on_patch_preview(
-        &mut self,
-        call_id: String,
-        preview: hanafubuki_agent_contracts::AgentPatchPreview,
-    ) {
-        if let Some((id, cell)) = &self.live_patch_preview {
-            if id == &call_id {
-                let cell = cell.clone();
-                cell.update(|cell| cell.update(preview));
-                self.request_redraw();
-                return;
-            }
-        }
-        // A preview of another call gives way to this one: the entry it
-        // stood in stays as it last stood, done.
-        self.finish_patch_preview();
-        if preview.files.is_empty() {
-            return;
-        }
-        let cell = LiveCell::new(history_cell::PatchPreviewCell::new(
-            call_id.clone(),
-            preview,
-            self.turn_details().entry(),
-        ));
-        self.insert_live_entry(cell.clone());
-        self.live_patch_preview = Some((call_id, cell));
-    }
-
-    /// The turn ended, or another preview came first: a preview no call took
-    /// over stays as it last stood, done.
-    fn finish_patch_preview(&mut self) {
-        if let Some((_, cell)) = self.live_patch_preview.take() {
-            cell.update(|cell| cell.finish());
-            self.complete_live_entry(cell);
-        }
-    }
-
     /// Consecutive calls of the same group share an entry.
     pub(super) fn on_tool_started(
         &mut self,
@@ -388,7 +348,7 @@ impl ChatWidget {
         // entry that was the patch being written and is the call from then
         // on, never a `Previewing` header left standing above it.
         let taken = (name == APPLY_PATCH)
-            .then(|| self.live_patch_preview.take())
+            .then(|| self.take_patch_preview(&call_id))
             .flatten();
         self.restore_working_status();
 
@@ -400,12 +360,12 @@ impl ChatWidget {
         }
         if !user_shell || !self.user_shell {
             call.turn = Some(match &taken {
-                Some((_, preview)) => preview.cell().turn.clone(),
+                Some(preview) => preview.cell().turn.clone(),
                 None => self.turn_details().entry(),
             });
         }
         let group = call.group();
-        if let Some((_, entry)) = taken {
+        if let Some(entry) = taken {
             let cell = LiveCell::new(call);
             entry.update(|preview| preview.take_over(cell.clone()));
             self.running_tools.push((call_id, cell));

@@ -106,8 +106,10 @@ pub(crate) struct ChatWidget {
     /// started.
     live_thinking: Vec<(AgentReasoningId, Arc<LiveCell<ThinkingCell>>)>,
     /// The patch the model is still writing, as its own entry: it is
-    /// replaced in place until the call itself starts.
-    live_patch_preview: Option<(String, Arc<LiveCell<history_cell::PatchPreviewCell>>)>,
+    /// replaced in place until the call itself starts. Several calls can be
+    /// written at once (one assistant step may emit several `apply_patch`
+    /// calls), each with its own entry, by its call's id.
+    live_patch_preview: Vec<(String, Arc<LiveCell<history_cell::PatchPreviewCell>>)>,
     work_entries: std::collections::HashMap<String, Arc<LiveCell<history_cell::WorkCell>>>,
     stream_controller: Option<StreamController>,
     plan_stream_controller: Option<PlanStreamController>,
@@ -203,7 +205,7 @@ impl ChatWidget {
             tool_group: None,
             session_header: None,
             live_thinking: Vec::new(),
-            live_patch_preview: None,
+            live_patch_preview: Vec::new(),
             work_entries: std::collections::HashMap::new(),
             stream_controller: None,
             plan_stream_controller: None,
@@ -690,7 +692,7 @@ impl ChatWidget {
     #[cfg(test)]
     pub(crate) fn has_live_entries(&self) -> bool {
         !self.live_thinking.is_empty()
-            || self.live_patch_preview.is_some()
+            || !self.live_patch_preview.is_empty()
             || !self.running_tools.is_empty()
             || !self.executing_tools.is_empty()
             || self

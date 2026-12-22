@@ -11,7 +11,6 @@ use super::*;
 use crate::app_event::AppCommand;
 use crate::history_cell::insert_before;
 use crate::streaming::controller::{StreamUpdate, TailRows};
-use crate::test_support::{patch_file, patch_preview};
 
 /// A cell's lines, collapsed or expanded, as text.
 fn cell_lines(cell: &dyn HistoryCell, expanded: bool) -> String {
@@ -35,7 +34,10 @@ fn cell_lines(cell: &dyn HistoryCell, expanded: bool) -> String {
 /// What the transcript holds: every cell the chat handed it, a live entry
 /// as it is now; `true` if the chat said one completed, as it does to
 /// Scrollback's tail.
-fn transcript(events: &Receiver<AppEvent>, entries: &mut Vec<Arc<dyn HistoryCell>>) -> bool {
+pub(super) fn transcript(
+    events: &Receiver<AppEvent>,
+    entries: &mut Vec<Arc<dyn HistoryCell>>,
+) -> bool {
     let mut written = false;
     while let Ok(event) = events.try_recv() {
         match event {
@@ -94,7 +96,12 @@ fn texts(entries: &[Arc<dyn HistoryCell>]) -> Vec<String> {
         .collect()
 }
 
-fn tool_started(chat: &mut ChatWidget, call_id: &str, name: &str, subject: Option<&str>) {
+pub(super) fn tool_started(
+    chat: &mut ChatWidget,
+    call_id: &str,
+    name: &str,
+    subject: Option<&str>,
+) {
     chat.handle_turn_update(TurnUpdate::ToolStarted {
         group: None,
         user_shell: false,
@@ -105,7 +112,7 @@ fn tool_started(chat: &mut ChatWidget, call_id: &str, name: &str, subject: Optio
 }
 
 /// The call finishes, and what it shows arrives after.
-fn tool_completed(chat: &mut ChatWidget, call_id: &str, output: &str) {
+pub(super) fn tool_completed(chat: &mut ChatWidget, call_id: &str, output: &str) {
     chat.handle_turn_update(TurnUpdate::ToolCompleted {
         call_id: call_id.to_string(),
         is_error: false,
@@ -883,104 +890,4 @@ fn a_finished_stream_hands_over_the_cell_of_its_markdown() {
             (streams[1], "Second part.".to_string()),
         ]
     );
-}
-
-/// The patch being written is its own entry, so the status line keeps
-/// **Working**: one update repaints the entry in place, and the call that
-/// starts takes that entry over rather than standing beside it.
-#[test]
-fn a_patch_preview_is_an_entry_of_its_own_beside_working() {
-    let (mut chat, events) = chat_in(false);
-    let mut entries = Vec::new();
-    chat.handle_turn_update(TurnUpdate::Started);
-    transcript(&events, &mut entries);
-    entries.clear();
-
-    let preview = patch_preview(vec![patch_file(
-        "update",
-        "src/lib.rs",
-        None,
-        "@@ 1 1\n context\n-old\n+new",
-    )]);
-    chat.handle_turn_update(TurnUpdate::PatchPreview {
-        call_id: "call-patch".to_string(),
-        preview: preview.clone(),
-    });
-    assert!(!transcript(&events, &mut entries));
-    assert_eq!(entries.len(), 1);
-    let text = cell_text(entries[0].as_ref());
-    assert!(text.contains("Previewing src/lib.rs (+1 -1)"), "{text}");
-    assert!(text.contains("+new"), "{text}");
-    assert!(text.contains("-old"), "{text}");
-    // The status line still says Working, with nothing added under it.
-    let shown = screen(&chat, 80);
-    assert!(shown.contains("Working"), "{shown}");
-    assert!(!shown.contains("Previewing"), "{shown}");
-
-    // The next frame replaces the same entry, which the transcript keeps once.
-    let revision = entries[0].revision();
-    chat.handle_turn_update(TurnUpdate::PatchPreview {
-        call_id: "call-patch".to_string(),
-        preview: patch_preview(vec![patch_file(
-            "update",
-            "src/lib.rs",
-            None,
-            "@@ 1 1\n context\n-old\n+new\n+another",
-        )]),
-    });
-    assert!(!transcript(&events, &mut entries));
-    assert_eq!(entries.len(), 1);
-    assert_ne!(entries[0].revision(), revision);
-    let text = cell_text(entries[0].as_ref());
-    assert!(text.contains("(+2 -1)"), "{text}");
-    assert!(text.contains("+another"), "{text}");
-
-    // Its call started: the same entry is the call's now, the preview's
-    // `Previewing` header gone with it.
-    let preview_entry = entries[0].clone();
-    tool_started(&mut chat, "call-patch", "apply_patch", None);
-    assert!(!transcript(&events, &mut entries));
-    assert_eq!(entries.len(), 1, "the call takes the preview's entry over");
-    assert!(Arc::ptr_eq(&entries[0], &preview_entry));
-    let text = cell_text(entries[0].as_ref());
-    assert!(text.contains("Editing files"), "{text}");
-    assert!(!text.contains("Previewing"), "{text}");
-}
-
-/// A server may name a call only once it is done, so the preview's frames
-/// went out under no id: the call still takes the preview's entry over,
-/// which is what a `Previewing` header standing above `Added` would mean it
-/// did not.
-#[test]
-fn an_apply_patch_call_ends_the_preview_it_runs() {
-    let (mut chat, events) = chat_in(false);
-    let mut entries = Vec::new();
-    chat.handle_turn_update(TurnUpdate::Started);
-    transcript(&events, &mut entries);
-    entries.clear();
-    chat.handle_turn_update(TurnUpdate::PatchPreview {
-        call_id: String::new(),
-        preview: patch_preview(vec![patch_file("update", "src/lib.rs", None, "+new")]),
-    });
-    transcript(&events, &mut entries);
-    assert_eq!(entries.len(), 1);
-    assert!(entries[0].transcript_animation_tick().is_some());
-
-    tool_started(&mut chat, "call-served", "apply_patch", Some("src/lib.rs"));
-    transcript(&events, &mut entries);
-    assert_eq!(entries.len(), 1);
-    let text = cell_text(entries[0].as_ref());
-    assert!(!text.contains("Previewing"), "{text}");
-    assert!(text.contains("src/lib.rs"), "{text}");
-
-    // The call's own entry is live under the preview's: the call finishing
-    // shows under it.
-    tool_completed(
-        &mut chat,
-        "call-served",
-        "Updated the following files: M src/lib.rs",
-    );
-    let text = cell_text(entries[0].as_ref());
-    assert!(text.contains("Called apply_patch: src/lib.rs"), "{text}");
-    assert!(text.contains("M src/lib.rs"), "{text}");
 }

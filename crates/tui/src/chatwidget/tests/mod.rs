@@ -24,6 +24,7 @@ mod daemon;
 mod entries;
 mod footer;
 mod images;
+mod patch_preview;
 mod reconnect;
 mod speed;
 mod turn_details;
