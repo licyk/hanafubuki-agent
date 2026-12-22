@@ -17,6 +17,7 @@ pub(crate) mod terminal_title;
 pub(crate) mod theme_picker;
 pub(crate) mod values;
 
+use std::ops::Range;
 use std::time::Instant;
 
 use hanafubuki_agent_settings_types::{
@@ -24,6 +25,7 @@ use hanafubuki_agent_settings_types::{
 };
 use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span};
+use unicode_width::UnicodeWidthStr;
 
 use crate::agent_bridge::SessionStatus;
 use crate::bottom_pane::footer::FooterTarget;
@@ -127,6 +129,69 @@ impl From<Span<'static>> for StatusSpan {
 
 /// One side of a status row: its pieces, empty when nothing is to show.
 pub(crate) type StatusPieces = Vec<StatusSpan>;
+
+/// One status row as laid out: its pieces, in order. The footer lays the
+/// session's rows out with it, and `/statusline`'s preview the samples.
+#[derive(Clone)]
+pub(crate) struct PlacedRow {
+    pub(crate) pieces: StatusPieces,
+}
+
+impl PlacedRow {
+    pub(crate) fn width(&self) -> usize {
+        pieces_width(&self.pieces)
+    }
+
+    /// Where in the row's text each piece with a target sits, in columns:
+    /// the piece's own text, after the separator it may carry.
+    pub(crate) fn targets(&self) -> Vec<(Range<usize>, FooterTarget)> {
+        let mut at = 0;
+        let mut placed = Vec::new();
+        for piece in &self.pieces {
+            let width = piece.span.content.width();
+            if let Some(target) = piece.target {
+                let from = piece.span.content[..piece.target_from].width();
+                placed.push((at + from..at + width, target));
+            }
+            at += width;
+        }
+        placed
+    }
+}
+
+/// A row wider than `width` as the rows it takes, broken at its pieces'
+/// edges so no item is cut; a piece wider than the row has a row of its own.
+/// A piece carrying a separator starts the row without it.
+pub(crate) fn wrap_pieces(row: PlacedRow, width: usize) -> Vec<PlacedRow> {
+    let mut rows = Vec::new();
+    let mut pieces: StatusPieces = Vec::new();
+    let mut at = 0;
+    for mut piece in row.pieces {
+        if at > 0 && at + piece.span.content.width() > width {
+            rows.push(PlacedRow {
+                pieces: std::mem::take(&mut pieces),
+            });
+            at = 0;
+            // The separator belonged to the row before.
+            if piece.target_from > 0 {
+                let text = piece.span.content[piece.target_from..].to_string();
+                piece.span.content = text.into();
+                piece.target_from = 0;
+            }
+        }
+        at += piece.span.content.width();
+        pieces.push(piece);
+    }
+    if !pieces.is_empty() {
+        rows.push(PlacedRow { pieces });
+    }
+    rows
+}
+
+/// The columns the pieces take together.
+pub(crate) fn pieces_width(pieces: &[StatusSpan]) -> usize {
+    pieces.iter().map(|piece| piece.span.content.width()).sum()
+}
 
 /// A row of the status line: its left side, and what sits at its right
 /// edge, which may be nothing.

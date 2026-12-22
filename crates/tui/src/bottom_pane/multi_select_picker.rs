@@ -17,7 +17,7 @@ use super::bottom_pane_view::BottomPaneView;
 use super::popup_consts::MAX_POPUP_ROWS;
 use super::scroll_state::ScrollState;
 use super::selection_popup_common::{
-    measure_rows_height, render_menu_surface, render_rows, GenericDisplayRow,
+    measure_rows_height, menu_surface_inset, render_menu_surface, render_rows, GenericDisplayRow,
 };
 use super::CancellationEvent;
 use crate::footer_hint::{Footer, Hint};
@@ -52,6 +52,9 @@ pub(crate) struct MultiSelectPicker {
     items: Vec<MultiSelectItem>,
     state: ScrollState,
     complete: bool,
+    /// Whether the picker paints the shared menu surface: a page of the
+    /// settings center sits on the composer's own area and leaves it off.
+    plain_surface: bool,
     on_preview: Option<PreviewCallback>,
     on_change: Option<ChangeCallback>,
     on_confirm: Option<ConfirmCallback>,
@@ -73,11 +76,17 @@ impl MultiSelectPicker {
             items,
             state,
             complete: false,
+            plain_surface: false,
             on_preview: None,
             on_change: None,
             on_confirm: None,
             on_cancel: None,
         }
+    }
+
+    pub(crate) fn plain_surface(mut self) -> Self {
+        self.plain_surface = true;
+        self
     }
 
     pub(crate) fn on_preview(mut self, callback: PreviewCallback) -> Self {
@@ -308,7 +317,11 @@ impl Renderable for MultiSelectPicker {
             Constraint::Length(preview.len() as u16),
         ])
         .areas(area);
-        let content_area = render_menu_surface(content_area, buf);
+        let content_area = if self.plain_surface {
+            menu_surface_inset(content_area)
+        } else {
+            render_menu_surface(content_area, buf)
+        };
         let header = self.header_lines();
         let [header_area, _, list_area] = Layout::vertical([
             Constraint::Length((header.len() as u16).min(content_area.height.saturating_sub(1))),

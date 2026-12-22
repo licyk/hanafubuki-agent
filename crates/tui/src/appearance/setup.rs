@@ -28,6 +28,7 @@ pub(crate) fn terminal_title_setup(
         Some("Select which items to display in the terminal title.".to_string()),
         select_items(appearance.terminal_title_items()),
     )
+    .plain_surface()
     .on_preview(Box::new(move |items, width| {
         let (selected, _) = parse_items::<TerminalTitleItem>(&enabled_ids(items));
         let now = Instant::now();

@@ -83,7 +83,8 @@ use paste_burst::PasteBurst;
 pub(crate) use pending_input_preview::PendingInput;
 use request_user_input::RequestUserInputOverlay;
 pub(crate) use selection_popup_common::{
-    menu_surface_inset, render_menu_surface, GenericDisplayRow, RowFacts,
+    menu_surface_inset, menu_surface_padding_height, render_menu_surface, GenericDisplayRow,
+    RowFacts,
 };
 pub(crate) use textarea::{TextArea, TextAreaState};
 

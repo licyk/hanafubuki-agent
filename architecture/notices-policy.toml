@@ -515,8 +515,16 @@ path = "crates/tui/src/appearance/palette.rs"
 reason = "The status line's palette view: one item's colour, picked from the items and colours offered or typed in. Codex's status line has no per-item palette."
 
 [[original]]
-path = "crates/tui/src/appearance/editor.rs"
+path = "crates/tui/src/appearance/editor/mod.rs"
 reason = "The status line's own editor page: each item drawn in its colour, with its place, its colour (preset, theme scope or #rrggbb) and the overflow rule saved together. Codex's setup is the shared list."
+
+[[original]]
+path = "crates/tui/src/appearance/editor/layout.rs"
+reason = "How the editor's list is laid out to a width: the description beside its item or under it, the preview broken at the items' edges, and the rows that fit so the highlighted one shows. Codex's setup is the shared list, laid out by it."
+
+[[original]]
+path = "crates/tui/src/appearance/editor/tests.rs"
+reason = "Exercises the editor's layout, pointer and colour entry."
 
 [[original]]
 path = "crates/tui/src/chatwidget/speed.rs"

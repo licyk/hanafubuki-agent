@@ -24,12 +24,13 @@ mod passive;
 pub(crate) use passive::DraftHints;
 mod shortcut_overlay;
 
-use std::ops::Range;
-
 pub(crate) use goal::GoalStatus;
 pub(crate) use shortcut_overlay::ShortcutView;
 
-use crate::appearance::{pieces_line, SideItem, StatusPieces, StatusRow, StatusSpan};
+use crate::appearance::{
+    pieces_line, pieces_width, wrap_pieces, PlacedRow, SideItem, StatusPieces, StatusRow,
+    StatusSpan,
+};
 use crate::footer_hint::{Footer, Hint};
 use crate::key_hint;
 use crate::key_hint::KeyBinding;
@@ -253,34 +254,6 @@ fn record_row_hits(hits: &mut Vec<(Rect, FooterTarget)>, area: Rect, row: &Place
     }
 }
 
-/// One status row as laid out: its pieces, in order.
-#[derive(Clone)]
-struct PlacedRow {
-    pieces: StatusPieces,
-}
-
-impl PlacedRow {
-    fn width(&self) -> usize {
-        pieces_width(&self.pieces)
-    }
-
-    /// Where in the row's text each piece with a target sits, in columns:
-    /// the piece's own text, after the separator it may carry.
-    fn targets(&self) -> Vec<(Range<usize>, FooterTarget)> {
-        let mut at = 0;
-        let mut placed = Vec::new();
-        for piece in &self.pieces {
-            let width = piece.span.content.width();
-            if let Some(target) = piece.target {
-                let from = piece.span.content[..piece.target_from].width();
-                placed.push((at + from..at + width, target));
-            }
-            at += width;
-        }
-        placed
-    }
-}
-
 struct LayoutRows {
     lines: Vec<Line<'static>>,
     /// The status rows with pieces to click, by the line they landed on.
@@ -331,35 +304,6 @@ fn wrapped_footer(props: FooterProps<'_>, width: u16, height: u16) -> LayoutRows
         status: placed,
         shortcuts,
     }
-}
-
-/// A row wider than `width` as the rows it takes, broken at its pieces'
-/// edges so no item is cut; a piece wider than the row has a row of its own.
-/// A piece carrying a separator starts the row without it.
-fn wrap_pieces(row: PlacedRow, width: usize) -> Vec<PlacedRow> {
-    let mut rows = Vec::new();
-    let mut pieces: StatusPieces = Vec::new();
-    let mut at = 0;
-    for mut piece in row.pieces {
-        if at > 0 && at + piece.span.content.width() > width {
-            rows.push(PlacedRow {
-                pieces: std::mem::take(&mut pieces),
-            });
-            at = 0;
-            // The separator belonged to the row before.
-            if piece.target_from > 0 {
-                let text = piece.span.content[piece.target_from..].to_string();
-                piece.span.content = text.into();
-                piece.target_from = 0;
-            }
-        }
-        at += piece.span.content.width();
-        pieces.push(piece);
-    }
-    if !pieces.is_empty() {
-        rows.push(PlacedRow { pieces });
-    }
-    rows
 }
 
 /// Puts the goal at the last row's right edge, keeping that row where the
@@ -513,10 +457,6 @@ fn cut_to_width(pieces: StatusPieces, room: usize) -> (StatusPieces, Option<Stat
         kept.push(piece);
     }
     (kept, None)
-}
-
-fn pieces_width(pieces: &[StatusSpan]) -> usize {
-    pieces.iter().map(|piece| piece.span.content.width()).sum()
 }
 
 fn goal_line(props: FooterProps<'_>) -> Option<Line<'static>> {

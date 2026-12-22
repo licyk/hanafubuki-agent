@@ -13,6 +13,7 @@ use ratatui::text::Span;
 use ratatui::widgets::Widget;
 
 use super::selection_popup_common::column_header;
+use super::selection_popup_common::menu_surface_inset;
 use super::selection_popup_common::render_menu_surface;
 mod footer;
 mod page;
@@ -51,6 +52,9 @@ pub(crate) struct SelectionItem {
     pub disabled_reason: Option<String>,
     /// Shown at the row's right edge, in columns ([`RowFacts`]).
     pub facts: Option<RowFacts>,
+    /// The row that opens a field for a value the list does not name, so
+    /// the caller tells it by this rather than by its place or its name.
+    pub is_typed_entry: bool,
 }
 
 pub(crate) struct SelectionViewParams {
@@ -65,6 +69,10 @@ pub(crate) struct SelectionViewParams {
     pub initial_selected_idx: Option<usize>,
     /// Name, description and fact column labels, aligned with their rows.
     pub facts_header: Option<[String; 3]>,
+    /// Whether the list paints the shared menu surface behind itself. A
+    /// page of the settings center sits on the composer's own area and
+    /// leaves it off; a popup over the composer leaves it on.
+    pub plain_surface: bool,
 }
 
 impl Default for SelectionViewParams {
@@ -80,6 +88,7 @@ impl Default for SelectionViewParams {
             header: Box::new(()),
             initial_selected_idx: None,
             facts_header: None,
+            plain_surface: false,
         }
     }
 }
@@ -101,6 +110,7 @@ pub(crate) struct ListSelectionView {
     header: Box<dyn Renderable>,
     initial_selected_idx: Option<usize>,
     facts_header: Option<[String; 3]>,
+    plain_surface: bool,
 }
 
 impl ListSelectionView {
@@ -146,6 +156,7 @@ impl ListSelectionView {
             header,
             initial_selected_idx: params.initial_selected_idx,
             facts_header: params.facts_header,
+            plain_surface: params.plain_surface,
         };
         s.apply_filter();
         s
@@ -314,6 +325,11 @@ impl ListSelectionView {
 
     pub(crate) fn take_last_selected_index(&mut self) -> Option<usize> {
         self.last_selected_actual_idx.take()
+    }
+
+    /// The item last chosen from the list.
+    pub(crate) fn selected_item(&self, index: usize) -> Option<&SelectionItem> {
+        self.items.get(index)
     }
 
     /// The list's items replaced by `items`, the search kept: `selected`
@@ -562,8 +578,14 @@ impl Renderable for ListSelectionView {
             Layout::vertical([Constraint::Fill(1), Constraint::Length(footer_rows)]).areas(area);
 
         let outer_content_area = content_area;
-        // Paint the shared menu surface and then layout inside the returned inset.
-        let content_area = render_menu_surface(outer_content_area, buf);
+        // A page of the settings center keeps the composer's own background;
+        // a popup paints the shared menu surface. Either way the content is
+        // laid out inside the same inset.
+        let content_area = if self.plain_surface {
+            menu_surface_inset(outer_content_area)
+        } else {
+            render_menu_surface(outer_content_area, buf)
+        };
 
         let header_height = self
             .header

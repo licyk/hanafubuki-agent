@@ -4,7 +4,8 @@ use std::sync::mpsc::{channel, Receiver};
 
 use hanafubuki_agent::{AgentCompressionSummary, AgentGoal, AgentSessionId};
 use insta::assert_snapshot;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseEvent, MouseEventKind};
+use ratatui::layout::Rect;
 
 use super::*;
 use crate::agent_bridge::UsageSummary;
@@ -218,8 +219,11 @@ fn the_palette_view_saves_an_item_and_a_colour_it_offered() {
         tx,
         vec!["model:cyan".to_string(), "goal:@markup.heading".to_string()],
     );
-    // The first item, then the first colour: `model:black`.
+    // The typed entry is first; `model` is the item after it, then the
+    // colour after the typed entry: `model:black`.
+    press(&mut view, KeyCode::Down);
     press(&mut view, KeyCode::Enter);
+    press(&mut view, KeyCode::Down);
     press(&mut view, KeyCode::Enter);
     assert!(view.is_complete());
     assert_eq!(
@@ -570,9 +574,10 @@ fn the_editor_colours_an_item_from_the_list_and_takes_it_back() {
     let (tx, receiver) = events();
     let appearance = appearance(&["model"], &[]);
     let mut view = editor::StatusLineEditor::new(&appearance, tx);
-    // `model` is the first row. `c` opens the palette: the first colour,
-    // `black`, is chosen from it.
+    // `model` is the first row. `c` opens the palette: the colour after the
+    // typed entry, `black`, is chosen from it.
     press(&mut view, KeyCode::Char('c'));
+    press(&mut view, KeyCode::Down);
     press(&mut view, KeyCode::Enter);
     press(&mut view, KeyCode::Enter);
     let saved = appearance_events(&receiver);
@@ -585,6 +590,7 @@ fn the_editor_colours_an_item_from_the_list_and_takes_it_back() {
     let (tx, receiver) = events();
     let mut view = editor::StatusLineEditor::new(&appearance, tx);
     press(&mut view, KeyCode::Char('c'));
+    press(&mut view, KeyCode::Down);
     press(&mut view, KeyCode::Enter);
     press(&mut view, KeyCode::Enter);
     press(&mut view, KeyCode::Char('0'));
@@ -628,4 +634,133 @@ fn the_token_speed_item_is_off_by_default_and_shows_the_measured_speed() {
     assert_eq!(plain(&appearance.status_line().unwrap()), "42.0 tok/s");
     appearance.values_mut().token_speed = Some(1234.56);
     assert_eq!(plain(&appearance.status_line().unwrap()), "1234.6 tok/s");
+}
+
+/// The palette view's rows at `width`x`height`, and whether any cell was
+/// painted with a background.
+fn drawn_palette(view: &palette::PaletteView, width: u16, height: u16) -> (Vec<String>, bool) {
+    use crate::render::renderable::Renderable;
+    use ratatui::buffer::Buffer;
+    let area = Rect::new(0, 0, width, height);
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let lines = (0..height)
+        .map(|row| {
+            (0..width)
+                .map(|column| buf[(column, row)].symbol().to_string())
+                .collect::<String>()
+                .trim_end()
+                .to_string()
+        })
+        .collect();
+    let painted = buf
+        .content()
+        .iter()
+        .any(|cell| cell.bg != ratatui::style::Color::Reset);
+    (lines, painted)
+}
+
+fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
+    MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    }
+}
+
+/// The pointer event as the chat widget routes it: the key a view draws
+/// from it goes back into the view.
+fn point_palette(view: &mut palette::PaletteView, kind: MouseEventKind, column: u16, row: u16) {
+    if let Some(key) = view.pointer_event(mouse(kind, column, row)) {
+        view.handle_key_event(key);
+    }
+}
+
+#[test]
+fn the_palette_view_keeps_the_composers_background() {
+    let view = palette::PaletteView::new(events().0, vec![]);
+    let (_, painted) = drawn_palette(&view, 60, 14);
+    assert!(!painted);
+}
+
+#[test]
+fn the_wheel_over_the_palette_item_list_moves_its_selection() {
+    let (tx, receiver) = events();
+    let mut view = palette::PaletteView::new(tx, vec![]);
+    let (lines, _) = drawn_palette(&view, 60, 14);
+    let row = lines
+        .iter()
+        .position(|line| line.contains("Type an id…"))
+        .expect("the typed entry is drawn") as u16;
+    // The typed entry is first; two wheel steps down reach `model-with-reasoning`,
+    // whose Enter saves a colour for it.
+    for _ in 0..2 {
+        point_palette(&mut view, MouseEventKind::ScrollDown, 4, row);
+    }
+    view.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    let (lines, _) = drawn_palette(&view, 100, 14);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("Which colour for model-with-reasoning?")),
+        "the colours of the item chosen: {lines:?}"
+    );
+    // The first colour after the typed entry is `black`.
+    view.handle_key_event(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE));
+    view.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert_eq!(
+        appearance_events(&receiver)
+            .iter()
+            .find_map(|event| match event {
+                AppearanceEvent::StatusLine { palette, .. } => palette.as_ref(),
+                _ => None,
+            }),
+        Some(&vec!["model-with-reasoning:black".to_string()])
+    );
+}
+
+#[test]
+fn a_click_on_a_palette_item_opens_its_colours() {
+    let (tx, _receiver) = events();
+    let mut view = palette::PaletteView::new(tx, vec![]);
+    let (lines, _) = drawn_palette(&view, 60, 14);
+    let row = lines
+        .iter()
+        .position(|line| line.contains("model-with-reasoning"))
+        .expect("the item is drawn") as u16;
+    point_palette(
+        &mut view,
+        MouseEventKind::Down(ratatui::crossterm::event::MouseButton::Left),
+        4,
+        row,
+    );
+    point_palette(
+        &mut view,
+        MouseEventKind::Up(ratatui::crossterm::event::MouseButton::Left),
+        4,
+        row,
+    );
+    let (lines, _) = drawn_palette(&view, 100, 14);
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("Which colour for model-with-reasoning?")),
+        "a click opens the item's colours: {lines:?}"
+    );
+}
+
+#[test]
+fn the_titles_picker_keeps_the_composers_background() {
+    use crate::render::renderable::Renderable;
+    use ratatui::buffer::Buffer;
+    let appearance = appearance(&[], &["app-name"]);
+    let picker = setup::terminal_title_setup(&appearance, events().0);
+    let area = Rect::new(0, 0, 60, picker.desired_height(60));
+    let mut buf = Buffer::empty(area);
+    picker.render(area, &mut buf);
+    assert!(buf
+        .content()
+        .iter()
+        .all(|cell| cell.bg == ratatui::style::Color::Reset));
 }
