@@ -109,7 +109,7 @@ fn help_lines(width: u16, dock: bool, details: bool) -> Vec<Line<'static>> {
         }
     }
     let mut lines = vec!["Command center shortcuts".bold().into(), Line::default()];
-    lines.extend(shortcut_help::group_lines([navigate, tasks, view], width));
+    lines.extend(shortcut_help::group_lines(&[navigate, tasks, view], width));
     crate::wrapping::word_wrap_lines(lines, usize::from(width.max(1)))
 }
 

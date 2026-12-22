@@ -1139,6 +1139,10 @@ path = "crates/tui/src/app/workspace/sidebar/help.rs"
 reason = "The sidebar usage reference, assembled from the terminal interface’s current bindings."
 
 [[original]]
+path = "crates/tui/src/shortcut_help/tests.rs"
+reason = "The shortcut group layout: three groups share a row, more fill the columns that fit."
+
+[[original]]
 path = "crates/tui/src/app/workspace/panes/tests.rs"
 reason = "The split geometry across terminal resizes and the restored divider column."
 

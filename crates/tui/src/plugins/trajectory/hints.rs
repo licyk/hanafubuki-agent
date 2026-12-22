@@ -98,7 +98,7 @@ impl View {
             });
         }
         let mut lines = crate::wrapping::word_wrap_lines(
-            group_lines([nav, search, chart], area.width),
+            group_lines(&[nav, search, chart], area.width),
             usize::from(area.width),
         );
         let height = usize::from(self.layout.list.height);

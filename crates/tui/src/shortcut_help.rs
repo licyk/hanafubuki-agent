@@ -109,35 +109,62 @@ pub(crate) fn label(key: KeyBinding) -> String {
     Span::from(key).content.into_owned()
 }
 
-/// The groups side by side when the three fit in `width`, else the first
-/// beside the other two stacked, else all stacked.
-pub(crate) fn group_lines(groups: [Group; 3], width: u16) -> Vec<Line<'static>> {
-    let groups = groups.map(|group| group.lines());
-    let widths: Vec<usize> = groups
+/// The groups side by side when they fit in `width`, else stacked into
+/// fewer columns: the most columns whose widths (each the widest line of
+/// the groups in it, plus `COLUMN_GAP` between) fit.
+pub(crate) fn group_lines(groups: &[Group], width: u16) -> Vec<Line<'static>> {
+    let lines: Vec<Vec<Line<'static>>> = groups.iter().map(Group::lines).collect();
+    let widths: Vec<usize> = lines
         .iter()
         .map(|group| group.iter().map(Line::width).max().unwrap_or(0))
         .collect();
     let width = usize::from(width.max(1));
-    let mut result = Vec::new();
-    if widths.iter().sum::<usize>() + COLUMN_GAP * 2 <= width {
-        result.extend(columns(&groups, &widths));
-    } else if widths[0] + COLUMN_GAP + widths[1].max(widths[2]) <= width {
-        let mut right = groups[1].clone();
-        right.push(Line::default());
-        right.extend(groups[2].clone());
-        result.extend(columns(
-            &[groups[0].clone(), right],
-            &[widths[0], widths[1].max(widths[2])],
-        ));
-    } else {
-        for (index, group) in groups.into_iter().enumerate() {
-            if index > 0 {
-                result.push(Line::default());
+    let count = (1..=lines.len()).rev().find(|&count| {
+        partition(lines.len(), count)
+            .iter()
+            .map(|column| column.iter().map(|&i| widths[i]).max().unwrap_or(0))
+            .sum::<usize>()
+            + COLUMN_GAP * count.saturating_sub(1)
+            <= width
+    });
+    // A width narrower than every column still stacks them: the caller
+    // wraps the lines to the width it has.
+    let count = count.unwrap_or(1);
+    let columns_of = partition(lines.len(), count);
+    let column_widths: Vec<usize> = columns_of
+        .iter()
+        .map(|column| column.iter().map(|&i| widths[i]).max().unwrap_or(0))
+        .collect();
+    let stacked: Vec<Vec<Line<'static>>> = columns_of
+        .iter()
+        .map(|column| {
+            let mut column_lines = Vec::new();
+            for &index in column {
+                if !column_lines.is_empty() {
+                    column_lines.push(Line::default());
+                }
+                column_lines.extend(lines[index].clone());
             }
-            result.extend(group);
-        }
+            column_lines
+        })
+        .collect();
+    columns(&stacked, &column_widths)
+}
+
+/// Splits `total` items into `count` runs as even as the order allows:
+/// the earlier columns get the smaller share, the last takes the remainder.
+fn partition(total: usize, count: usize) -> Vec<Vec<usize>> {
+    let count = count.clamp(1, total.max(1));
+    let per_column = total / count;
+    let extra = total % count;
+    let mut runs = Vec::with_capacity(count);
+    let mut start = 0;
+    for index in 0..count {
+        let len = per_column + usize::from(index >= count - extra);
+        runs.push((start..start + len).collect());
+        start += len;
     }
-    result
+    runs
 }
 
 fn columns(groups: &[Vec<Line<'static>>], widths: &[usize]) -> Vec<Line<'static>> {
@@ -157,3 +184,6 @@ fn columns(groups: &[Vec<Line<'static>>], widths: &[usize]) -> Vec<Line<'static>
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

@@ -509,7 +509,7 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Footer<FooterT
     }
     result.lines.push(Line::default());
     result.lines.extend(word_wrap_lines(
-        crate::shortcut_help::group_lines(groups, width),
+        crate::shortcut_help::group_lines(&groups, width),
         width_usize,
     ));
     result.lines.push(Line::default());

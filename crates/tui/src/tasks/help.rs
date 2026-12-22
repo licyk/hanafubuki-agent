@@ -113,7 +113,7 @@ impl Tasks {
                 .extend(crate::shortcut_help::divider_keys());
         }
         let lines = word_wrap_lines(
-            group_lines(groups, body.width),
+            group_lines(&groups, body.width),
             usize::from(body.width.max(1)),
         );
         self.screen.details = body;

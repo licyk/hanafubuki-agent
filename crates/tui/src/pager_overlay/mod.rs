@@ -38,8 +38,13 @@ pub(crate) enum Overlay {
 }
 
 impl Overlay {
-    pub(crate) fn new_static_with_lines(lines: Vec<Line<'static>>, title: String) -> Self {
-        Self::Static(StaticOverlay::with_title(lines, title))
+    /// A pager whose lines are laid out for the width they are drawn at,
+    /// so a wide screen gets columns a narrow one cannot.
+    pub(crate) fn new_static(
+        lines: impl Fn(u16) -> Vec<Line<'static>> + Send + Sync + 'static,
+        title: String,
+    ) -> Self {
+        Self::Static(StaticOverlay::with_layout(Box::new(lines), title))
     }
 
     /// Draws the overlay; where the cursor goes, when it shows one.
@@ -327,11 +332,41 @@ pub(crate) struct StaticOverlay {
     is_done: bool,
 }
 
+/// Lines laid out at the width they are drawn at, wrapped like a paragraph.
+struct LayoutLines(Box<dyn Fn(u16) -> Vec<Line<'static>> + Send + Sync>);
+
+impl Renderable for LayoutLines {
+    fn render(&self, area: Rect, buf: &mut Buffer) {
+        let lines = (self.0)(area.width);
+        Paragraph::new(Text::from(lines))
+            .wrap(Wrap { trim: false })
+            .render(area, buf);
+    }
+
+    fn desired_height(&self, width: u16) -> u16 {
+        Paragraph::new(Text::from((self.0)(width)))
+            .wrap(Wrap { trim: false })
+            .line_count(width)
+            .min(usize::from(u16::MAX)) as u16
+    }
+}
+
 impl StaticOverlay {
+    #[cfg(test)]
     pub(crate) fn with_title(lines: Vec<Line<'static>>, title: String) -> Self {
-        let paragraph = Paragraph::new(Text::from(lines)).wrap(Wrap { trim: false });
+        Self::with_layout(Box::new(move |_| lines.clone()), title)
+    }
+
+    pub(crate) fn with_layout(
+        lines: Box<dyn Fn(u16) -> Vec<Line<'static>> + Send + Sync>,
+        title: String,
+    ) -> Self {
         Self {
-            view: PagerView::new(vec![Box::new(CachedRenderable::new(paragraph))], title, 0),
+            view: PagerView::new(
+                vec![Box::new(CachedRenderable::new(LayoutLines(lines)))],
+                title,
+                0,
+            ),
             controls: vec![],
             press: Press::default(),
             is_done: false,
