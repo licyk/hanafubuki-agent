@@ -33,7 +33,6 @@ impl App {
                 crate::agent_bridge::AgentReply::Input(
                     crate::agent_bridge::InputReply::InputProgress(id, _),
                 )
-                | crate::agent_bridge::AgentReply::ControlLost(id)
                 | crate::agent_bridge::AgentReply::ReloadSession(id)
                 | crate::agent_bridge::AgentReply::PeerApproval { session_id: id, .. }
                 | crate::agent_bridge::AgentReply::PeerQuestion { session_id: id, .. },

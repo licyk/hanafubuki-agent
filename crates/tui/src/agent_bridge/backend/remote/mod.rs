@@ -50,6 +50,8 @@ pub(crate) struct Remote {
     /// This interface's id for each of the peer's.
     ids: Mutex<Ids>,
     takeovers: std::sync::OnceLock<tokio::sync::mpsc::UnboundedSender<pump::Takeover>>,
+    /// The interface's event sender, once the event pump is running.
+    events: std::sync::OnceLock<crate::app_event::AppEventSender>,
 }
 
 impl Remote {
@@ -83,12 +85,19 @@ impl Remote {
             .service
             .subscribe()
             .map_err(|e| format!("the connection's events: {e}"))?;
+        let _ = self.events.set(sender.clone());
         let _entered = runtime.enter();
         forward(events, self.clone(), sender);
         Ok(())
     }
     pub(crate) fn client(&self) -> Arc<RemoteAgentService> {
         self.service.clone()
+    }
+    /// Sends an event to the interface, when the pump is running.
+    pub(super) fn send(&self, event: crate::app_event::AppEvent) {
+        if let Some(sender) = self.events.get() {
+            sender.send(event);
+        }
     }
 }
 
@@ -542,6 +551,23 @@ impl AgentBackend for Remote {
         };
         self.switched(session, move |service, peer| async move {
             service.set_session_mode(peer, name).await
+        })
+    }
+
+    fn set_session_control(
+        &self,
+        session: AgentSessionId,
+        mode: hanafubuki_agent_app_server_protocol::payload::SessionControlMode,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::SessionControlState> {
+        Box::pin(async move {
+            let peer = self.peer_of(session)?;
+            let answer = self.service.set_session_control(peer, mode).await?;
+            Ok(
+                hanafubuki_agent_app_server_protocol::payload::SessionControlState {
+                    mode: answer.mode,
+                    can_write: answer.can_write,
+                },
+            )
         })
     }
 

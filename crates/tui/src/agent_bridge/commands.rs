@@ -271,6 +271,7 @@ impl AgentBridge {
                 return Ok(None);
             }
             AgentCommand::InspectThread(id, target) => self.inspect_thread(id, target),
+            AgentCommand::SetControl(mode) => return self.set_control(mode),
             AgentCommand::Status(id) => self.read_status(id),
             AgentCommand::Context(id) => {
                 let session = self.current();
@@ -317,6 +318,26 @@ impl AgentBridge {
                 return Ok(None);
             }
         }
+        Ok(None)
+    }
+
+    /// `/control`: sets who may write the session, and answers with
+    /// whether this connection may write it afterwards.
+    fn set_control(
+        &mut self,
+        mode: hanafubuki_agent_app_server_protocol::payload::SessionControlMode,
+    ) -> Result<Option<TurnUpdate>, String> {
+        let session_id = self
+            .session_id
+            .ok_or_else(|| "there is no session yet".to_string())?;
+        let backend = self.backend.clone();
+        self.spawn(async move {
+            let state = backend.set_session_control(session_id, mode).await?;
+            Ok(Some(AgentReply::SessionControl {
+                session_id,
+                can_write: state.can_write,
+            }))
+        });
         Ok(None)
     }
 

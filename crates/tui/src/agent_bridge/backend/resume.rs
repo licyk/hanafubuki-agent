@@ -93,6 +93,22 @@ impl Remote {
             let peer = self.peer_of(id)?;
             let opening = display.then(|| self.opening(peer));
             let mut answer = self.service.resume_from(peer, None).await?;
+            // Whether this connection may write the session as it joins:
+            // shared, or exclusive with it or another connection as the
+            // controller.
+            if let Some(can_write) = answer
+                .get("control")
+                .and_then(|control| control.get("canWrite"))
+                .and_then(serde_json::Value::as_bool)
+            {
+                let session = self.local_id(peer);
+                self.send(crate::app_event::AppEvent::AgentReply(
+                    crate::agent_bridge::AgentReply::SessionControl {
+                        session_id: session,
+                        can_write,
+                    },
+                ));
+            }
             let has_model = answer
                 .get("hasModel")
                 .and_then(serde_json::Value::as_bool)

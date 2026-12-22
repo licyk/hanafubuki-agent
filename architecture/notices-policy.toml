@@ -619,6 +619,10 @@ path = "crates/tui/src/commands/remote.rs"
 reason = "The `/remote` command's spec, which Codex has no counterpart for."
 
 [[original]]
+path = "crates/tui/src/commands/control.rs"
+reason = "The `/control` command: shared or exclusive control of a session several connections follow. Codex has no shared sessions."
+
+[[original]]
 path = "crates/tui/src/agent_bridge/backend/local.rs"
 reason = "This machine's Agent reached through the facade, unchanged; the other half of that pair."
 

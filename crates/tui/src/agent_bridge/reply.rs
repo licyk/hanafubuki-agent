@@ -35,7 +35,12 @@ pub(crate) enum AgentReply {
     /// notice beside this one gives — and `/remote` takes the session back
     /// over.
     ConnectionLost,
-    ControlLost(AgentSessionId),
+    /// Whether this connection may write to the session: shared control, or
+    /// exclusive control held by it or by another connection.
+    SessionControl {
+        session_id: AgentSessionId,
+        can_write: bool,
+    },
     ReloadSession(AgentSessionId),
     Admission {
         operation: uuid::Uuid,

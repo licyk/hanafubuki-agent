@@ -215,8 +215,38 @@ impl ChatWidget {
             | TurnUpdate::Settings(_)
             | TurnUpdate::Subagents(_) => {}
             TurnUpdate::SessionStatus(_) => {}
+            TurnUpdate::SessionControl { can_write } => self.apply_session_control(can_write),
         }
         self.fold_completed_turn_if_settled();
+    }
+
+    /// The session's control as the server reports it: shared (this
+    /// connection may write), or exclusive with this connection as the
+    /// controller (write) or another (read-only). A read-only connection
+    /// still follows the transcript and the turns; only the composer stops
+    /// taking input.
+    fn apply_session_control(&mut self, can_write: bool) {
+        use crate::bottom_pane::Access;
+        self.session_read_only = !can_write;
+        let access = self.bottom_pane.composer.access;
+        if can_write {
+            if access == Access::ReadOnly {
+                self.bottom_pane.composer.set_access(Access::Ready);
+            }
+        } else if matches!(access, Access::Ready | Access::Syncing) {
+            self.bottom_pane.composer.set_access(Access::ReadOnly);
+        }
+        self.request_redraw();
+    }
+
+    /// The access a composer returns to once a temporary state (syncing)
+    /// ends: read-only while another connection holds exclusive control.
+    pub(super) fn ready_access(&self) -> crate::bottom_pane::Access {
+        if self.session_read_only {
+            crate::bottom_pane::Access::ReadOnly
+        } else {
+            crate::bottom_pane::Access::Ready
+        }
     }
 
     fn live_turn_timing(

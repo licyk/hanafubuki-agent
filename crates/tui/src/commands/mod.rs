@@ -17,6 +17,7 @@ mod compression;
 mod config;
 mod confirm;
 mod context;
+mod control;
 mod copy;
 pub(crate) mod effort;
 mod exit;
@@ -126,6 +127,7 @@ const BUILTINS: &[Builtin] = &[
     (&init::INIT, &[]),
     (&session::COMPACT, &[]),
     (&compression::COMPRESSION, &[]),
+    (&control::CONTROL, &[]),
     (&recap::RECAP, &[]),
     (&review::REVIEW, &[]),
     (&side::SIDE, &[]),

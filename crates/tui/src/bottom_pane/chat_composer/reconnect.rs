@@ -2,7 +2,7 @@
 
 use super::{ActivePopup, ChatComposer, InputKind};
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Access {
     #[default]
     Ready,
@@ -10,6 +10,9 @@ pub(crate) enum Access {
     Unavailable,
     Syncing,
     Switching,
+    /// Another connection holds exclusive control of the session: the
+    /// transcript follows it, but this one may not write.
+    ReadOnly,
 }
 
 impl Access {
@@ -24,12 +27,14 @@ impl Access {
             }
             Self::Switching => Some("Switching sessions · edit only"),
             Self::Syncing => Some("Checking queued inputs…"),
+            Self::ReadOnly => Some("Read-only · another connection holds control of this session"),
         }
     }
 
     pub(crate) fn allows(self, name: &str) -> bool {
         self == Self::Ready
             || matches!(name, "exit" | "close")
+            || self == Self::ReadOnly && matches!(name, "remote" | "resume" | "new")
             || !matches!(self, Self::Syncing | Self::Switching)
                 && (name == "remote"
                     || self == Self::Unavailable && matches!(name, "resume" | "new"))

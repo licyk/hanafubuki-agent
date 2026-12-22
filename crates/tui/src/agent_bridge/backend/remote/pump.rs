@@ -243,16 +243,32 @@ pub(super) fn forward(
                     )),
                     RemoteEvent::ControlLost { session_id } => {
                         if let Ok(peer) = session_id.parse() {
-                            journal.consumed.remove(&peer);
-                            journal.held.remove(&peer);
-                            send(AppEvent::AgentReply(AgentReply::ControlLost(
-                                ids.local_id(peer),
-                            )));
+                            // Exclusive control moved to another connection:
+                            // the subscription stays, the session goes
+                            // read-only for this one.
+                            send(AppEvent::AgentReply(AgentReply::SessionControl {
+                                session_id: ids.local_id(peer),
+                                can_write: false,
+                            }));
                             send(AppEvent::Trajectory(Box::new(
                                 crate::plugins::trajectory::Event::ControlLost(ids.local_id(peer)),
                             )));
                         }
                     }
+                    RemoteEvent::SessionControlChanged {
+                        session_id,
+                        can_write,
+                        ..
+                    } => {
+                        if let Ok(peer) = session_id.parse() {
+                            send(AppEvent::AgentReply(AgentReply::SessionControl {
+                                session_id: ids.local_id(peer),
+                                can_write,
+                            }));
+                        }
+                    }
+                    RemoteEvent::SettingsChanged => send(AppEvent::SettingsChanged),
+                    RemoteEvent::InterfaceChanged => send(AppEvent::InterfaceChanged),
                     RemoteEvent::ServerShutdown { reason } => {
                         journal = Journal::default();
                         send(AppEvent::AgentStatusChanged);

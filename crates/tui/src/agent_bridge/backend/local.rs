@@ -139,6 +139,17 @@ impl AgentBackend for Local {
         Box::pin(async move { result.map_err(|error| error.to_string()) })
     }
 
+    fn set_session_control(
+        &self,
+        _session: AgentSessionId,
+        _mode: hanafubuki_agent_app_server_protocol::payload::SessionControlMode,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::SessionControlState> {
+        // This process's own Agent has one connection: the session is shared.
+        Box::pin(async {
+            Ok(hanafubuki_agent_app_server_protocol::payload::SessionControlState::default())
+        })
+    }
+
     fn set_session_role(
         &self,
         session: AgentSessionRuntimeSnapshot,

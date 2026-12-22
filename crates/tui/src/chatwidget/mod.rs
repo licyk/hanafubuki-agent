@@ -119,6 +119,9 @@ pub(crate) struct ChatWidget {
     had_work_activity: bool,
     /// A retry temporarily replaced the working status.
     transient_status: bool,
+    /// Another connection holds exclusive control of this session: the
+    /// composer reads only, while the transcript keeps following it.
+    session_read_only: bool,
     quit_shortcut_expires_at: Option<Instant>,
     quit_shortcut_key: Option<KeyBinding>,
     directory: String,
@@ -213,6 +216,7 @@ impl ChatWidget {
             last_rendered_width: Cell::new(None),
             had_work_activity: false,
             transient_status: false,
+            session_read_only: false,
             quit_shortcut_expires_at: None,
             quit_shortcut_key: None,
             directory,

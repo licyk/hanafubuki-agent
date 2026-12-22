@@ -27,6 +27,7 @@ worktree |  | main | -
 init |  | main | -
 compact |  | main | -
 compression |  | main | -
+control |  | main | -
 recap |  | main | -
 review |  | main | -
 side | btw | main + side | -

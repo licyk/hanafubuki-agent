@@ -21,6 +21,27 @@ use crate::settings_center::{CenterRequest, MouseRoute, SettingsCenter};
 use crate::tui::Tui;
 
 impl App {
+    /// Another connection wrote the server's settings (settings or TUI
+    /// preferences): this interface reads them again and refreshes the
+    /// settings center, if it is open.
+    pub(crate) fn server_settings_changed<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+    ) {
+        self.reload_server_preferences();
+        if let Some(center) = self.workspace.settings_mut() {
+            center.refresh();
+        }
+        self.run_settings_requests(tui);
+        self.schedule_frame(Instant::now());
+    }
+
+    /// Another connection changed the interface state (pinned, hidden and
+    /// seen agents, usage): this interface reads it again.
+    pub(crate) fn server_interface_changed(&mut self) {
+        self.tui_state = self.bridge.interface_state();
+    }
+
     pub(super) fn open_settings_center<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,

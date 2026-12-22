@@ -262,7 +262,7 @@ impl ChatWidget {
             }
         };
         if waiting {
-            self.bottom_pane.composer.set_access(Access::Ready);
+            self.bottom_pane.composer.set_access(self.ready_access());
         }
         self.server_receipts(rows);
     }

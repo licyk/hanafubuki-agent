@@ -243,6 +243,16 @@ pub trait AgentBackend:
         mode: AgentSessionMode,
     ) -> BackendFuture<'_, AgentSessionRuntimeSnapshot>;
 
+    /// `session`'s control: shared (every connection following it may
+    /// write), or exclusive (this connection as the controller, the others
+    /// read only). A backend that only this process reaches leaves it
+    /// shared.
+    fn set_session_control(
+        &self,
+        session: AgentSessionId,
+        mode: hanafubuki_agent_app_server_protocol::payload::SessionControlMode,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::payload::SessionControlState>;
+
     /// `session` switched to the role `role` names, `None` for `default`.
     fn set_session_role(
         &self,

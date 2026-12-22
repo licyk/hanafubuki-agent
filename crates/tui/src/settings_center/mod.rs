@@ -213,6 +213,14 @@ impl SettingsCenter {
         std::mem::take(&mut self.requests)
     }
 
+    /// Reads the catalog again, as another connection changed the settings:
+    /// the rows show what the server now has.
+    pub(crate) fn refresh(&mut self) {
+        if self.pending.is_none() {
+            self.call(Pending::Read, CatalogCall::Read);
+        }
+    }
+
     /// The command whose views the page on top is.
     pub(crate) fn hosted_command(&self) -> Option<&'static str> {
         match self.pages.last() {

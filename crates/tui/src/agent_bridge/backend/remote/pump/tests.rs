@@ -560,7 +560,25 @@ async fn losing_session_control_notifies_the_local_session_owner() {
     let expected = remote.local_id(17);
     tokio::task::block_in_place(|| {
         assert!(
-            matches!(next(&events),AppEvent::AgentReply(AgentReply::ControlLost(id)) if id == expected)
+            matches!(next(&events),AppEvent::AgentReply(AgentReply::SessionControl { session_id, can_write: false }) if session_id == expected)
+        );
+    });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_control_change_says_whether_this_connection_may_write() {
+    let (remote, peer, events) = connected().await;
+    let expected = remote.local_id(17);
+    peer.send(json!({"jsonrpc":"2.0","method":method::METHOD_SESSION_CONTROL_CHANGED,"params":{"sessionId":17,"mode":"exclusive","canWrite":false}}));
+    tokio::task::block_in_place(|| {
+        assert!(
+            matches!(next(&events),AppEvent::AgentReply(AgentReply::SessionControl { session_id, can_write: false }) if session_id == expected)
+        );
+    });
+    peer.send(json!({"jsonrpc":"2.0","method":method::METHOD_SESSION_CONTROL_CHANGED,"params":{"sessionId":17,"mode":"shared","canWrite":true}}));
+    tokio::task::block_in_place(|| {
+        assert!(
+            matches!(next(&events),AppEvent::AgentReply(AgentReply::SessionControl { session_id, can_write: true }) if session_id == expected)
         );
     });
 }

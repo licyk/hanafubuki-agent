@@ -279,6 +279,11 @@ pub(crate) enum TurnUpdate {
     Settings(SettingsReply),
     /// What the status line and the terminal title show of the session.
     SessionStatus(Box<SessionStatus>),
+    /// Whether this connection may write the session (shared control, or
+    /// exclusive control held by this connection or another).
+    SessionControl {
+        can_write: bool,
+    },
     Review(ReviewReply),
     Goal(GoalReply),
     Hooks(HooksReply),
@@ -551,19 +556,21 @@ impl AgentBridge {
             AgentReply::Failed(message) => Some(TurnUpdate::Error(message)),
             AgentReply::Input(reply) => self.input_reply(reply),
             AgentReply::ReloadSession(session) => self.reload_session(session),
-            AgentReply::ControlLost(id) if self.session_id != Some(id) => None,
-            AgentReply::ConnectionLost | AgentReply::ControlLost(_) => {
+            AgentReply::SessionControl {
+                session_id,
+                can_write,
+            } => {
+                if self.session_id != Some(session_id) {
+                    return None;
+                }
+                Some(TurnUpdate::SessionControl { can_write })
+            }
+            AgentReply::ConnectionLost => {
                 self.input_read = None;
                 self.turn = None;
                 self.turn_running = false;
                 self.review = None;
-                Some(TurnUpdate::Ended(
-                    if matches!(reply, AgentReply::ControlLost(_)) {
-                        TurnEnd::ControlLost
-                    } else {
-                        TurnEnd::Disconnected
-                    },
-                ))
+                Some(TurnUpdate::Ended(TurnEnd::Disconnected))
             }
             AgentReply::SessionCreated(session_id, setup) => {
                 self.session_created(session_id, setup)

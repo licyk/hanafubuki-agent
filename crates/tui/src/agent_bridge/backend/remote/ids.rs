@@ -15,6 +15,7 @@ impl Remote {
             service,
             ids: Mutex::new(Ids::default()),
             takeovers: Default::default(),
+            events: Default::default(),
         }
     }
 

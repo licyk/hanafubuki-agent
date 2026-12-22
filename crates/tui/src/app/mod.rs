@@ -257,6 +257,8 @@ impl App {
                 self.refresh_extension_views();
             }
             AppEvent::ExtensionsChanged => self.bridge.refresh_extensions(self.tui_state.id),
+            AppEvent::SettingsChanged => self.server_settings_changed(tui),
+            AppEvent::InterfaceChanged => self.server_interface_changed(),
             AppEvent::ExtensionCatalog(id, catalog) => {
                 if id == self.tui_state.id {
                     self.install_extensions(catalog);

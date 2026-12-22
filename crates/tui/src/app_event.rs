@@ -38,6 +38,12 @@ pub(crate) enum AppEvent {
     RestartLocalDaemon(u32, crate::DaemonRestart),
     ExtensionsOffline,
     ExtensionsChanged,
+    /// The server's settings (settings and TUI preferences) changed on
+    /// another connection: read them again.
+    SettingsChanged,
+    /// The server's interface state changed on another connection: read it
+    /// again.
+    InterfaceChanged,
     ExtensionCatalog(
         uuid::Uuid,
         Result<hanafubuki_agent_app_server_protocol::extensions::ActionCatalog, String>,
@@ -250,6 +256,8 @@ pub(crate) enum AgentCommand {
     /// The session's reasoning effort: what `/effort` offers, or set.
     Effort(EffortCall),
     SetMode(AgentSessionMode),
+    /// `session/control`: who may write the session besides reading it.
+    SetControl(hanafubuki_agent_app_server_protocol::payload::SessionControlMode),
     EnterPlan(crate::user_message::UserMessage),
     ShowPlan(hanafubuki_agent_session_types::AgentMessageId),
     ImplementPlan(

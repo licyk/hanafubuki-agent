@@ -234,3 +234,28 @@ fn welcome_drafts_are_parked_by_endpoint_on_replay() {
     assert!(!chat.has_pending_input());
     assert!(drain(&events).1.is_empty());
 }
+
+#[test]
+fn exclusive_control_makes_the_composer_read_only_until_shared_again() {
+    use crate::bottom_pane::Access;
+    let (mut chat, events) = chat();
+    let id = AgentSessionId::new(81);
+    chat.handle_turn_update(TurnUpdate::SessionOpened(fixtures::opened(Some(id))));
+    drain(&events);
+    chat.handle_turn_update(TurnUpdate::SessionControl { can_write: false });
+    assert_eq!(chat.bottom_pane.composer.access, Access::ReadOnly);
+    assert!(screen(&chat, 100).contains("Read-only"));
+    chat.set_composer_text("blocked".into());
+    chat.handle_key_event(key(KeyCode::Enter));
+    assert!(
+        drain(&events).1.is_empty(),
+        "a read-only session sends nothing"
+    );
+    chat.handle_turn_update(TurnUpdate::SessionControl { can_write: true });
+    assert_eq!(chat.bottom_pane.composer.access, Access::Ready);
+    chat.handle_key_event(key(KeyCode::Enter));
+    assert!(
+        !drain(&events).1.is_empty(),
+        "shared control lets the draft be sent"
+    );
+}

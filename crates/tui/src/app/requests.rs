@@ -141,9 +141,7 @@ impl App {
     ) {
         if let Some(tasks) = self.workspace.tasks.as_mut() {
             use crate::agent_bridge::AgentReply;
-            if matches!(reply, AgentReply::ConnectionLost)
-                || matches!(reply, AgentReply::ControlLost(id) if id == tasks.root)
-            {
+            if matches!(reply, AgentReply::ConnectionLost) {
                 tasks.disconnect();
             }
         }

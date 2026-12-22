@@ -42,6 +42,7 @@ impl ChatWidget {
         self.acknowledging_inputs.clear();
         self.reset_async_questions();
         self.user_shell = opened.commands.standalone;
+        self.session_read_only = false;
         self.active_turn = opened.running;
         let uncertain = session_id.and_then(|session| {
             self.input_queue
