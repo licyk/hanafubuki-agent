@@ -1,6 +1,5 @@
 ---
 source: crates/tui/src/app/tests/side.rs
-assertion_line: 315
 expression: harness.snapshot_screen()
 ---
 ╭──────────────────────────────╮                               │ What is 2… ×                 +  ›
@@ -37,9 +36,9 @@ expression: harness.snapshot_screen()
                                                                │
                                                                │
                                                                │
-                                                               │
                                                                │› Ask the Agent to do anything
-›                                                              │
-                                                               │  Side conversation · fixture-model
-  Main agent · fixture-model · /project · Hello.               │  /project · Hello.
-                                                               │  ← for agents · ? for shortcuts
+                                                               │
+›                                                              │  Side conversation · fixture-model
+                                                               │  /project · Hello.
+  Main agent · fixture-model · /project · Hello.               │  ← for agents · ? for shortcuts
+                                                               │  ctrl-/ for side

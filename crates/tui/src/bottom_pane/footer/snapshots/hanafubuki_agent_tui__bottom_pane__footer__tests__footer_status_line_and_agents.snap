@@ -3,4 +3,4 @@ source: crates/tui/src/bottom_pane/footer/tests.rs
 expression: "draw(props, width, height).backend()"
 ---
 "  model · ~/project                                                             "
-"  ← for agents · ? for shortcuts                                                "
+"  ← for agents · ? for shortcuts · ctrl-/ for side                              "

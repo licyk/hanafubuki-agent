@@ -52,7 +52,7 @@ fn install(context: &str, action: &str, keys: &[&str]) {
 #[test]
 fn left_on_an_empty_composer_opens_the_command_center() {
     let (mut composer, events) = new_composer();
-    assert!(footer(&composer).contains("← for agents · ? for shortcuts"));
+    assert!(footer(&composer).contains("← for agents · ? for shortcuts · ctrl-/ for side"));
     press(&mut composer, KeyCode::Left);
     assert!(opened(&events));
 }

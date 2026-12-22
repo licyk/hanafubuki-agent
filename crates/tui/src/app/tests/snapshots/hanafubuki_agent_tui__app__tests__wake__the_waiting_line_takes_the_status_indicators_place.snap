@@ -1,6 +1,5 @@
 ---
 source: crates/tui/src/app/tests/wake.rs
-assertion_line: 153
 expression: harness.bottom_rows(7)
 ---
  
@@ -9,4 +8,4 @@ expression: harness.bottom_rows(7)
  
   Main agent · fixture-model · /project · Delegate the count.
                                                                                              1 agent
-  ← for agents · ? for shortcuts
+  ← for agents · ? for shortcuts · ctrl-/ for side

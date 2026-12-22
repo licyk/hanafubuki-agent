@@ -567,6 +567,7 @@ fn footer_hints(props: FooterProps<'_>, width: u16, height: u16) -> Footer<KeyBi
                 ));
             }
             items.extend(Hint::bound(Action::ShowShortcuts, "for shortcuts", 6));
+            items.extend(Hint::bound(Action::ToggleSideConversation, "for side", 5));
             items
         }
         FooterMode::ShortcutOverlay => unreachable!("the shortcut guide renders its own controls"),

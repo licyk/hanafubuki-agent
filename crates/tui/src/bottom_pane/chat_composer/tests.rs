@@ -34,21 +34,19 @@ fn footer_hint_row_is_separated_from_composer() {
         row
     };
 
-    let mut hint_row: Option<(u16, String)> = None;
-    for y in 0..area.height {
-        let row = row_to_string(y);
-        if row.contains("? for shortcuts") {
-            hint_row = Some((y, row));
-            break;
-        }
-    }
-
-    let (hint_row_idx, hint_row_contents) =
-        hint_row.expect("expected footer hint row to be rendered");
+    let hint_rows: Vec<(u16, String)> = (0..area.height)
+        .map(|y| (y, row_to_string(y)))
+        .filter(|(_, row)| row.contains("for shortcuts") || row.contains("for side"))
+        .collect();
+    let (hint_row_idx, hint_row_contents) = hint_rows
+        .first()
+        .cloned()
+        .expect("expected footer hint row to be rendered");
+    let (last_row, last_contents) = hint_rows.last().unwrap();
     assert_eq!(
-        hint_row_idx,
+        *last_row,
         area.height - 1,
-        "hint row should occupy the bottom line: {hint_row_contents:?}",
+        "hint rows should occupy the bottom lines: {last_contents:?}",
     );
 
     assert!(
@@ -60,7 +58,7 @@ fn footer_hint_row_is_separated_from_composer() {
     assert_eq!(
         spacing_row.trim(),
         "",
-        "expected blank spacing row above hints but saw: {spacing_row:?}",
+        "expected blank spacing row above hints {hint_row_contents:?} but saw: {spacing_row:?}",
     );
 }
 

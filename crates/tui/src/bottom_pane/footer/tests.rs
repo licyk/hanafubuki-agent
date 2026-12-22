@@ -295,8 +295,9 @@ fn a_row_too_narrow_for_both_sides_follows_the_overflow_rule() {
     };
 
     // Both sides move: the left side keeps its row, the counts go under it.
+    // The hints take two rows at this width: `? for shortcuts` then `for side`.
     let wrapped_all = at(Overflow::WrapAll);
-    assert_eq!(wrapped_all.len(), 3, "{wrapped_all:?}");
+    assert_eq!(wrapped_all.len(), 4, "{wrapped_all:?}");
     assert!(
         wrapped_all[0].starts_with(&format!("  {left}")),
         "{wrapped_all:?}"
@@ -306,10 +307,11 @@ fn a_row_too_narrow_for_both_sides_follows_the_overflow_rule() {
         "{wrapped_all:?}"
     );
     assert!(wrapped_all[2].contains("for shortcuts"), "{wrapped_all:?}");
+    assert!(wrapped_all[3].contains("for side"), "{wrapped_all:?}");
 
     // The counts keep the row; the left side goes under it.
     let wrapped_left = at(Overflow::WrapLeft);
-    assert_eq!(wrapped_left.len(), 3, "{wrapped_left:?}");
+    assert_eq!(wrapped_left.len(), 4, "{wrapped_left:?}");
     assert!(
         wrapped_left[0].trim_end().ends_with("3 warnings"),
         "{wrapped_left:?}"
@@ -322,14 +324,16 @@ fn a_row_too_narrow_for_both_sides_follows_the_overflow_rule() {
         wrapped_left[2].contains("for shortcuts"),
         "{wrapped_left:?}"
     );
+    assert!(wrapped_left[3].contains("for side"), "{wrapped_left:?}");
 
     // One row: the left side is cut where the counts begin.
     let truncated = at(Overflow::Truncate);
-    assert_eq!(truncated.len(), 2, "{truncated:?}");
+    assert_eq!(truncated.len(), 3, "{truncated:?}");
     assert!(truncated[0].ends_with("3 warnings"), "{truncated:?}");
     assert_eq!(truncated[0].chars().count(), width as usize);
     assert!(!truncated[0].contains("directory"), "cut: {truncated:?}");
     assert!(truncated[1].contains("for shortcuts"), "{truncated:?}");
+    assert!(truncated[2].contains("for side"), "{truncated:?}");
 }
 
 #[test]
@@ -846,6 +850,15 @@ fn a_rebound_chord_uses_its_completed_stroke_and_an_unbound_hint_loses_its_targe
     assert!(keymap::matches(Action::ShowShortcuts, &binding.event()));
     install(&[("composer", "show_shortcuts", &[])]);
     draw(props, 48, 1);
-    assert!(hits.borrow().is_empty());
+    assert!(
+        hits.borrow().iter().all(|(_, target)| match target {
+            FooterTarget::Key(binding) => {
+                !keymap::matches(Action::ShowShortcuts, &binding.event())
+            }
+            _ => true,
+        }),
+        "the unbound hint leaves no target: {:?}",
+        hits.borrow()
+    );
     keymap::install(Keymap::default());
 }

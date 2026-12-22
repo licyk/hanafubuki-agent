@@ -34,7 +34,7 @@ fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
     // footer says after the status line.
     assert_eq!(
         bottom.trim(),
-        "fixture-model\n  ← for agents · ? for shortcuts",
+        "fixture-model\n  ← for agents · ? for shortcuts · ctrl-/ for side",
         "{bottom}"
     );
     assert!(!harness.config_file().contains("statusLine"));
@@ -64,7 +64,7 @@ fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
     assert!(config.contains("statusLineColors = false"), "{config}");
     assert_eq!(
         harness.bottom_rows(2).trim(),
-        "/project\n  ← for agents · ? for shortcuts"
+        "/project\n  ← for agents · ? for shortcuts · ctrl-/ for side"
     );
 }
 

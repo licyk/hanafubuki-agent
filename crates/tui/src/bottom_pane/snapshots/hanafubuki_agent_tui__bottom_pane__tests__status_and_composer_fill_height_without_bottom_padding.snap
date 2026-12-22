@@ -10,3 +10,4 @@ expression: "render_snapshot(&pane,\narea).lines().map(|row| format!(\"|{row}|\"
 |                              |
 |  ← for agents                |
 |  ? for shortcuts             |
+|  ctrl-/ for side             |

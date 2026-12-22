@@ -200,14 +200,15 @@ fn the_status_line_shows_the_mode_permissions_set() {
     harness.pump_until_screen_shows("Permissions set to Manual");
     harness.key(KeyCode::Esc);
     harness.pump_until("the status line to show manual", |harness| {
-        harness.bottom_rows(2).trim() == "Main agent · manual\n  ← for agents · ? for shortcuts"
+        harness.bottom_rows(2).trim()
+            == "Main agent · manual\n  ← for agents · ? for shortcuts · ctrl-/ for side"
     });
     harness.type_and_submit("/permissions full-access");
     harness.pump_until_screen_shows("Permissions set to Full access");
     harness.key(KeyCode::Esc);
     harness.pump_until("the status line to show the session's mode", |harness| {
         harness.bottom_rows(2).trim()
-            == "Main agent · full-access\n  ← for agents · ? for shortcuts"
+            == "Main agent · full-access\n  ← for agents · ? for shortcuts · ctrl-/ for side"
     });
 
     // A preset sets the session's sandbox mode with its permission mode.
@@ -225,7 +226,8 @@ fn the_status_line_shows_the_mode_permissions_set() {
     );
     harness.key(KeyCode::Esc);
     harness.pump_until("the status line to show the preset's mode", |harness| {
-        harness.bottom_rows(2).trim() == "Main agent · manual\n  ← for agents · ? for shortcuts"
+        harness.bottom_rows(2).trim()
+            == "Main agent · manual\n  ← for agents · ? for shortcuts · ctrl-/ for side"
     });
 }
 

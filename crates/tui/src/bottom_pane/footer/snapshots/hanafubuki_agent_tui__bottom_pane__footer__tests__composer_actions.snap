@@ -1,13 +1,12 @@
 ---
 source: crates/tui/src/bottom_pane/footer/tests.rs
-assertion_line: 827
 expression: "frames.join(\"\\n\")"
 ---
 80 columns
                                               1 terminal · 2 agents · 3 warnings
                                               ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
-  ← for agents · ? for shortcuts
-  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^
+  ← for agents · ? for shortcuts · ctrl-/ for side
+  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^   ^^^^^^^^^^^^^^^
 29 columns
   1 terminal · 2 agents
   ^^^^^^^^^^   ^^^^^^^^
@@ -19,11 +18,13 @@ expression: "frames.join(\"\\n\")"
   ^^^^^^^^^^^^
   ? for shortcuts
   ^^^^^^^^^^^^^^^
+  ctrl-/ for side
+  ^^^^^^^^^^^^^^^
 52 columns
                   1 terminal · 2 agents · 3 warnings
                   ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
-  ← for agents · ? for shortcuts
-  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^
+  ← for agents · ? for shortcuts · ctrl-/ for side
+  ^^^^^^^^^^^^   ^^^^^^^^^^^^^^^   ^^^^^^^^^^^^^^^
 12 columns
 
 
@@ -41,6 +42,10 @@ expression: "frames.join(\"\\n\")"
   ^^^^^
   shortcuts
   ^^^^^^^^^
+  ctrl-/ for
+  ^^^^^^^^^^
+  side
+  ^^^^
 43 columns
          1 terminal · 2 agents · 3 warnings
          ^^^^^^^^^^   ^^^^^^^^   ^^^^^^^^^^
