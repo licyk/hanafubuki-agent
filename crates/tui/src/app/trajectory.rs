@@ -77,9 +77,14 @@ impl App {
         {
             let available =
                 !state.safe_mode && state.builtins.iter().any(|p| p.name == OWNER && p.enabled);
-            crate::commands::directory::trajectory_available(
-                self.bridge.supports_trajectory() && available,
-            );
+            let available = self.bridge.supports_trajectory() && available;
+            crate::commands::directory::trajectory_available(available);
+            // The plugin page turned the trajectory plugin off (or safe mode
+            // is on): unlike a dropped connection, that is the server saying
+            // the feature is gone, so an open view closes.
+            if let Some(view) = self.trajectory_mut() {
+                view.receive(Event::Availability(available));
+            }
         }
         if let TurnUpdate::SessionOpened(_) = update {
             if let Some(view) = self.trajectory_mut() {

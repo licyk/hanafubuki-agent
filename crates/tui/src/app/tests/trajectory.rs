@@ -736,3 +736,47 @@ fn a_dropped_connection_keeps_the_open_trajectory_view_and_resumes_after_reconne
         h.pump_until_screen_shows("kept through the drop");
     });
 }
+
+#[test]
+fn disabling_the_trajectory_plugin_closes_the_open_view() {
+    use crate::agent_bridge::{PluginsReply, TurnUpdate};
+    use crate::app_event::AppEvent;
+
+    Harness::owned(vec![assistant_events("plugin switch")]).with_trajectory(|h| {
+        h.type_and_submit("run once");
+        h.pump_until_screen_shows("plugin switch");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        let state: serde_json::Value = serde_json::json!({
+            "packages": [],
+            "marketplaces": [],
+            "safeMode": false,
+            "builtins": [{
+                "name": "trajectory",
+                "summary": "",
+                "group": "capability",
+                "state": "disabled",
+                "error": null,
+                "warning": null,
+                "enabled": false,
+                "lock": null,
+                "restart": null,
+                "contributions": {},
+                "options": null
+            }]
+        });
+        let state = serde_json::from_value(state).unwrap();
+        h.send(AppEvent::AgentReply(
+            crate::agent_bridge::AgentReply::Update(Box::new(TurnUpdate::Plugins(
+                PluginsReply::Loaded {
+                    state: Box::new(state),
+                    done: None,
+                },
+            ))),
+        ));
+        assert!(directory::lookup("trajectory:open").is_none());
+        assert!(h.app.overlay.is_none());
+        h.pump_until_screen_shows("Trajectory is unavailable");
+    });
+}
