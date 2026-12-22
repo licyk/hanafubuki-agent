@@ -42,6 +42,9 @@ pub(crate) fn web_tool_names() -> impl Iterator<Item = &'static str> {
         .chain(WebToolKind::ALL.map(WebToolKind::name))
 }
 
+/// The search names the plugin once registered on their own; `web_search`
+/// covers them now (`engine: "multi"`, or several `engines`), so they stay
+/// in [`web_tool_names`] for `disabledTools` matching but are not tools.
 const SEARCH_ALIASES: [&str; 2] = ["advanced_search", "multi_search"];
 
 /// Registers search, research, public-data and extraction tools over one `WebSearchService`
@@ -94,20 +97,6 @@ pub fn web_plugin(
                         .map_err(kardia_core::Error::new)?
                         .with_sources(sources.clone()),
                 ))?;
-            }
-            for name in SEARCH_ALIASES {
-                if !config
-                    .search
-                    .disabled_tools
-                    .iter()
-                    .any(|disabled| disabled == name)
-                {
-                    tools.register(Arc::new(
-                        WebSearchTool::named(name, service.clone(), search_unavailable.clone())
-                            .map_err(kardia_core::Error::new)?
-                            .with_sources(sources.clone()),
-                    ))?;
-                }
             }
             for kind in WebToolKind::ALL {
                 if !config

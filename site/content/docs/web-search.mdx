@@ -8,18 +8,19 @@ icon: Search
 
 ## 工具 [#tools]
 
-| 工具                            | 用途                                                                                                                                         |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web_search`、`advanced_search` | 指定引擎搜索，或使用自动回退链。                                                                                                             |
-| `multi_search`                  | 按语言池并发搜索，合并重复 URL 和相似片段，分散来源域名并保留引擎出处。                                                                      |
-| `platform_search`               | GitHub、V2EX 热门主题、Bilibili、Reddit、Hacker News（`hackernews`）、Stack Overflow、Wikipedia、npm、YouTube、Vimeo、掘金、豆瓣、Qiita、X。 |
-| `video_search`                  | Bing Videos 与 DuckDuckGo Videos，支持自动回退。                                                                                             |
-| `weather`                       | Open-Meteo 当前天气和 1–7 日预报，包含时区及单位。                                                                                           |
-| `domain_search`                 | 直接查询专业数据源，按问题选择相应引擎。                                                                                                     |
-| `research`                      | 汇集有界证据包，可选重排，并按证据缺口补搜一轮。                                                                                             |
-| `cache_search`                  | 无网络请求地查询近七日抓取的研究文档。                                                                                                       |
-| `fetch_web_page`                | 提取公开网页并分页，使用返回的偏移和内容版本继续读取。                                                                                       |
-| `free_search_test`              | 探测引擎并查看错误、冷却和统计；显式探测付费引擎会消耗额度。                                                                                 |
+| 工具               | 用途                                                                                                                                               |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web_search`       | 指定引擎搜索，或使用自动回退链；`engine` 为 `multi` 或给出多个 `engines` 时并发查询该引擎池，合并重复 URL 和相似片段，分散来源域名并保留引擎出处。 |
+| `platform_search`  | GitHub、V2EX 热门主题、Bilibili、Reddit、Hacker News（`hackernews`）、Stack Overflow、Wikipedia、npm、YouTube、Vimeo、掘金、豆瓣、Qiita、X。       |
+| `video_search`     | Bing Videos 与 DuckDuckGo Videos，支持自动回退。按需发现（延迟暴露）。                                                                             |
+| `weather`          | Open-Meteo 当前天气和 1–7 日预报，包含时区及单位。                                                                                                 |
+| `domain_search`    | 直接查询专业数据源，按问题选择相应引擎。                                                                                                           |
+| `research`         | 汇集有界证据包，可选重排，并按证据缺口补搜一轮。                                                                                                   |
+| `cache_search`     | 无网络请求地查询近七日抓取的研究文档。                                                                                                             |
+| `fetch_web_page`   | 提取公开网页并分页，使用返回的偏移和内容版本继续读取。                                                                                             |
+| `free_search_test` | 探测引擎并查看错误、冷却和统计；显式探测付费引擎会消耗额度。按需发现（延迟暴露）。                                                                 |
+
+`advanced_search` 与 `multi_search` 不再是独立工具：由 `web_search` 覆盖（`engine` 为 `multi`，或同时给出多个 `engines`；此时 `maximumResults` 上限为多引擎上限）。这两个名字仍被 `disabledTools` 接受，已有配置照常生效。
 
 `timeRange` 支持 `day`、`week`、`month`、`year`，`12h`、`3d`、`2w`、`3mo` 等时长，以及绝对日期 `YYYY-MM-DD`。只有粗粒度时间过滤的引擎会近似映射时长，其他引擎使用起始日期。引擎出处表示“由谁检索到”，不代表独立验证。
 
@@ -35,7 +36,7 @@ Metaso、Yandex、Yuanbao、OpenAI、Gemini 和 Claude 需要显式选择或宿�
 | 学术文献         | `crossref`, `openalex`, `s2`, `arxiv`, `pubmed`, `europepmc`, `dblp`, `zenodo`, `doaj` |
 | 漏洞信息         | `nvd`, `osv`, `cisakev`                                                                |
 | 财经             | `yahoofinance`, `coingecko`, `frankfurter`, `sec_edgar`, `imf`, `cfets`, `cninfo`      |
-| 公共数据         | `worldbank`, `wikidata`, `holidays`, `worldclock`, `openmeteo`, `rdap`, `gleif`        |
+| 公共数据         | `worldbank`, `wikidata`, `holidays`, `worldclock`, `rdap`, `gleif`                     |
 | 新闻             | `googlenews`, `gdelt`, `aihot`                                                         |
 | 法律资料         | `federalregister`, `courtlistener`, `openlegaldata`, `uk_legislation`                  |
 | 补充网页搜索     | `so360`, `sogou`                                                                       |

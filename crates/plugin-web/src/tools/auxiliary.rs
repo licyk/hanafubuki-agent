@@ -154,7 +154,14 @@ impl AuxiliaryWebTool {
                     service.prompt_language(),
                 ),
                 input_schema: kind.schema(),
-                exposure: ToolExposure::Direct,
+                exposure: if matches!(kind, WebToolKind::Test | WebToolKind::Video) {
+                    // The engine probe spends paid-engine quota and the video
+                    // search is a niche beside web_search: both are found
+                    // through search_tools/list_tools instead of every step.
+                    ToolExposure::Deferred
+                } else {
+                    ToolExposure::Direct
+                },
                 execution_class: ToolExecutionClass::ConcurrentRead,
                 effect: if local {
                     ToolEffect::Mutating

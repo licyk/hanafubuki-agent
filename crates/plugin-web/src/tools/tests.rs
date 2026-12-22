@@ -179,3 +179,24 @@ fn omitted_nullable_fields_read_as_null() {
     missing.as_object_mut().unwrap().remove("cursor");
     fetch::parse(&missing).unwrap();
 }
+
+#[test]
+fn a_multi_engine_call_pools_its_engines() {
+    // One engine: the single-search limit stays.
+    assert!(!search::pools_engines(
+        &json!({"query": "q", "engine": "bing"})
+    ));
+    assert!(!search::pools_engines(
+        &json!({"query": "q", "engines": ["bing"]})
+    ));
+    // Several engines, or the `multi` provider, query the pool at once.
+    assert!(search::pools_engines(
+        &json!({"query": "q", "engines": ["bing", "exa"]})
+    ));
+    assert!(search::pools_engines(
+        &json!({"query": "q", "engine": "multi"})
+    ));
+    assert!(search::pools_engines(
+        &json!({"query": "q", "provider": "multi"})
+    ));
+}

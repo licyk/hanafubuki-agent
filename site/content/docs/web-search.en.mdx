@@ -8,18 +8,19 @@ The built-in `web` plugin includes the search implementation ported from [dsh-fr
 
 ## Tools [#tools]
 
-| Tool                            | Use                                                                                                                                                |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `web_search`, `advanced_search` | Search with a selected engine or the automatic fallback chain.                                                                                     |
-| `multi_search`                  | Query a language pool concurrently, merge URLs and similar snippets, diversify domains and retain engine provenance.                               |
-| `platform_search`               | GitHub, V2EX hot topics, Bilibili, Reddit, Hacker News (`hackernews`), Stack Overflow, Wikipedia, npm, YouTube, Vimeo, Juejin, Douban, Qiita or X. |
-| `video_search`                  | Bing Videos and DuckDuckGo Videos, including automatic fallback.                                                                                   |
-| `weather`                       | Open-Meteo current conditions and a 1–7 day forecast, with timezone and units.                                                                     |
-| `domain_search`                 | Query a specialized source directly; choose the engine appropriate to the question.                                                                |
-| `research`                      | Build a bounded evidence package, optionally rerank it and perform one gap-driven follow-up.                                                       |
-| `cache_search`                  | Search research documents fetched within seven days, without network access.                                                                       |
-| `fetch_web_page`                | Extract and paginate a public page; continue with the returned offset and content generation.                                                      |
-| `free_search_test`              | Probe engines and inspect their errors, cooldowns and statistics. Explicit paid-engine probes consume credits.                                     |
+| Tool               | Use                                                                                                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web_search`       | Search with a selected engine or the automatic fallback chain; `engine: "multi"` or several `engines` queries that pool concurrently, merges URLs and similar snippets, diversifies domains and retains engine provenance. |
+| `platform_search`  | GitHub, V2EX hot topics, Bilibili, Reddit, Hacker News (`hackernews`), Stack Overflow, Wikipedia, npm, YouTube, Vimeo, Juejin, Douban, Qiita or X.                                                                         |
+| `video_search`     | Bing Videos and DuckDuckGo Videos, including automatic fallback. Discovered on demand (deferred).                                                                                                                          |
+| `weather`          | Open-Meteo current conditions and a 1–7 day forecast, with timezone and units.                                                                                                                                             |
+| `domain_search`    | Query a specialized source directly; choose the engine appropriate to the question.                                                                                                                                        |
+| `research`         | Build a bounded evidence package, optionally rerank it and perform one gap-driven follow-up.                                                                                                                               |
+| `cache_search`     | Search research documents fetched within seven days, without network access.                                                                                                                                               |
+| `fetch_web_page`   | Extract and paginate a public page; continue with the returned offset and content generation.                                                                                                                              |
+| `free_search_test` | Probe engines and inspect their errors, cooldowns and statistics. Explicit paid-engine probes consume credits. Discovered on demand (deferred).                                                                            |
+
+`advanced_search` and `multi_search` are no longer separate tools: `web_search` covers them (`engine: "multi"`, or several `engines` at once; its `maximumResults` then reaches the multi limit). The names stay accepted by `disabledTools` so an existing list still reads.
 
 `timeRange` accepts `day`, `week`, `month`, `year`, a duration such as `12h`, `3d`, `2w`, `3mo`, or an absolute `YYYY-MM-DD`. Engines with coarse time filters approximate durations; others receive a start date. Engine provenance means “retrieved by”, not independent corroboration.
 
@@ -35,7 +36,7 @@ Metaso, Yandex, Yuanbao, OpenAI, Gemini and Claude require an explicit selection
 | Academic literature    | `crossref`, `openalex`, `s2`, `arxiv`, `pubmed`, `europepmc`, `dblp`, `zenodo`, `doaj` |
 | Vulnerabilities        | `nvd`, `osv`, `cisakev`                                                                |
 | Finance                | `yahoofinance`, `coingecko`, `frankfurter`, `sec_edgar`, `imf`, `cfets`, `cninfo`      |
-| Public facts           | `worldbank`, `wikidata`, `holidays`, `worldclock`, `openmeteo`, `rdap`, `gleif`        |
+| Public facts           | `worldbank`, `wikidata`, `holidays`, `worldclock`, `rdap`, `gleif`                     |
 | News                   | `googlenews`, `gdelt`, `aihot`                                                         |
 | Legal sources          | `federalregister`, `courtlistener`, `openlegaldata`, `uk_legislation`                  |
 | Additional SERPs       | `so360`, `sogou`                                                                       |

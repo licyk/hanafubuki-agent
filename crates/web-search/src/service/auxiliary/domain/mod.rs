@@ -72,7 +72,6 @@ pub enum DomainEngine {
     Wikidata,
     Holidays,
     Worldclock,
-    Openmeteo,
     Rdap,
     Gleif,
     Googlenews,
@@ -86,7 +85,7 @@ pub enum DomainEngine {
     Sogou,
 }
 impl DomainEngine {
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 40] = [
         Self::Pypi,
         Self::Crates,
         Self::GithubReleases,
@@ -116,7 +115,6 @@ impl DomainEngine {
         Self::Wikidata,
         Self::Holidays,
         Self::Worldclock,
-        Self::Openmeteo,
         Self::Rdap,
         Self::Gleif,
         Self::Googlenews,
@@ -178,7 +176,6 @@ impl WebSearchService {
             | DomainEngine::Wikidata
             | DomainEngine::Holidays
             | DomainEngine::Worldclock
-            | DomainEngine::Openmeteo
             | DomainEngine::Rdap
             | DomainEngine::Gleif => self.domain_facts(engine, query, &cancellation).await?,
             DomainEngine::So360 | DomainEngine::Sogou => {

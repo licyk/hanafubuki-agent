@@ -37,8 +37,6 @@ impl AgentToolPresenter for WebPresenter {
     fn tools(&self) -> &[&'static str] {
         &[
             "web_search",
-            "advanced_search",
-            "multi_search",
             "fetch_web_page",
             "platform_search",
             "video_search",
@@ -68,7 +66,7 @@ impl AgentToolPresenter for WebPresenter {
     ) -> Option<AgentToolDisplay> {
         let value = structured_output(output)?.clone();
         match tool {
-            "web_search" | "advanced_search" | "multi_search" => {
+            "web_search" => {
                 let response: WebSearchResponse = serde_json::from_value(value).ok()?;
                 Some(search(response.query, response.results))
             }

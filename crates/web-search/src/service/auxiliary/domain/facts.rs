@@ -130,29 +130,6 @@ impl WebSearchService {
                     .collect()
             }
             E::Worldclock => vec![worldclock(query)?],
-            E::Openmeteo => {
-                let report = self.weather(query, 1, cancel.clone()).await?;
-                vec![source(
-                    "openmeteo",
-                    "https://open-meteo.com/",
-                    format!("{} 天气", report.location),
-                    format!(
-                        "当前 {}°C · 风速 {} km/h · {}",
-                        report
-                            .current
-                            .temperature
-                            .map(|t| t.to_string())
-                            .unwrap_or_else(|| "?".into()),
-                        report
-                            .current
-                            .wind
-                            .map(|v| v.to_string())
-                            .unwrap_or_else(|| "?".into()),
-                        report.current.text
-                    ),
-                    None,
-                )]
-            }
             E::Rdap => self.rdap(query, cancel).await?,
             E::Gleif => {
                 let key = query.trim();

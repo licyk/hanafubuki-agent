@@ -153,7 +153,7 @@ To replace a with b in one approval, delete a first and use it as the move desti
 
 `web_search` searches the web, and `fetch_web_page` reads a page's text. Neither needs an approval. `fetch_web_page` reads public pages only, and checks a page's address on this machine even through a proxy ([Web fetch and name resolution](/docs/network-logging#web-fetch-dns)).
 
-Only what a call cannot run without is required. `web_search` and `multi_search` need `query` and nothing else: `engine` names one engine for that call, `engines` selects a pool to search at once, and leaving both out lets the host route by the query's language and intent. `timeRange` both filters by time and narrows routing to the engines that support it, so a query with a range may answer from a different engine. `fetch_web_page` needs `url`; its answer carries a `nextCursor`, which continuing the same page passes back as `cursor` (a stale one is refused, and a call without one starts over). `platform_search` also needs `source` (a site or service), and `domain_search` a `source` (a registry or dataset); `weather` needs `location` and `research` needs `question`.
+Only what a call cannot run without is required. `web_search` needs `query` and nothing else: `engine` names one engine for that call (`multi` queries the configured pools at once), `engines` selects a pool to search at once, and leaving both out lets the host route by the query's language and intent. `timeRange` both filters by time and narrows routing to the engines that support it, so a query with a range may answer from a different engine. `fetch_web_page` needs `url`; its answer carries a `nextCursor`, which continuing the same page passes back as `cursor` (a stale one is refused, and a call without one starts over). `platform_search` also needs `source` (a site or service), and `domain_search` a `source` (a registry or dataset); `weather` needs `location` and `research` needs `question`.
 
 `webSearchProvider` picks the search service:
 
@@ -252,4 +252,4 @@ Only the files in the roots themselves are read, not those in the directories be
 
 With the `workspace-context` plugin turned off, the model sees neither these instructions nor the workspace roots and the environment.
 
-The built-in web tools also include multi-engine search, native platform/domain sources, weather, research and cache lookup. See [Web search and research](/docs/web-search) for the catalog and configuration.
+The built-in web tools also include native platform/domain sources, weather, research and cache lookup; `video_search` and `free_search_test` are deferred, found through `search_tools`. See [Web search and research](/docs/web-search) for the catalog and configuration.

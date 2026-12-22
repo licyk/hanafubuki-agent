@@ -86,12 +86,10 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
     assert_eq!(
         names(&tools),
         [
-            "advanced_search",
             "cache_search",
             "domain_search",
             "fetch_web_page",
             "free_search_test",
-            "multi_search",
             "platform_search",
             "research",
             "video_search",
@@ -105,6 +103,22 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
         assert_eq!(
             descriptor.memory_effect,
             AgentMemoryContextEffect::PollutesContribution
+        );
+        // The engine probe spends paid-engine quota and the video search is
+        // a niche beside web_search: both are discovered on demand.
+        let deferred = matches!(
+            descriptor.name.local_name(),
+            "free_search_test" | "video_search"
+        );
+        assert_eq!(
+            descriptor.exposure,
+            if deferred {
+                hanafubuki_agent_tool_contracts::ToolExposure::Deferred
+            } else {
+                hanafubuki_agent_tool_contracts::ToolExposure::Direct
+            },
+            "{}",
+            descriptor.name.qualified()
         );
     }
 
@@ -121,12 +135,10 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
     assert_eq!(
         names(&tools),
         [
-            "advanced_search",
             "cache_search",
             "domain_search",
             "fetch_web_page",
             "free_search_test",
-            "multi_search",
             "platform_search",
             "research",
             "video_search",
@@ -176,12 +188,10 @@ async fn an_unusable_searxng_endpoint_costs_only_web_search() {
         assert_eq!(
             names(&tools),
             [
-                "advanced_search",
                 "cache_search",
                 "domain_search",
                 "fetch_web_page",
                 "free_search_test",
-                "multi_search",
                 "platform_search",
                 "research",
                 "video_search",
