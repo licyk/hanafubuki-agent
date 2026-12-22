@@ -22,13 +22,20 @@ use crate::tui::Tui;
 
 impl App {
     /// Another connection wrote the server's settings (settings or TUI
-    /// preferences): this interface reads them again and refreshes the
-    /// settings center, if it is open.
+    /// preferences): this interface takes the new preferences through the
+    /// one entry ([`Self::adopt_tui_preferences`]), reads the Provider
+    /// registry and the configuration warnings again, installs the
+    /// interface state, and refreshes the settings center, if it is open.
     pub(crate) fn server_settings_changed<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
     ) {
         self.reload_server_preferences();
+        if let Some(registry) = self.bridge.provider_registry() {
+            self.chat_widget.provider_registry_changed(&registry);
+        }
+        self.chat_widget
+            .set_agent_warnings(self.bridge.config_warnings());
         if let Some(center) = self.workspace.settings_mut() {
             center.refresh();
         }
@@ -37,9 +44,10 @@ impl App {
     }
 
     /// Another connection changed the interface state (pinned, hidden and
-    /// seen agents, usage): this interface reads it again.
+    /// seen agents, usage): this interface reads it again and installs it
+    /// through [`Self::install_interface_state`], as a load at start does.
     pub(crate) fn server_interface_changed(&mut self) {
-        self.tui_state = self.bridge.interface_state();
+        self.install_interface_state(self.bridge.read_interface_state());
     }
 
     pub(super) fn open_settings_center<B: Backend<Error = io::Error> + Write>(
@@ -216,7 +224,7 @@ impl App {
             self.run_settings_requests(tui);
         }
         if let Some(preferences) = preferences {
-            self.adopt_tui_preferences(preferences);
+            let _ = self.adopt_tui_preferences(preferences);
         }
     }
 

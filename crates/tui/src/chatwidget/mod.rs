@@ -496,6 +496,13 @@ impl ChatWidget {
         &self.preferences
     }
 
+    /// The appearance the status line, the terminal title and the palette
+    /// are drawn with.
+    #[cfg(test)]
+    pub(crate) fn appearance(&self) -> &Appearance {
+        &self.appearance
+    }
+
     /// `[tui]` as the configuration resolves it after a change.
     pub(crate) fn set_preferences(&mut self, preferences: AgentTuiPreferences) {
         if preferences.group_tool_calls != self.preferences.group_tool_calls {

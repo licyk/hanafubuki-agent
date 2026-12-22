@@ -23,9 +23,6 @@ use crate::appearance::{AppearanceEvent, SPINNER_INTERVAL};
 use crate::history_cell::HistoryRenderMode;
 use crate::keymap::{self, Keymap};
 use crate::pager_overlay::Overlay;
-use crate::render::highlight::{
-    custom_themes, default_theme_name, resolve_theme_by_name, set_syntax_theme,
-};
 use crate::tui::Tui;
 
 impl App {
@@ -198,7 +195,7 @@ impl App {
                 if shadowed {
                     message.push_str(SHADOWED);
                 }
-                self.adopt_tui_preferences(preferences);
+                let _ = self.adopt_tui_preferences(preferences);
 
                 Ok(message)
             }
@@ -217,7 +214,9 @@ impl App {
     /// conversation.
     fn tui_settings_written_quietly(&mut self, written: Result<AgentTuiPreferences, String>) {
         match written {
-            Ok(preferences) => self.adopt_tui_preferences(preferences),
+            Ok(preferences) => {
+                let _ = self.adopt_tui_preferences(preferences);
+            }
             Err(error) => {
                 let error = format!("The setting was not saved: {error}");
                 match self.workspace.agents_mut() {
@@ -283,23 +282,31 @@ impl App {
         }
     }
 
-    /// `[tui]` as a write of the settings center left it, taken whole: the
-    /// keymap and the rest [`Self::apply_preferences`] applies, the raw
-    /// output, the theme, the status line and the terminal title.
-    pub(super) fn adopt_tui_preferences(&mut self, preferences: AgentTuiPreferences) {
+    /// Makes `preferences` the ones in force, whole: the raw output, the
+    /// markdown rendering, the theme (custom theme files read again from the
+    /// server), the appearance, and the keymap and the rest
+    /// [`Self::apply_preferences`] applies. Every path that adopts
+    /// preferences goes through here — a write of the settings center
+    /// (`settings_reply`, `tui_settings_written`), the settings write of a
+    /// page (`tui_settings_written_quietly`) and the server's
+    /// `settings.changed` notice ([`Self::server_settings_changed`]).
+    /// Returns the warnings applying it produced (a theme not found, a
+    /// keymap entry that cannot be used), for the caller to show — the
+    /// server-read paths do, a save of the interface's own does not repeat
+    /// what it already reported.
+    pub(super) fn adopt_tui_preferences(
+        &mut self,
+        preferences: AgentTuiPreferences,
+    ) -> Vec<String> {
         if preferences.raw_output != (self.render_mode == HistoryRenderMode::Raw) {
             self.show_raw_output(preferences.raw_output);
         }
         crate::markdown_render::preferences::set(preferences.rendering);
-        let theme = preferences
-            .theme
-            .as_deref()
-            .unwrap_or_else(|| default_theme_name());
-        if let Some(resolved) = resolve_theme_by_name(theme, custom_themes().as_deref()) {
-            set_syntax_theme(resolved);
-        }
+        let theme_warning = self.bridge.configure_themes(preferences.theme.as_deref());
         self.chat_widget.adopt_appearance(&preferences);
-        self.apply_preferences(preferences);
+        let mut warnings = self.apply_preferences(preferences);
+        warnings.extend(theme_warning);
+        warnings
     }
 
     /// Makes `preferences` the ones in force: the keymap they resolve to,
@@ -374,15 +381,11 @@ impl App {
 
     pub(super) fn reload_server_preferences(&mut self) {
         let preferences = self.bridge.tui_preferences();
-        let warning = self.bridge.configure_themes(preferences.theme.as_deref());
-        let mut warnings = self.apply_preferences(preferences);
-        warnings.extend(warning);
+        let warnings = self.adopt_tui_preferences(preferences);
         for warning in warnings {
             self.show_update(crate::agent_bridge::TurnUpdate::Notice(warning));
         }
-        self.tui_state = self.bridge.interface_state();
-        self.chat_widget.apply_mention_usage(&[]);
-        crate::commands::directory::set_usage(&[]);
+        self.install_interface_state(self.bridge.read_interface_state());
         self.chat_widget
             .set_windows_setup(self.bridge.windows_setup());
         self.chat_widget.reset_mention_search();

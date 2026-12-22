@@ -235,7 +235,7 @@ impl App {
         self.tui_state.save();
     }
 
-    pub(super) fn install_interface_state(
+    pub(crate) fn install_interface_state(
         &mut self,
         mut state: hanafubuki_agent_client_types::AgentInterfaceState,
     ) {

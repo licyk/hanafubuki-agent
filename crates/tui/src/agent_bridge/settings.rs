@@ -96,8 +96,8 @@ impl AgentBridge {
     }
 
     /// What the configuration's reads found, at once: for the count the
-    /// interface shows at start.
-    #[cfg(test)]
+    /// interface shows at start, and to read again when the settings change
+    /// on another connection.
     pub(crate) fn config_warnings(&self) -> Vec<Warning> {
         let backend = self.backend.clone();
         super::workspace::block_on_backend(
@@ -165,6 +165,33 @@ impl AgentBridge {
             &self.io,
             self.app_event_tx.untagged(),
         )
+    }
+
+    /// The server's interface state as it is now, for installing it into the
+    /// running [`crate::tui_state::TuiState`] (`install_interface_state`).
+    pub(crate) fn read_interface_state(
+        &self,
+    ) -> hanafubuki_agent_client_types::AgentInterfaceState {
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.io, move || async move {
+            backend.interface_state().await
+        })
+        .unwrap_or_else(|error| hanafubuki_agent_client_types::AgentInterfaceState {
+            warning: Some(error),
+            ..Default::default()
+        })
+    }
+
+    /// The server's Provider registry as it is now, for the setups it
+    /// decides; `None` when the server could not be asked.
+    pub(crate) fn provider_registry(
+        &self,
+    ) -> Option<hanafubuki_agent_settings_types::AgentProviderRegistrySettings> {
+        let backend = self.backend.clone();
+        super::workspace::block_on_backend(&self.io, move || async move {
+            backend.provider_registry().await
+        })
+        .ok()
     }
 }
 

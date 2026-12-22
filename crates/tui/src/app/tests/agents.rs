@@ -559,3 +559,23 @@ fn thread_sources_and_the_keyboard_picker_preview_without_switching_or_replacing
     h.key(KeyCode::Esc);
     h.pump_until_screen_shows("kept draft");
 }
+
+#[test]
+fn installing_a_state_the_server_also_has_does_not_record_its_usage_again() {
+    let mut harness = Harness::owned(Vec::new());
+    harness.pump_until("the initial interface state", |h| h.app.tui_state.ready);
+    let state = hanafubuki_agent_client_types::AgentInterfaceState {
+        mention_usage: vec!["skill://one".into()],
+        command_usage: vec!["model".into()],
+        ..Default::default()
+    };
+    harness.app.tui_state.install(state.clone());
+    harness.app.tui_state.save_now().unwrap();
+    assert_eq!(harness.app.tui_state.mention_usage, ["skill://one"]);
+    // The server's `interface.changed` broadcast after this interface's own
+    // write reads the state back; installing it must not record the usage
+    // again (each record writes a patch and another `interface.changed`).
+    harness.app.tui_state.install(state);
+    harness.app.tui_state.save_now().unwrap();
+    assert_eq!(harness.app.tui_state.mention_usage, ["skill://one"]);
+}

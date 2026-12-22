@@ -1,14 +1,22 @@
 //! `/keymap`, `/presets`, `/raw`, `/warnings` (the roles' issues among
 //! them) and the memory store end to end
 //! over the standalone Agent: driven by keys, with what they saved read
-//! back from `config.toml` and what they changed seen on the screen.
+//! back from `config.toml` and what they changed seen on the screen. Also
+//! the server's `settings.changed` and `interface.changed` notices: a new
+//! preference set and the interface state are adopted whole.
 
 use hanafubuki_agent::test_support::assistant_events;
-use hanafubuki_agent::{AgentTuiPreferences, AgentTuiPreferencesPatch, AgentTuiPreset};
+use hanafubuki_agent::{
+    AgentInterfacePatch, AgentSessionId, AgentStatusLineOverflow, AgentTuiPreferences,
+    AgentTuiPreferencesPatch, AgentTuiPreset, SettingChange, SettingWriteOp, SettingsWrite,
+};
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
+use serde_json::json;
 
 use super::Harness;
 use crate::app::preferences::shadowed;
+use crate::app_event::AppEvent;
+use crate::history_cell::HistoryRenderMode;
 use crate::transcript_mode::TranscriptMode;
 
 impl Harness {
@@ -583,4 +591,167 @@ fn copying_the_side_answer_only_notifies_the_focused_side() {
     h.settle_events();
     assert!(!h.screen().contains("Copied"));
     assert!(h.app.copy_notice.is_none());
+}
+
+/// The server's `settings.changed` and `interface.changed` notices end to
+/// end: another client writes the settings or the interface state on the
+/// server, and the running terminal takes the new state whole through the
+/// one entry (`adopt_tui_preferences` / `install_interface_state`).
+impl Harness {
+    /// Applies `write` on the server, as another client would have it.
+    fn write_server_settings(&self, write: SettingsWrite) {
+        let agent = self.runtime.slot().agent().unwrap();
+        let call = agent.clone();
+        agent
+            .runtime()
+            .block_on(async move { call.write_setting_values(write).await })
+            .unwrap()
+            .unwrap();
+    }
+
+    /// Applies `patch` to the server's interface state, as another client
+    /// would have it.
+    fn patch_server_interface(&self, patch: AgentInterfacePatch) {
+        let agent = self.runtime.slot().agent().unwrap();
+        let call = agent.clone();
+        agent
+            .runtime()
+            .block_on(async move { call.patch_interface_state(patch) })
+            .unwrap()
+            .unwrap();
+    }
+
+    /// Delivers `event` to the app and draws one frame.
+    fn deliver(&mut self, event: AppEvent) {
+        assert!(self.app.handle_event(&mut self.tui, event));
+        self.app.draw(&mut self.tui).unwrap();
+    }
+}
+
+/// `settings.changed`: the new preferences take effect whole — the status
+/// line (items, colours, overflow, palette), the terminal title, raw
+/// output, rendering and the keymap.
+#[test]
+fn settings_changed_adopts_the_new_preferences_whole() {
+    let mut harness = Harness::start(Vec::new());
+    harness.pump_until_screen_shows("fixture-model");
+    assert_eq!(harness.app.render_mode, HistoryRenderMode::Rich);
+
+    harness.write_server_settings(SettingsWrite {
+        changes: vec![
+            SettingChange {
+                key: "tui.statusLine".into(),
+                op: SettingWriteOp::Set(json!(["current-dir", "model"])),
+            },
+            SettingChange {
+                key: "tui.statusLineColors".into(),
+                op: SettingWriteOp::Set(json!(false)),
+            },
+            SettingChange {
+                key: "tui.statusLineOverflow".into(),
+                op: SettingWriteOp::Set(json!("truncate")),
+            },
+            SettingChange {
+                key: "tui.statusLinePalette".into(),
+                op: SettingWriteOp::Set(json!(["model:cyan"])),
+            },
+            SettingChange {
+                key: "tui.terminalTitle".into(),
+                op: SettingWriteOp::Set(json!(["app-name"])),
+            },
+            SettingChange {
+                key: "tui.rawOutput".into(),
+                op: SettingWriteOp::Set(json!(true)),
+            },
+            SettingChange {
+                key: "tui.rendering.tables".into(),
+                op: SettingWriteOp::Set(json!(false)),
+            },
+        ],
+    });
+    harness.deliver(AppEvent::SettingsChanged);
+
+    let preferences = harness.app.chat_widget.preferences().clone();
+    assert_eq!(
+        preferences.status_line,
+        vec!["current-dir".to_string(), "model".to_string()]
+    );
+    assert!(!preferences.status_line_colors);
+    assert_eq!(
+        preferences.status_line_overflow,
+        AgentStatusLineOverflow::Truncate
+    );
+    assert_eq!(
+        preferences.status_line_palette,
+        vec!["model:cyan".to_string()]
+    );
+    assert_eq!(preferences.terminal_title, vec!["app-name".to_string()]);
+    assert!(preferences.raw_output);
+
+    // The appearance follows the preferences it was adopted with.
+    let appearance = harness.app.chat_widget.appearance();
+    assert_eq!(appearance.status_line_items(), ["current-dir", "model"]);
+    assert!(!appearance.status_line_colors());
+    assert_eq!(
+        appearance.overflow_setting(),
+        AgentStatusLineOverflow::Truncate
+    );
+    assert_eq!(appearance.palette_entries(), ["model:cyan"]);
+    assert!(!appearance.terminal_title_items().is_empty());
+
+    // Raw output and rendering took effect.
+    assert_eq!(harness.app.render_mode, HistoryRenderMode::Raw);
+    assert!(!crate::markdown_render::preferences::current().tables);
+
+    // The terminal title was written from the new items.
+    assert_eq!(
+        harness.app.terminal_title.written().map(str::to_string),
+        Some("hanafubuki-agent".to_string()),
+        "the app name is the title now"
+    );
+}
+
+/// `interface.changed`: the interface state is installed through
+/// `install_interface_state` — mention usage and command usage and the
+/// `/agents` marks are kept from the server's state, not cleared.
+#[test]
+fn interface_changed_installs_usage_and_marks_instead_of_clearing_them() {
+    let mut harness = Harness::start(Vec::new());
+    harness.pump_until_screen_shows("fixture-model");
+    let pinned = AgentSessionId::new(7);
+
+    harness.patch_server_interface(AgentInterfacePatch {
+        pinned: vec![(pinned, true)],
+        mention: Some("skill://one".into()),
+        command: Some("model".into()),
+        ..Default::default()
+    });
+    harness.deliver(AppEvent::InterfaceChanged);
+
+    assert!(harness.app.tui_state.agents.pinned.contains(&pinned));
+    assert!(
+        harness
+            .app
+            .tui_state
+            .mention_usage
+            .iter()
+            .any(|identity| identity == "skill://one"),
+        "mention usage installed: {:?}",
+        harness.app.tui_state.mention_usage
+    );
+
+    // A `settings.changed` reload keeps the installed interface state: the
+    // usage is not cleared as the old reload_server_preferences did.
+    harness.deliver(AppEvent::SettingsChanged);
+    assert!(
+        harness
+            .app
+            .tui_state
+            .mention_usage
+            .iter()
+            .any(|identity| identity == "skill://one"),
+        "mention usage survives a settings reload: {:?}",
+        harness.app.tui_state.mention_usage
+    );
+    assert!(harness.app.tui_state.agents.pinned.contains(&pinned));
 }

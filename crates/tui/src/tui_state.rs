@@ -90,6 +90,19 @@ impl TuiState {
         let mentions = std::mem::replace(&mut self.mention_usage, state.mention_usage);
         let commands = std::mem::replace(&mut self.command_usage, state.command_usage);
         self.ready = true;
+        // The server's lists already hold what was written to it; recording
+        // those again would append a duplicate and patch again, and the
+        // `interface.changed` that patch broadcasts would install the grown
+        // list once more. Only what this interface recorded since the last
+        // read is new.
+        let commands: Vec<String> = commands
+            .into_iter()
+            .filter(|name| !self.command_usage.contains(name))
+            .collect();
+        let mentions: Vec<String> = mentions
+            .into_iter()
+            .filter(|identity| !self.mention_usage.contains(identity))
+            .collect();
         for name in commands {
             self.record_command(name);
         }
