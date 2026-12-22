@@ -119,11 +119,16 @@ fn trajectory_search_reveals_a_hidden_reply_and_its_detail_survives_resizing() {
         h.tui.terminal.backend_mut().resize(WIDTH, HEIGHT);
         h.pump_until_screen_shows("Compaction");
         h.click_on("Context");
+        h.pump_until_screen_shows("› ✓ 1 · Step 1");
+        // Context opens as a list that fills the body; Enter opens the
+        // inspector (whose overview holds the estimates).
+        h.key(KeyCode::Enter);
         let screen = h.pump_until_screen_shows("Session total");
         assert!(
             screen.contains("Reported") && screen.contains("Estimated"),
             "{screen}"
         );
+        h.key(KeyCode::Esc);
         h.key(KeyCode::Tab);
         h.pump_until_screen_shows("No compactions recorded");
         h.key(KeyCode::Esc);
@@ -288,13 +293,13 @@ fn trajectory_previous_request_crosses_a_page_boundary_with_one_key() {
         h.type_and_submit("/trajectory");
         h.pump_until_screen_shows("earlier ↑");
         h.key(KeyCode::Tab);
-        h.pump_until_screen_shows("Turn 1 · Step 19 · attempt 1");
+        h.pump_until_screen_shows("› ✓ 1 · Step 19");
         for step in (1..19).rev() {
             h.key(KeyCode::Char('['));
-            h.pump_until_screen_shows(&format!("Turn 1 · Step {step} · attempt 1"));
+            h.pump_until_screen_shows(&format!("› ✓ 1 · Step {step} "));
         }
         h.key(KeyCode::Char(']'));
-        h.pump_until_screen_shows("Turn 1 · Step 2 · attempt 1");
+        h.pump_until_screen_shows("› ✓ 1 · Step 2 ");
         h.key(KeyCode::Char('g'));
         h.pump_until_screen_shows("skills_list");
         h.key(KeyCode::Enter);
@@ -399,25 +404,35 @@ fn trajectory_slides_only_the_inspector_reverses_in_place_and_stops_requesting_f
         trajectory_key(h, KeyCode::Tab);
         let mut buf = Buffer::empty(Rect::new(0, 0, 138, 24));
         trajectory_frame(h, &mut buf, now, false);
-        let summary = cell_position(&buf, "│").unwrap();
-        for key in [KeyCode::Char('d'), KeyCode::Esc] {
-            trajectory_key(h, key);
-            trajectory_frame(h, &mut buf, now, true);
-            now += slide / 2;
-            trajectory_frame(h, &mut buf, now, true);
-            assert_eq!(cell_position(&buf, "│"), Some(summary));
-            now += slide;
-            trajectory_frame(h, &mut buf, now, false);
-            assert_eq!(cell_position(&buf, "│"), Some(summary));
-        }
+        // Context opens as a list filling the body: no inspector, no divider.
+        assert!(cell_position(&buf, "│").is_none());
+        assert!(cell_position(&buf, "Overview").is_none());
         trajectory_key(h, KeyCode::Enter);
         trajectory_frame(h, &mut buf, now, true);
+        now += slide;
+        trajectory_frame(h, &mut buf, now, false);
+        let open = cell_position(&buf, "│").unwrap();
+        // A key the detail does not use leaves the inspector open as it is.
+        trajectory_key(h, KeyCode::Char('d'));
+        trajectory_frame(h, &mut buf, now, false);
+        assert_eq!(cell_position(&buf, "│"), Some(open));
+        // Esc closes the inspector: the list takes the whole body again.
+        trajectory_key(h, KeyCode::Esc);
+        trajectory_frame(h, &mut buf, now, true);
+        now += slide;
+        trajectory_frame(h, &mut buf, now, false);
+        assert!(cell_position(&buf, "│").is_none());
+        assert!(cell_position(&buf, "Overview").is_none());
+        trajectory_key(h, KeyCode::Enter);
+        trajectory_frame(h, &mut buf, now, true);
+        now += slide;
+        trajectory_frame(h, &mut buf, now, false);
         let mut narrow = Buffer::empty(Rect::new(0, 0, 36, 10));
         trajectory_frame(h, &mut narrow, now, false);
         assert_eq!(cell_position(&narrow, "Overview").unwrap().0, 2);
         assert!(cell_position(&narrow, "│").is_none());
         trajectory_frame(h, &mut buf, now, false);
-        assert_eq!(cell_position(&buf, "│"), Some(summary));
+        assert_eq!(cell_position(&buf, "│"), Some(open));
     });
 }
 
@@ -451,7 +466,12 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         h.pump_until_screen_shows("Step 1");
         assert!(track(h).is_none());
         h.key(KeyCode::Tab);
+        h.pump_until_screen_shows("› ✓ 1 · Step 1");
+        // Context opens as a list filling the body; Enter opens the inspector.
+        assert!(track(h).is_none());
+        h.key(KeyCode::Enter);
         h.pump_until_screen_shows("Session total");
+        h.pump_until("the inspector to finish sliding", |h| track(h).is_some());
         let original = track(h).unwrap();
         leader(h, '<');
         assert_eq!(track(h).unwrap().x, original.x - 4);
@@ -482,7 +502,8 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         let moved = track(h).unwrap();
         assert_eq!(moved.x, 44);
         assert!(!h.screen().contains("Range"));
-        assert!(!h.screen().contains("Overview"));
+        // The drag resized the split and left the inspector on its overview.
+        assert!(h.screen().contains("Session total"));
 
         mouse(h, Mouse::Down(Left), moved.x, moved.y);
         h.key(KeyCode::Char('?'));
@@ -492,6 +513,12 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         h.key(KeyCode::Esc);
         h.pump_until_screen_shows("Session total");
         assert_eq!(track(h), Some(moved));
+        // The inspector takes the search keys; Esc closes it so `/` can find.
+        h.key(KeyCode::Char('/'));
+        h.app.draw(&mut h.tui).unwrap();
+        assert!(!h.screen().contains("Find"));
+        h.key(KeyCode::Esc);
+        h.pump_until("the inspector to slide away", |h| track(h).is_none());
         h.key(KeyCode::Char('/'));
         h.pump_until_screen_shows("Find");
         for ch in ['<', '>', '='] {
@@ -500,6 +527,9 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         h.pump_until_screen_shows("<>=");
         assert!(track(h).is_none());
         h.key(KeyCode::Esc);
+        h.key(KeyCode::Enter);
+        h.pump_until_screen_shows("Session total");
+        h.pump_until("the inspector to finish sliding", |h| track(h).is_some());
         h.tui.terminal.backend_mut().resize(93, HEIGHT);
         h.app.draw(&mut h.tui).unwrap();
         assert!(track(h).is_none());
@@ -510,6 +540,10 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         h.app.draw(&mut h.tui).unwrap();
         assert_eq!(track(h), Some(moved));
 
+        // The inspector is open on Context: Esc closes it, a second Esc closes
+        // the view.
+        h.key(KeyCode::Esc);
+        h.pump_until_screen_shows("› ✓ 1 · Step 1");
         h.key(KeyCode::Esc);
         h.pump_until_screen_shows("width result");
         h.type_and_submit("/trajectory");
@@ -524,7 +558,13 @@ fn trajectory_resizes_the_visible_split_and_restores_its_width_after_closing_the
         mouse(h, Mouse::Up(Left), 0, 0);
         assert!(h.screen().contains("Overview"));
         h.click_on("Context");
+        // Switching tabs closes the inspector: Context is a full-width list
+        // again, and Enter opens an inspector of the width restored before.
+        h.pump_until_screen_shows("› ✓ 1 · Step 1");
+        assert!(track(h).is_none());
+        h.key(KeyCode::Enter);
         h.pump_until_screen_shows("Session total");
+        h.pump_until("the inspector to finish sliding", |h| track(h).is_some());
         assert_eq!(track(h).unwrap().x, moved.x);
     });
 }
@@ -579,6 +619,8 @@ fn trajectory_wrapped_buttons_own_their_rows_in_search_and_help() {
         h.app.draw(&mut h.tui).unwrap();
         assert!(h.screen().contains("close"));
         h.key(KeyCode::Tab);
+        h.pump_until_screen_shows("› ✓ 1 · Step 1");
+        h.key(KeyCode::Enter);
         h.pump_until_screen_shows("Session total");
         h.key(KeyCode::Char('?'));
         h.app.draw(&mut h.tui).unwrap();
@@ -587,5 +629,110 @@ fn trajectory_wrapped_buttons_own_their_rows_in_search_and_help() {
             "{}",
             h.screen()
         );
+    });
+}
+
+#[test]
+fn compaction_tab_reads_earlier_pages_until_it_finds_a_compaction_row() {
+    use hanafubuki_agent::test_support::{tool_calls_events, with_input_tokens};
+    use hanafubuki_agent::{AgentCompactionSettings, AgentCompactionStrategy, AgentSettingsPatch};
+
+    const FIRST_ANSWER: &str = "The first answer is long. ";
+    let mut responses: Vec<(Vec<u8>, Duration)> = vec![
+        (assistant_events(&FIRST_ANSWER.repeat(100)), Duration::ZERO),
+        (
+            with_input_tokens(assistant_events("Done."), 70_000),
+            Duration::ZERO,
+        ),
+        // The background compaction's summary.
+        (assistant_events("The user said hello."), Duration::ZERO),
+        (assistant_events("Still here."), Duration::ZERO),
+    ];
+    // Many steps after the compaction push its row past the last page.
+    for n in 1..=20 {
+        let call = tool_calls_events(&[(&format!("call-{n}"), "skills_list", "{}")]);
+        responses.push((call, Duration::ZERO));
+    }
+    responses.push((assistant_events("all steps finished"), Duration::ZERO));
+    let mut h = Harness::start_configured(responses, true, TranscriptMode::Terminal, |config| {
+        config
+            .mutate_providers(1, |registry| {
+                registry.model_policy.context_window_tokens = Some(100_000);
+                Ok(())
+            })
+            .unwrap();
+        config
+            .write_settings(AgentSettingsPatch {
+                compaction: Some(AgentCompactionSettings {
+                    strategy: AgentCompactionStrategy::Background,
+                    ..AgentCompactionSettings::default()
+                }),
+                ..AgentSettingsPatch::default()
+            })
+            .unwrap();
+    });
+    h.with_trajectory(|h| {
+        h.exchange("Hello.", FIRST_ANSWER.trim_end());
+        h.exchange("Go on.", "Done.");
+        h.pump_until("the background compaction to be ready", |h| {
+            let agent = h.runtime.slot().agent().unwrap();
+            let session = h.app.bridge.session_id().unwrap();
+            agent.snapshot(session).unwrap().background_compaction
+                == Some(hanafubuki_agent::AgentBackgroundCompactionState::Ready)
+        });
+        h.exchange("Are you there?", "Still here.");
+        h.type_and_submit("keep working");
+        h.pump_until_screen_shows("all steps finished");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+        // The compaction row lies beyond the tail page; nothing loaded yet
+        // holds it.
+        assert!(!h.screen().contains("Context installed"), "{}", h.screen());
+        // The Compaction tab reads earlier pages by itself until it finds it.
+        h.key(KeyCode::Tab);
+        h.key(KeyCode::Tab);
+        h.pump_until_screen_shows("Context installed");
+        assert!(h.screen().contains("Context installed"), "{}", h.screen());
+    });
+}
+
+#[test]
+fn a_dropped_connection_keeps_the_open_trajectory_view_and_resumes_after_reconnect() {
+    use crate::agent_bridge::AgentReply;
+    use crate::app_event::AppEvent;
+
+    Harness::owned(vec![assistant_events("kept through the drop")]).with_trajectory(|h| {
+        h.type_and_submit("run once");
+        h.pump_until_screen_shows("kept through the drop");
+        h.pump_until_turn_ends();
+        h.type_and_submit("/trajectory");
+        h.pump_until_screen_shows("Step 1");
+
+        // The connection drops: the command is hidden from the directory,
+        // the view stays open and keeps drawing.
+        h.send(AppEvent::ExtensionsOffline);
+        assert!(directory::lookup("trajectory:open").is_none());
+        assert!(
+            matches!(h.app.overlay, Some(Overlay::Trajectory(_))),
+            "the open view survives a dropped connection"
+        );
+        assert!(h.screen().contains("Step 1"), "{}", h.screen());
+
+        // The connection comes back: the command is back and the view reads
+        // its pages again.
+        h.send(AppEvent::Trajectory(Box::new(
+            trajectory::Event::Availability(true),
+        )));
+        assert!(directory::lookup("trajectory:open").is_some());
+        let session = h.app.bridge.session_id().unwrap();
+        h.send(AppEvent::AgentReply(AgentReply::ReloadSession(session)));
+        h.pump_until_screen_shows("Step 1");
+        assert!(matches!(h.app.overlay, Some(Overlay::Trajectory(_))));
+
+        // Esc still closes the view.
+        h.key(KeyCode::Esc);
+        assert!(h.app.overlay.is_none());
+        h.pump_until_screen_shows("kept through the drop");
     });
 }

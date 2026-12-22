@@ -142,10 +142,20 @@ async fn a_replacement_daemon_reuses_the_session_id_but_starts_a_fresh_journal()
         panic!("expected an event from the old daemon");
     };
     drop(old);
-    while !matches!(
-        next(&events),
-        AppEvent::AgentReply(AgentReply::ConnectionLost)
-    ) {}
+    let mut offline = false;
+    loop {
+        let event = next(&events);
+        if matches!(event, AppEvent::ExtensionsOffline) {
+            offline = true;
+        }
+        if matches!(event, AppEvent::AgentReply(AgentReply::ConnectionLost)) {
+            break;
+        }
+    }
+    assert!(
+        offline,
+        "a dropped connection says the extensions are offline"
+    );
     let replacement = Peer::connect(&remote).await;
     replacement.notify(1);
     replacement.notify(2);

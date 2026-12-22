@@ -90,7 +90,7 @@ impl View {
                 ("Wheel", "Scroll or zoom the plot"),
             ],
         );
-        if area.width >= 92 && (self.detail.is_some() || self.tab != Tab::Trajectory) {
+        if area.width >= 92 && self.detail.is_some() {
             nav.entries.extend(crate::shortcut_help::divider_keys());
             nav.entries.push(Shortcut {
                 key: "Drag │".into(),

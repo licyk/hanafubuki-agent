@@ -206,7 +206,11 @@ impl View {
         }
         if self.visible.is_empty() {
             let message = if self.loading.is_some() {
-                "Loading trajectory…"
+                match self.tab {
+                    Tab::Trajectory => "Loading trajectory…",
+                    Tab::Context => "Loading requests…",
+                    Tab::Compaction => "Loading compactions…",
+                }
             } else if self.older.is_some() {
                 "No entries here. Scroll up to read earlier history."
             } else {

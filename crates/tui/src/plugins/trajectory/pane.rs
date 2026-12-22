@@ -3,10 +3,7 @@ use crate::{
     motion::Slide,
     split_pane::{paint_divider, Edge},
 };
-use ratatui::{
-    buffer::Buffer,
-    widgets::{Paragraph, Widget},
-};
+use ratatui::{buffer::Buffer, widgets::Widget};
 use std::time::Instant;
 
 impl View {
@@ -18,8 +15,6 @@ impl View {
         }
         let behind = if self.layout.body.width < 92 {
             self.layout.body
-        } else if self.tab != Tab::Trajectory {
-            self.layout.detail
         } else {
             Rect::default()
         };
@@ -33,9 +28,7 @@ impl View {
     }
 
     pub(crate) fn can_resize(&self) -> bool {
-        !self.captures_keys()
-            && self.divider.visible()
-            && (self.tab != Tab::Trajectory || self.detail.is_some())
+        !self.captures_keys() && self.divider.visible() && self.detail.is_some()
     }
 
     pub(crate) fn hover_targets(&self, targets: &mut Vec<Rect>) {
@@ -52,6 +45,8 @@ impl View {
         self.layout = super::Layout::default();
     }
 
+    /// The selected row's summary line above the timeline list: the heading a
+    /// click opens the inspector on, as Enter does on the row itself.
     fn overview_title(&mut self, mut rect: Rect, width: usize) {
         rect.width = width.min(usize::from(rect.width)) as u16;
         rect.height = 1;
@@ -63,13 +58,12 @@ impl View {
     pub(super) fn draw_panes(&mut self, body: Rect, buf: &mut Buffer) {
         self.layout.body = body;
         let inspecting = self.detail.is_some();
-        let summary = self.tab != Tab::Trajectory;
         let wide = body.width >= 92;
         let mut list = body;
         let mut destination = body;
         let mut track = Rect::default();
         let mut active = None;
-        if wide && (summary || inspecting || self.slide.closing()) {
+        if wide && (inspecting || self.slide.closing()) {
             // Keep room for the four text tabs and a useful row label with its status.
             let full = self.divider.split(
                 body,
@@ -79,11 +73,7 @@ impl View {
                 32,
                 2,
             );
-            let split = if summary {
-                full
-            } else {
-                full.slide(self.slide.fraction())
-            };
+            let split = full.slide(self.slide.fraction());
             if !self.slide.moving() && !self.captures_keys() {
                 active = Some(full);
             }
@@ -92,7 +82,7 @@ impl View {
             list = split.left;
         } else if inspecting {
             list = Rect::default();
-        } else if list.height > 4 {
+        } else if self.tab == Tab::Trajectory && list.height > 4 {
             if let Some(entry) = self.selected_entry() {
                 let line = take_line(&mut list);
                 let title = summary::short(&entry.row);
@@ -115,15 +105,6 @@ impl View {
             }
             self.layout.detail = self.slide.reveal(destination, buf);
             self.slide.translate(&mut self.layout.targets);
-        } else if summary && wide {
-            self.layout.detail = destination;
-            if let Some(entry) = self.selected_entry() {
-                let lines = summary::overview(&entry.row, destination.width);
-                if let Some(title) = lines.first() {
-                    self.overview_title(destination, title.width());
-                }
-                Paragraph::new(lines).render(destination, buf);
-            }
         }
         self.layout.list = list;
         if !list.is_empty() {

@@ -195,5 +195,6 @@ impl View {
             self.press.cancel();
             self.layout.targets.clear();
         }
+        self.load_more_for_tab();
     }
 }

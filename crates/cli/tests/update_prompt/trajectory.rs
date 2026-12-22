@@ -33,14 +33,15 @@ fn trajectory_uses_the_live_daemon_and_persisted_requests_in_both_terminal_modes
         term.wait_for("Zoomed");
         term.send("0");
         term.send("\t");
-        term.wait_for("Session total");
+        // Context opens as a list filling the body; Enter opens the inspector.
+        term.wait_for("≈ estimate");
         term.send("\r");
-        term.wait_for("Overview");
+        term.wait_for("Session total");
         term.send("\x1b");
         term.wait_for_screen("the context view after leaving detail", |s| {
-            s.contains("Session total") && !s.contains("Overview")
+            s.contains("≈ estimate") && !s.contains("Session total")
         });
-        term.close_to_composer("Session total");
+        term.close_to_composer("≈ estimate");
         assert_eq!(installed.model.requests().len(), requests);
         term.submit("/quit");
         assert_eq!(term.exit_code(), 0, "{}", term.contents());

@@ -105,7 +105,13 @@ impl App {
         self.workspace.trajectory_width = view.divider.width;
         let current = self.bridge.session_id() == Some(view.client.session)
             && self.bridge.drives(&view.client.backend);
-        if view.is_done() || !current || !view.choice.is_current() {
+        // An open view outlives a transient loss of availability: a dropped
+        // connection (`ExtensionsOffline`) hides the command from the
+        // directory — the view stays, and its reads retry once the peer is
+        // back. Closing is for the user's Esc, a session this interface no
+        // longer drives, and the server saying the feature is gone
+        // (`Event::Availability(false)` / a page the server no longer has).
+        if view.is_done() || !current {
             let unavailable = current && view.unavailable();
             self.paused_trajectory = None;
             if active {

@@ -128,6 +128,16 @@ impl View {
                 self.reveal();
             }
         }
+        self.load_more_for_tab();
+    }
+
+    /// Context and Compaction only list matching rows; when the pages read so
+    /// far hold none and earlier history remains, read one more page now
+    /// instead of waiting for a scroll that an empty list cannot make.
+    pub(super) fn load_more_for_tab(&mut self) {
+        if self.tab != Tab::Trajectory && self.visible.is_empty() && self.older.is_some() {
+            self.earlier();
+        }
     }
 
     pub(super) fn select(&mut self, index: usize) {
