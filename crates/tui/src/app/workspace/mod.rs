@@ -299,7 +299,7 @@ impl Workspace {
             && self
                 .agents
                 .as_ref()
-                .is_none_or(|center| !self.center_dock.focused || center.browsing())
+                .is_none_or(|center| !self.center_dock.focused || !center.exclusive())
     }
 
     pub(super) fn is_dragging(&self) -> bool {

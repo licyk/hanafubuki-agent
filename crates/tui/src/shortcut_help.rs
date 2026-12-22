@@ -5,10 +5,12 @@
 //! surface that shows them gives the keys in force and adds its title,
 //! footer and height limit.
 
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Stylize;
 use ratatui::text::{Line, Span};
 
 use crate::key_hint::KeyBinding;
+use crate::keymap::{self, Action, Binding};
 use crate::style::accent_color;
 
 const COLUMN_GAP: usize = 4;
@@ -28,7 +30,6 @@ impl Shortcut {
 }
 
 pub(crate) fn divider_keys() -> impl Iterator<Item = Shortcut> {
-    use crate::keymap::{self, Action};
     let map = keymap::current();
     [
         (Action::MoveDividerLeft, "Divider left"),
@@ -42,6 +43,42 @@ pub(crate) fn divider_keys() -> impl Iterator<Item = Shortcut> {
             action: label,
         })
     })
+}
+
+/// The key an action shows with in a help group: its first binding's key
+/// hint without spaces around `+` (`ctrl+j`), or the binding's spec for a
+/// chord or leader chord. `None` when the action is unbound.
+pub(crate) fn action_key(action: Action) -> Option<String> {
+    let keymap = keymap::current();
+    let binding = keymap.bindings(action).first()?;
+    Some(match binding {
+        Binding::Key(key) => label(key.hint()).replace(" + ", "+"),
+        _ => binding.spec(),
+    })
+}
+
+/// Adds `action`'s key to `group` under `label`, when it is bound.
+pub(crate) fn push_action(group: &mut Group, action: Action, label: &'static str) {
+    if let Some(key) = action_key(action) {
+        group.entries.push(Shortcut { key, action: label });
+    }
+}
+
+/// A help screen's scroll for `code`: `↑`/`k`, `↓`/`j`, the page keys and
+/// `Home`/`End`, clamped to `max` (the lines past one screen). Any other
+/// key is left alone (`false`).
+pub(crate) fn scroll(offset: &mut usize, code: KeyCode, page: usize, max: usize) -> bool {
+    *offset = match code {
+        KeyCode::Up | KeyCode::Char('k') => offset.saturating_sub(1),
+        KeyCode::Down | KeyCode::Char('j') => offset.saturating_add(1),
+        KeyCode::PageUp => offset.saturating_sub(page),
+        KeyCode::PageDown => offset.saturating_add(page),
+        KeyCode::Home => 0,
+        KeyCode::End => max,
+        _ => return false,
+    }
+    .min(max);
+    true
 }
 
 pub(crate) struct Group {

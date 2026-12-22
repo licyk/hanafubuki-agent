@@ -141,7 +141,7 @@ impl App {
         let down = mouse.kind == MouseEventKind::Down(MouseButton::Left);
         if self.mode.is_owned() {
             let center = self.workspace.agents.as_mut();
-            let exclusive = dock.focused && center.as_ref().is_some_and(|c| !c.browsing());
+            let exclusive = dock.focused && center.as_ref().is_some_and(|c| c.exclusive());
             let grabbed = center.as_ref().is_some_and(|c| c.divider.dragging());
             if !exclusive && !grabbed {
                 let held = dock.press.origin().is_some();

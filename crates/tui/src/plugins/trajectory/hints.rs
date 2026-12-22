@@ -7,7 +7,7 @@ use input::Action;
 use ratatui::{
     buffer::Buffer,
     crossterm::event::KeyCode,
-    style::Stylize,
+    style::{Color, Stylize},
     text::Line,
     widgets::{Paragraph, Widget},
 };
@@ -104,9 +104,7 @@ impl View {
         let height = usize::from(self.layout.list.height);
         let offset = self.help.get_or_insert(0);
         *offset = (*offset).min(lines.len().saturating_sub(height));
-        let mut content = vec![Line::from("Trajectory shortcuts")
-            .bold()
-            .fg(session_title_color())];
+        let mut content = vec![Line::from("Trajectory shortcuts").bold().fg(Color::White)];
         content.extend(lines.drain(*offset..).take(height));
         Paragraph::new(content).render(area, buf);
     }
@@ -156,6 +154,16 @@ impl View {
                 9,
             ));
             hints.extend(scroll("scroll", 1));
+            let pages = [
+                (Binding::PageUp, KeyCode::PageUp),
+                (Binding::PageDown, KeyCode::PageDown),
+            ]
+            .into_iter()
+            .filter_map(|(binding, code)| Some((key_label(binding)?, Action::Key(code))))
+            .collect::<Vec<_>>();
+            if !pages.is_empty() {
+                hints.push(Hint::keys(pages, "page", 0));
+            }
             2
         } else if self.editing.is_some() {
             hints.push(single("Esc", "cancel", KeyCode::Esc, 9));

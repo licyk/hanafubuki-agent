@@ -209,6 +209,14 @@ impl AgentsCenter {
         self.mode == Mode::Browse
     }
 
+    /// Whether the mode takes the pointer and the keys away from the panes
+    /// around the dock: a search, a rename or a confirmation. The help
+    /// screen does not — the dock's divider and the conversation beside it
+    /// keep working while it shows.
+    pub(crate) fn exclusive(&self) -> bool {
+        !self.browsing() && !matches!(self.mode, Mode::Help)
+    }
+
     /// Whether a key types text here (a search or a rename), so that no
     /// chord waits on it.
     pub(crate) fn takes_text(&self) -> bool {

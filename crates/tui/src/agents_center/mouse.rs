@@ -23,6 +23,8 @@ pub(super) enum Target {
     Stop(AgentSessionId),
     Help,
     Back,
+    /// A key a footer control sends, as the help's scroll keys.
+    Key(KeyCode),
 }
 
 const WHEEL_ROWS: usize = 3;
@@ -90,6 +92,9 @@ impl AgentsCenter {
     fn activate(&mut self, target: Target) -> Option<CenterAction> {
         match target {
             Target::Back => return self.handle_key(KeyEvent::from(KeyCode::Esc)),
+            Target::Key(code) if self.mode == Mode::Help => {
+                return self.handle_key(KeyEvent::from(code))
+            }
             Target::Confirm {
                 session,
                 delete,
@@ -154,6 +159,7 @@ impl AgentsCenter {
                     self.child_selected = None;
                 }
             }
+            Target::Key(_) => {}
         }
         None
     }

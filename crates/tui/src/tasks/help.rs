@@ -59,33 +59,51 @@ impl Tasks {
             group(
                 "Navigate",
                 &[
-                    ("←/→", "Agents / Terminals"),
-                    ("tab/shift+tab", "Switch section"),
-                    ("↑/↓, k/j", "Select or scroll"),
-                    ("enter", "Details, open or view output"),
-                    ("[/]", "Previous / next related task"),
-                    ("enter", "Jump to focused task"),
-                    ("esc", "Unfocus or go back"),
+                    (
+                        label(&[KeyCode::Left, KeyCode::Right]),
+                        "Agents / Terminals",
+                    ),
+                    (label(&[KeyCode::Tab, KeyCode::BackTab]), "Switch section"),
+                    (label(&[KeyCode::Up, KeyCode::Down]), "Select or scroll"),
+                    (label(&[KeyCode::Enter]), "Details, open or view output"),
+                    (
+                        label(&[KeyCode::Char('['), KeyCode::Char(']')]),
+                        "Previous / next related task",
+                    ),
+                    (label(&[KeyCode::Enter]), "Jump to focused task"),
+                    (label(&[KeyCode::Esc]), "Unfocus or go back"),
                 ],
             ),
             group(
                 "Read",
                 &[
-                    ("pgup/pgdn", "Scroll one page"),
-                    ("home/end", "First / last line"),
-                    ("↑/↓", "Scroll output and pause follow"),
-                    ("end", "Follow output"),
-                    ("?", "Show shortcuts"),
-                    ("esc", "Close help"),
+                    (
+                        label(&[KeyCode::PageUp, KeyCode::PageDown]),
+                        "Scroll one page",
+                    ),
+                    (label(&[KeyCode::Home, KeyCode::End]), "First / last line"),
+                    (
+                        label(&[KeyCode::Up, KeyCode::Down]),
+                        "Scroll output and pause follow",
+                    ),
+                    (label(&[KeyCode::End]), "Follow output"),
+                    ("?".into(), "Show shortcuts"),
+                    (label(&[KeyCode::Esc]), "Close help"),
                 ],
             ),
             group(
                 "Control",
                 &[
-                    ("x", "Close agent tree or stop terminal"),
-                    ("X", "Stop all listed terminals"),
-                    ("r", "Resume paused wakes"),
-                    ("y/n", "Confirm / cancel"),
+                    (
+                        label(&[KeyCode::Char('x')]),
+                        "Close agent tree or stop terminal",
+                    ),
+                    (label(&[KeyCode::Char('X')]), "Stop all listed terminals"),
+                    (label(&[KeyCode::Char('r')]), "Resume paused wakes"),
+                    (
+                        label(&[KeyCode::Char('y'), KeyCode::Char('n')]),
+                        "Confirm / cancel",
+                    ),
                 ],
             ),
         ];
@@ -109,13 +127,21 @@ impl Tasks {
     }
 }
 
-fn group(title: &'static str, rows: &[(&str, &'static str)]) -> Group {
+/// The key hint label of keys (`enter`, `↑`, `shift + tab`), joined by `/`.
+fn label(keys: &[KeyCode]) -> String {
+    keys.iter()
+        .map(|&code| crate::shortcut_help::label(crate::key_hint::plain(code)).replace(" + ", "+"))
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+fn group(title: &'static str, rows: &[(String, &'static str)]) -> Group {
     Group {
         title,
         entries: rows
             .iter()
-            .map(|&(key, action)| Shortcut {
-                key: key.into(),
+            .map(|(key, action)| Shortcut {
+                key: key.clone(),
                 action,
             })
             .collect(),

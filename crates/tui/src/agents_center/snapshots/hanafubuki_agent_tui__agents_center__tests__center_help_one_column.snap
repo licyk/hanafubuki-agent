@@ -37,6 +37,6 @@ expression: screen
 
 
 
-
-
   esc close help
+  ↑/↓ scroll
+  pgup/pgdn page

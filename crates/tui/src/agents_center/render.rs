@@ -238,6 +238,31 @@ impl AgentsCenter {
         let map = keymap::current();
         let back = |label: &str| Hint::key("esc", label, Some(Target::Back), 9);
         let enter = |label: &str, id| Hint::key("enter", label, Some(Target::Submit(id)), 8);
+        if matches!(self.mode, Mode::Help) {
+            return Footer::fit_keys(
+                vec![
+                    Hint::key("esc", "close help", Some(Target::Back), 9).grouped(),
+                    Hint::keys(
+                        [
+                            ("↑", Target::Key(KeyCode::Up)),
+                            ("↓", Target::Key(KeyCode::Down)),
+                        ],
+                        "scroll",
+                        2,
+                    ),
+                    Hint::keys(
+                        [
+                            ("pgup", Target::Key(KeyCode::PageUp)),
+                            ("pgdn", Target::Key(KeyCode::PageDown)),
+                        ],
+                        "page",
+                        1,
+                    ),
+                ],
+                width,
+                height,
+            );
+        }
         let mut hints = vec![];
         match &self.mode {
             Mode::Browse if self.child_selected.is_some() => {
@@ -294,7 +319,7 @@ impl AgentsCenter {
                 hints.push(back("cancel"));
             }
             Mode::Confirm(_) => {}
-            Mode::Help => hints.push(back("close help")),
+            Mode::Help => {}
         }
         Footer::fit(hints, width, height)
     }

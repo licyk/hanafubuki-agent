@@ -835,21 +835,24 @@ fn help_flows_into_two_or_one_column_and_scrolls_in_short_windows() {
     key(&mut center, KeyCode::Char('?'));
     assert_help_snapshot("center_help_two_columns", screen(&mut center, 50, 26));
     assert_help_snapshot("center_help_one_column", screen(&mut center, 30, 38));
-    let top = screen(&mut center, 30, 12);
+    let top = screen(&mut center, 30, 16);
     assert!(top.contains("Command center shortcuts"));
     assert!(!top.contains("Pin/unpin"));
     key(&mut center, KeyCode::End);
-    let bottom = screen(&mut center, 30, 12);
-    assert!(bottom.contains("Pin/unpin") && bottom.contains("Search"));
+    let bottom = screen(&mut center, 30, 16);
+    assert!(
+        bottom.contains("Pin/unpin") && bottom.contains("Search"),
+        "{bottom}"
+    );
     key(&mut center, KeyCode::Home);
-    assert_eq!(screen(&mut center, 30, 12), top);
+    assert_eq!(screen(&mut center, 30, 16), top);
     center.handle_mouse(MouseEvent {
         kind: MouseEventKind::ScrollDown,
         column: 5,
         row: 5,
         modifiers: KeyModifiers::NONE,
     });
-    assert_ne!(screen(&mut center, 30, 12), top);
+    assert_ne!(screen(&mut center, 30, 16), top);
     key(&mut center, KeyCode::Esc);
     assert!(!screen(&mut center, 80, 24).contains("Command center shortcuts"));
     assert_eq!(

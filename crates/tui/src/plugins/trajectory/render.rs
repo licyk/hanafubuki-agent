@@ -3,7 +3,7 @@ use crate::style::{accent_color, selection_style, session_title_color};
 use input::Action;
 use ratatui::{
     buffer::Buffer,
-    style::Stylize,
+    style::{Color, Stylize},
     text::{Line, Span},
     widgets::{Clear, Widget},
 };
@@ -111,10 +111,7 @@ impl View {
 
     fn tabs(&mut self, mut area: Rect, buf: &mut Buffer) {
         if area.width >= 49 {
-            "Trajectory"
-                .bold()
-                .fg(session_title_color())
-                .render(area, buf);
+            "Trajectory".bold().fg(Color::White).render(area, buf);
             area.x += 13;
             area.width -= 13;
         }

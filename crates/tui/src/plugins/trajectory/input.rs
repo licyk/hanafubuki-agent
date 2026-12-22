@@ -81,15 +81,10 @@ impl View {
         self.jump = None;
         let height = usize::from(self.layout.list.height.max(1));
         if let Some(offset) = self.help.as_mut() {
-            match code {
-                KeyCode::Esc | KeyCode::Char('?') => self.help = None,
-                KeyCode::Up => *offset = offset.saturating_sub(1),
-                KeyCode::Down => *offset = offset.saturating_add(1),
-                KeyCode::PageUp => *offset = offset.saturating_sub(height),
-                KeyCode::PageDown => *offset = offset.saturating_add(height),
-                KeyCode::Home => *offset = 0,
-                KeyCode::End => *offset = usize::MAX,
-                _ => {}
+            if matches!(code, KeyCode::Esc | KeyCode::Char('?')) {
+                self.help = None;
+            } else {
+                crate::shortcut_help::scroll(offset, code, height, usize::MAX);
             }
             return;
         }

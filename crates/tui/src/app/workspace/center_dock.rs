@@ -64,7 +64,7 @@ impl CenterFrame<'_> {
             crate::motion::Viewport::new(area, dock.content_width).paint(buf, |area, buf| {
                 center.render(area, buf, super::now_millis())
             });
-            let exclusive = dock.focused && !center.browsing();
+            let exclusive = dock.focused && center.exclusive();
             if exclusive {
                 frame.hover_targets.clear();
                 frame.suppress_link_hover = true;

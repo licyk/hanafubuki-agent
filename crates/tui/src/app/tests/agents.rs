@@ -579,3 +579,70 @@ fn installing_a_state_the_server_also_has_does_not_record_its_usage_again() {
     harness.app.tui_state.save_now().unwrap();
     assert_eq!(harness.app.tui_state.mention_usage, ["skill://one"]);
 }
+
+/// The help screen is not a modal: the dock's divider still drags and the
+/// conversation beside the dock still takes a click while it shows.
+#[test]
+fn the_help_screen_leaves_the_dock_divider_and_the_conversation_working() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    h.tui.terminal.backend_mut().resize(220, 30);
+    h.answered("A nested layout", "Ready.");
+    h.open_agents();
+    h.pump_until("the dock stops sliding", |h| {
+        h.app.workspace.center_dock.resize.visible()
+    });
+    h.key(KeyCode::Char('?'));
+    h.pump_until_screen_shows("Command center shortcuts");
+    let pointer = |h: &mut Harness, column, kind| {
+        h.app.handle_mouse(
+            &mut h.tui,
+            MouseEvent {
+                row: 6,
+                column,
+                kind,
+                modifiers: KeyModifiers::NONE,
+            },
+        );
+        h.app.draw(&mut h.tui).unwrap();
+    };
+    // The dock divider still resizes the dock.
+    let dock = h.app.workspace.center_dock.divider.x;
+    let before = h.app.workspace.center_dock.area.width;
+    pointer(&mut h, dock + 1, MouseEventKind::Down(MouseButton::Left));
+    pointer(&mut h, 128, MouseEventKind::Up(MouseButton::Left));
+    assert_eq!(h.app.workspace.center_dock.area.width, 127);
+    assert_ne!(h.app.workspace.center_dock.area.width, before);
+    // A click in the conversation beside the dock gives it the keys.
+    let dock_right = h.app.workspace.center_dock.area.right();
+    assert!(h.app.workspace.center_dock.focused);
+    pointer(
+        &mut h,
+        dock_right + 10,
+        MouseEventKind::Down(MouseButton::Left),
+    );
+    pointer(
+        &mut h,
+        dock_right + 10,
+        MouseEventKind::Up(MouseButton::Left),
+    );
+    assert!(!h.app.workspace.center_dock.focused);
+    // Clicking back into the dock takes the keys again, and `?` closes the
+    // help as it did before.
+    let dock_area = h.app.workspace.center_dock.area;
+    pointer(
+        &mut h,
+        dock_area.x + 5,
+        MouseEventKind::Down(MouseButton::Left),
+    );
+    pointer(
+        &mut h,
+        dock_area.x + 5,
+        MouseEventKind::Up(MouseButton::Left),
+    );
+    assert!(h.app.workspace.center_dock.focused);
+    h.key(KeyCode::Char('?'));
+    h.app.draw(&mut h.tui).unwrap();
+    assert!(!h.screen().contains("Command center shortcuts"));
+}
