@@ -98,7 +98,8 @@ The frames are JSON-RPC 2.0, one object a line. The method names and the payload
 | ----------------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `initialize`                                                      | `protocolVersion`, `capabilities`, `clientInfo?`                      | `serverInfo`, `protocolVersion`, `platform`, `instance?`, `trajectory?`, `trajectoryEnabled?`              |
 | `session/create`                                                  | `model?`, `mode?`, `role?`, `workspaceRoots?`, `instructionsFile?`    | `sessionId`, `mode`, `role?`                                                                               |
-| `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel`                   |
+| `session/resume`                                                  | `sessionId`, `fromSequence?`                                          | `snapshot`, `events`, `nextSequence`, `oldestAvailableSequence`, `truncated`, `hasModel`, `control`        |
+| `session/control`                                                 | `sessionId`, `mode` (`shared`/`exclusive`)                            | `mode`, `canWrite`                                                                                         |
 | `session/trajectory-page`                                         | `history`, `search?`, `endOrdinal?`, `fromOrdinal?`                   | [Trajectory page](#trajectory)                                                                             |
 | `session/trajectory-detail`                                       | `page`, `key`, `section?`, `offset?`                                  | [Trajectory detail](#trajectory)                                                                           |
 | `session/prompt`                                                  | `sessionId`, `contentBlocks`, `timeZone?`                             | `turnId`, `generation`                                                                                     |
@@ -189,7 +190,9 @@ Pending approvals and questions belong to the controlling connection. Disconnect
 
 `session/prompt` answers a **receipt**, not the turn's outcome: the turn runs on and reports through `session.event`.
 
-`session/resume` is how a client takes a session back over after its connection dropped. A peer's turns do not stop because a client went away: the session lives in the Agent, and the connection only carried the view of it. Resuming answers with the snapshot as it now is, the events since `fromSequence` — so a client catches up and rejoins a turn it never saw start — and the sequence the next event will carry. A session the server does not have anywhere is `-32602` rather than a resume that succeeds and leaves the client to discover the session is gone.
+`session/resume` joins a session: a client that dropped reconnects with it, and another connection (another terminal on this machine, or a remote one over WebSocket) joins the same session with it. Several connections may follow one session at once, and none displaces another: every subscriber receives the session's `session.event` and `session.status` notifications, and its answers say how it sees the session's control. A peer's turns do not stop because a client went away: the session lives in the Agent, and the connections only carry the view of it. Resuming answers with the snapshot as it now is, the events since `fromSequence` — so a client catches up and rejoins a turn it never saw start — the sequence the next event will carry, and `control` (`mode`, and `canWrite` for this connection). A session the server does not have anywhere is `-32602` rather than a resume that succeeds and leaves the client to discover the session is gone.
+
+**Shared and exclusive control.** By default a session is `shared`: every connection following it may write to it (prompt, steer, cancel, change its model or mode, answer its approvals and questions), and the server accepts any of them. `session/control` sets the mode. `shared` keeps (or returns to) that default; `exclusive` makes the calling connection the session's controller and the other subscribers read-only — their writes fail with `-32016`, while they keep receiving the session's events and may still read it. Every subscriber is told the new state with `session.controlChanged`; a displaced controller also gets `session.controlLost`. When the controller disconnects, the session goes back to `shared` for the subscribers that remain. A connection that resumes a session sees its control in the answer's `control`: `canWrite: false` in `exclusive` when another connection is the controller.
 
 **Two ways to come back are not the same.** A connection that dropped while the server kept running takes its session back over: that is the paragraph above, and nothing is loaded. A **server that restarted** lost every session from memory, and those sessions are on disk; resuming one loads it there and then, so it is readable and its next turn runs. A session id with no history at all — never created, or deleted — is still `-32602`.
 
@@ -231,14 +234,17 @@ Both methods are read-only and require control of the session. They need no mana
 
 The server also emits `background.changed`, `session.inputChanged` and `fs.mentionMatches` for task updates, input receipts and asynchronous mention searches.
 
-| Notification          | Params                                                   |
-| --------------------- | -------------------------------------------------------- |
-| `fs.changed`          | `watchId`, `changedPaths`                                |
-| `session.event`       | `sessionId`, `event`                                     |
-| `session.status`      | `sessionId`, `status` (`idle`/`running`)                 |
-| `session.controlLost` | `sessionId` when another connection takes control        |
-| `trajectory/changed`  | `enabled` on availability changes for subscribed clients |
-| `server.shutdown`     | `reason?`                                                |
+| Notification             | Params                                                                     |
+| ------------------------ | -------------------------------------------------------------------------- |
+| `fs.changed`             | `watchId`, `changedPaths`                                                  |
+| `session.event`          | `sessionId`, `event`                                                       |
+| `session.status`         | `sessionId`, `status` (`idle`/`running`)                                   |
+| `session.controlLost`    | `sessionId` when another connection takes exclusive control                |
+| `session.controlChanged` | `sessionId`, `mode` (`shared`/`exclusive`), `canWrite` for this connection |
+| `settings.changed`       | — (settings or TUI preferences changed: read them again)                   |
+| `interface.changed`      | — (interface state changed: read it again)                                 |
+| `trajectory/changed`     | `enabled` on availability changes for subscribed clients                   |
+| `server.shutdown`        | `reason?`                                                                  |
 
 `event` is the `AgentEvent` `exec --json` writes, unchanged: the envelope (`sessionId`, `turnId`, `generation`, `sequence`, `activity`) and `kind`, whose `type` discriminates it (`/docs/json-events`). A client that already reads that stream reads this one.
 
@@ -259,7 +265,7 @@ A client declares in `initialize.capabilities` whether it answers approvals (`ap
 
 `-32601` for a method this server does not have, `-32602` for params it cannot use — `data` names the field — and `-32603` when the method failed, with its message. A protocol version the two sides do not share is `-32010`, whose `data` gives both versions, so a client can say which side to upgrade instead of guessing.
 
-For `session/resume`, an unknown session ID returns `-32602` with `data: "sessionId"`. A saved session that fails activation returns `-32012` with the recovery reason. Access denied uses `-32011`.
+For `session/resume`, an unknown session ID returns `-32602` with `data: "sessionId"`. A saved session that fails activation returns `-32012` with the recovery reason. Access denied uses `-32011`. A write to a session this connection only reads (exclusive control held by another connection) returns `-32016`.
 
 For an in-turn `session/shell`, `-32014` means the target turn did not accept the input. Restore the draft for correction. `-32015` reports cancellation. A transport failure alone proves neither outcome.
 
