@@ -1,5 +1,5 @@
-//! Where a turn's events go: as `session.event` notifications on the
-//! connection that started it.
+//! Where a turn's events go: as `session.event` notifications on every
+//! connection subscribed to the session.
 //!
 //! `emit` runs on whatever thread committed the event, so it only formats
 //! and hands the frame to a writer task; it never waits for the socket.
@@ -19,7 +19,6 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ApprovalRequest as ApprovalRequestParams, QuestionAsked, SessionEventParams, SessionStatus,
     SessionStatusParams,
 };
-use tokio::sync::mpsc::UnboundedSender;
 
 /// Forwards a turn's events to one connection. A turn's end also reports the
 /// session idle, so a client that only follows statuses knows when to stop
@@ -42,7 +41,9 @@ impl EventForwarder {
         Arc::new(Self { routes, agent })
     }
 
-    pub(crate) fn restore_pending(&self, snapshot: &AgentSessionRuntimeSnapshot) {
+    /// Sends the session's pending approvals and questions to `to` (a
+    /// connection that just resumed it), or to every subscriber when `None`.
+    pub(crate) fn restore_pending(&self, snapshot: &AgentSessionRuntimeSnapshot, to: Option<u64>) {
         let Some(turn) = snapshot
             .turn
             .as_ref()
@@ -54,23 +55,11 @@ impl EventForwarder {
             .agent
             .pending_approvals(snapshot.id, turn.id, turn.generation)
         {
-            self.ask_approval(snapshot.id.value(), turn.id, turn.generation, &request);
+            self.ask_approval(snapshot.id.value(), turn.id, turn.generation, &request, to);
         }
         if let Some(question) = &snapshot.pending_user_input {
-            self.ask_question(snapshot.id.value(), turn.id, turn.generation, question);
+            self.ask_question(snapshot.id.value(), turn.id, turn.generation, question, to);
         }
-    }
-
-    /// This session's outbound, wherever it goes now.
-    ///
-    /// Not restricted to `self.connection`: a turn outlives the connection
-    /// that started it, so its sink must be able to reach the connection that
-    /// has taken the session over. What keeps two connections apart is the
-    /// table — a session has one route — not this check.
-    fn outbound_of(&self, session_id: u64) -> Option<UnboundedSender<Frame>> {
-        self.routes
-            .interaction_route(session_id)
-            .map(|(outbound, _)| outbound)
     }
 }
 
@@ -84,13 +73,13 @@ impl AgentEventSink for EventForwarder {
         match &event.kind {
             AgentEventKind::ApprovalRequested { request } => {
                 if let Some(turn) = event.turn_id {
-                    self.ask_approval(session_id, turn, event.generation, request);
+                    self.ask_approval(session_id, turn, event.generation, request, None);
                 }
                 return;
             }
             AgentEventKind::UserInputRequested { request } => {
                 if let Some(turn) = event.turn_id {
-                    self.ask_question(session_id, turn, event.generation, request);
+                    self.ask_question(session_id, turn, event.generation, request, None);
                 }
                 return;
             }
@@ -113,32 +102,33 @@ impl AgentEventSink for EventForwarder {
             session_id,
             event: serde_json::json!(&event),
         });
-        // No connection holds the session, so there is nobody to tell. The
-        // history store keeps the event, and whoever takes the session over is
-        // handed it by `session/resume`.
-        let Some(outbound) = self.outbound_of(session_id) else {
-            return;
-        };
-        match params.map(|params| Frame::notification(METHOD_SESSION_EVENT, Some(params))) {
-            Ok(frame) => {
-                if outbound.send(frame).is_err() {
-                    // The connection is gone; the turn's own end still
-                    // reaches the history store, which is authoritative.
+        // Nobody follows the session, so there is nobody to tell. The history
+        // store keeps the event, and whoever resumes the session is handed it
+        // by `session/resume`.
+        let frame =
+            match params.map(|params| Frame::notification(METHOD_SESSION_EVENT, Some(params))) {
+                Ok(frame) => frame,
+                Err(error) => {
+                    log::debug!("an event could not be encoded for the client: {error}");
                     return;
                 }
-            }
-            Err(error) => {
-                log::debug!("an event could not be encoded for the client: {error}");
-                return;
-            }
+            };
+        let outbounds = self.routes.outbounds(session_id);
+        if outbounds.is_empty() {
+            return;
         }
-        if ended {
-            let status = SessionStatusParams {
+        let status = ended.then(|| {
+            serde_json::to_value(SessionStatusParams {
                 session_id,
                 status: SessionStatus::Idle,
-            };
-            if let Ok(params) = serde_json::to_value(status) {
-                let _ = outbound.send(Frame::notification(METHOD_SESSION_STATUS, Some(params)));
+            })
+            .ok()
+            .map(|params| Frame::notification(METHOD_SESSION_STATUS, Some(params)))
+        });
+        for outbound in outbounds {
+            let _ = outbound.send(frame.clone());
+            if let Some(status) = status.as_ref().and_then(|status| status.clone()) {
+                let _ = outbound.send(status);
             }
         }
     }
@@ -154,47 +144,56 @@ impl EventForwarder {
         turn_id: AgentTurnId,
         generation: AgentGeneration,
         request: &hanafubuki_agent::ApprovalRequest,
+        only: Option<u64>,
     ) {
-        let Some(route) = self.routes.interaction(
+        let routes = self.routes.interaction(
             session_id,
             Interaction::Approval(request.request_id.value()),
-        ) else {
+            only,
+        );
+        if routes.is_empty() {
             return;
-        };
-        if !route.supported {
+        }
+        let request_id = request.request_id.value().to_string();
+        let refused_supported = routes.iter().all(|route| !route.supported);
+        if refused_supported {
             // Fail closed, and now: a client that will not answer must not
             // hold the turn until the approval times out.
             self.refuse(session_id, turn_id, generation, request);
             return;
         }
-        let request_id = request.request_id.value().to_string();
-        let mut action = request.action.clone();
-        if route.display_session.is_some() {
-            action.summary = format!(
-                "Subagent {}: {}",
-                self.session_label(session_id),
-                action.summary
-            );
-        }
-        let params = ApprovalRequestParams {
-            display_session_id: route.display_session,
-            session_id,
-            turn_id: turn_id.to_string(),
-            generation: generation.value(),
-            request_id,
-            action: serde_json::to_value(action).unwrap_or(serde_json::Value::Null),
-            offers_allow_for_session: request.offers_allow_for_session,
-            expires_at_ms: u64::try_from(request.expires_at_ms).unwrap_or(u64::MAX),
-        };
-        match serde_json::to_value(params) {
-            Ok(params) => {
-                let _ = route.outbound.send(Frame::request(
-                    route.id,
-                    METHOD_APPROVAL_REQUEST,
-                    Some(params),
-                ));
+        for route in routes {
+            if !route.supported {
+                continue;
             }
-            Err(error) => log::debug!("an approval could not be encoded: {error}"),
+            let mut action = request.action.clone();
+            if route.display_session.is_some() {
+                action.summary = format!(
+                    "Subagent {}: {}",
+                    self.session_label(session_id),
+                    action.summary
+                );
+            }
+            let params = ApprovalRequestParams {
+                display_session_id: route.display_session,
+                session_id,
+                turn_id: turn_id.to_string(),
+                generation: generation.value(),
+                request_id: request_id.clone(),
+                action: serde_json::to_value(action).unwrap_or(serde_json::Value::Null),
+                offers_allow_for_session: request.offers_allow_for_session,
+                expires_at_ms: u64::try_from(request.expires_at_ms).unwrap_or(u64::MAX),
+            };
+            match serde_json::to_value(params) {
+                Ok(params) => {
+                    let _ = route.outbound.send(Frame::request(
+                        route.id,
+                        METHOD_APPROVAL_REQUEST,
+                        Some(params),
+                    ));
+                }
+                Err(error) => log::debug!("an approval could not be encoded: {error}"),
+            }
         }
     }
 
@@ -205,44 +204,52 @@ impl EventForwarder {
         turn_id: AgentTurnId,
         generation: AgentGeneration,
         request: &hanafubuki_agent::AgentUserInputRequest,
+        only: Option<u64>,
     ) {
-        let Some(route) = self.routes.interaction(
+        let routes = self.routes.interaction(
             session_id,
             Interaction::Question(request.request_id.value()),
-        ) else {
+            only,
+        );
+        if routes.is_empty() {
             return;
-        };
-        if !route.supported {
+        }
+        if routes.iter().all(|route| !route.supported) {
             // A turn that cannot put its question to anyone is cancelled
             // rather than left waiting, as `exec` cancels its own.
             self.cancel(session_id, turn_id, generation);
             return;
         }
         let request_id = request.request_id.value().to_string();
-        let mut questions = request.questions.clone();
-        if route.display_session.is_some() {
-            let label = self.session_label(session_id);
-            for question in &mut questions {
-                question.header = format!("Subagent {label}: {}", question.header);
+        for route in routes {
+            if !route.supported {
+                continue;
             }
-        }
-        let params = QuestionAsked {
-            display_session_id: route.display_session,
-            session_id,
-            turn_id: turn_id.to_string(),
-            generation: generation.value(),
-            request_id,
-            questions: serde_json::to_value(questions).unwrap_or(serde_json::Value::Null),
-        };
-        match serde_json::to_value(params) {
-            Ok(params) => {
-                let _ = route.outbound.send(Frame::request(
-                    route.id,
-                    METHOD_QUESTION_ASK,
-                    Some(params),
-                ));
+            let mut questions = request.questions.clone();
+            if route.display_session.is_some() {
+                let label = self.session_label(session_id);
+                for question in &mut questions {
+                    question.header = format!("Subagent {label}: {}", question.header);
+                }
             }
-            Err(error) => log::debug!("a question could not be encoded: {error}"),
+            let params = QuestionAsked {
+                display_session_id: route.display_session,
+                session_id,
+                turn_id: turn_id.to_string(),
+                generation: generation.value(),
+                request_id: request_id.clone(),
+                questions: serde_json::to_value(questions).unwrap_or(serde_json::Value::Null),
+            };
+            match serde_json::to_value(params) {
+                Ok(params) => {
+                    let _ = route.outbound.send(Frame::request(
+                        route.id,
+                        METHOD_QUESTION_ASK,
+                        Some(params),
+                    ));
+                }
+                Err(error) => log::debug!("a question could not be encoded: {error}"),
+            }
         }
     }
 

@@ -17,6 +17,7 @@ pub const METHOD_THREAD_ARCHIVE: &str = "thread/archive";
 
 pub const METHOD_SESSION_CREATE: &str = "session/create";
 pub const METHOD_SESSION_RESUME: &str = "session/resume";
+pub const METHOD_SESSION_CONTROL: &str = "session/control";
 pub const METHOD_SESSION_PROMPT: &str = "session/prompt";
 pub const METHOD_SESSION_IMAGE_PREVIEW: &str = "session/image-preview";
 pub const METHOD_SESSION_IMAGE_CHUNK: &str = "session/image-chunk";
@@ -144,6 +145,9 @@ pub const METHOD_DAEMON_FORCE_SHUTDOWN: &str = "daemon/forceShutdown";
 pub const METHOD_SESSION_EVENT: &str = "session.event";
 pub const METHOD_SESSION_STATUS: &str = "session.status";
 pub const METHOD_SESSION_CONTROL_LOST: &str = "session.controlLost";
+pub const METHOD_SESSION_CONTROL_CHANGED: &str = "session.controlChanged";
+pub const METHOD_SETTINGS_CHANGED: &str = "settings.changed";
+pub const METHOD_INTERFACE_CHANGED: &str = "interface.changed";
 pub const METHOD_SERVER_SHUTDOWN: &str = "server.shutdown";
 pub const METHOD_MENTION_SEARCH: &str = "fs/mentionSearch";
 pub const METHOD_EXTENSIONS_LIST: &str = "extensions/list";
@@ -164,6 +168,9 @@ pub const NOTIFICATIONS: &[&str] = &[
     METHOD_SESSION_EVENT,
     METHOD_SESSION_STATUS,
     METHOD_SESSION_CONTROL_LOST,
+    METHOD_SESSION_CONTROL_CHANGED,
+    METHOD_SETTINGS_CHANGED,
+    METHOD_INTERFACE_CHANGED,
     METHOD_SERVER_SHUTDOWN,
     METHOD_FS_CHANGED,
     METHOD_MENTION_MATCHES,

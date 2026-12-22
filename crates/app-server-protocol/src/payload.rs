@@ -160,6 +160,71 @@ pub struct SessionResumeParams {
     pub from_sequence: Option<u64>,
 }
 
+/// Who may write to a session: every connection subscribed to it (the
+/// default), or the one connection that set exclusive control.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionControlMode {
+    /// Every subscribed connection may drive the session; its events go to
+    /// all of them.
+    #[default]
+    Shared,
+    /// The controller connection may write; the other subscribers read.
+    Exclusive,
+}
+
+/// `session/control`: how a session takes writes, and in `exclusive` the
+/// connection that set it becomes the controller.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionControlParams {
+    pub session_id: u64,
+    pub mode: SessionControlMode,
+}
+
+/// `session/control`'s answer: the mode now in effect, and whether this
+/// connection may write.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionControlResult {
+    pub mode: SessionControlMode,
+    pub can_write: bool,
+}
+
+/// `session.controlChanged`: the session's control mode changed, or its
+/// controller did; `canWrite` says whether this connection may write now.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionControlChangedParams {
+    pub session_id: u64,
+    pub mode: SessionControlMode,
+    pub can_write: bool,
+}
+
+/// A session's control as one connection sees it: the mode in effect and
+/// whether that connection may write.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionControlState {
+    #[serde(default)]
+    pub mode: SessionControlMode,
+    #[serde(default = "default_can_write")]
+    pub can_write: bool,
+}
+
+fn default_can_write() -> bool {
+    true
+}
+
+impl Default for SessionControlState {
+    fn default() -> Self {
+        Self {
+            mode: SessionControlMode::Shared,
+            can_write: true,
+        }
+    }
+}
+
 /// `session/resume`'s answer: the session as it is now, and the events the
 /// client missed, so taking a session over and catching up is one call rather
 /// than three.
@@ -181,6 +246,10 @@ pub struct SessionResumeResult {
     /// Provider's, else the default one's; `false` when neither is there,
     /// which is the state the client reports as needing a model chosen.
     pub has_model: bool,
+    /// The session's control as this connection sees it: shared or
+    /// exclusive, and whether this connection may write.
+    #[serde(default)]
+    pub control: SessionControlState,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]

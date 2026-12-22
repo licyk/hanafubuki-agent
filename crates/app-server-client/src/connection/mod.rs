@@ -464,11 +464,9 @@ fn handle_frame(
         if let RemoteEvent::TrajectoryChanged { enabled } = &event {
             *shared.trajectory_enabled.lock() = Some(*enabled);
         }
-        if let RemoteEvent::ControlLost { session_id } = &event {
-            if let Ok(id) = session_id.parse() {
-                shared.driven.lock().forget(id);
-            }
-        }
+        // Losing exclusive control keeps the subscription: the session keeps
+        // sending its events and a reconnect resumes it again, so the
+        // driven list is left as it is.
         let _ = shared.events.send(event);
     }
 }

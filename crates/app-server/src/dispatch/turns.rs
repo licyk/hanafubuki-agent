@@ -9,7 +9,7 @@ impl AppServer {
     ) -> Result<(), RpcError> {
         let params: hanafubuki_agent_app_server_protocol::payload::SessionShellParams =
             decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let turn = params
             .turn
             .map(|turn| -> Result<_, RpcError> {
@@ -72,7 +72,7 @@ impl AppServer {
     ) -> Result<(), RpcError> {
         let params: hanafubuki_agent_app_server_protocol::payload::VersionedSessionParams =
             decode(params)?;
-        let session = self.known(params.session_id)?;
+        let session = self.controlled(params.session_id)?;
         let agent = self.agent.clone();
         let sink = self.sink();
         self.spawn_work(id, async move {
@@ -165,7 +165,7 @@ impl AppServer {
         };
         let params: ImplementPlanParams = decode(params)?;
         let request = hanafubuki_agent::AgentPlanImplementationRequest {
-            session_id: self.known(params.session_id)?,
+            session_id: self.controlled(params.session_id)?,
             generation: hanafubuki_agent::AgentGeneration::new(params.generation),
             revision: hanafubuki_agent::AgentRevision::new(params.revision),
             message_id: hanafubuki_agent::AgentMessageId::new(params.message_id),
@@ -213,7 +213,7 @@ impl AppServer {
 
     pub(super) async fn prompt(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionPromptParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let sink = self.sink();
         let accepted = self
             .agent
@@ -229,7 +229,7 @@ impl AppServer {
 
     pub(super) async fn steer(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSteerParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let (turn_id, generation) = self.target_turn(session_id, params.turn)?;
         let sink = self.sink();
         // `Ok` is the acceptance: a steering the turn would not take is an
@@ -262,7 +262,7 @@ impl AppServer {
 
     pub(super) async fn cancel(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionCancelParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let (turn_id, generation) = self.target_turn(session_id, params.turn)?;
         self.agent
             .cancel_turn(session_id, turn_id, generation)

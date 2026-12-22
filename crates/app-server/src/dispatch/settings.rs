@@ -54,6 +54,7 @@ impl AppServer {
             .write_setting_values(write)
             .await
             .map_err(RpcError::internal)?;
+        self.settings_changed();
         to_value(outcome)
     }
 
@@ -68,6 +69,7 @@ impl AppServer {
             .run_settings_action(request)
             .await
             .map_err(RpcError::internal)?;
+        self.settings_changed();
         to_value(outcome)
     }
 }

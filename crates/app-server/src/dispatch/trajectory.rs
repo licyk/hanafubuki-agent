@@ -51,13 +51,10 @@ impl AppServer {
                     to_value(agent.trajectory_detail(detail).await.map_err(read_error)?)?
                 }
             };
-            if !routes
-                .route(session.value())
-                .is_some_and(|(_, current)| current == owner)
-            {
+            if !routes.subscribes(session.value(), owner) {
                 return Err(RpcError::invalid_params(
                     "sessionId",
-                    "this connection no longer controls the session",
+                    "this connection no longer follows the session",
                 ));
             }
             Ok(answer)

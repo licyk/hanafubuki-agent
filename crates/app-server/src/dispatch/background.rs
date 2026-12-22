@@ -33,7 +33,7 @@ impl AppServer {
         let params: hanafubuki_agent_app_server_protocol::payload::BackgroundControlParams<
             hanafubuki_agent::AgentTaskAction,
         > = decode(params)?;
-        let root = self.known(params.session_id)?;
+        let root = self.controlled(params.session_id)?;
         let agent = self.agent.clone();
         let resume = matches!(params.action, hanafubuki_agent::AgentTaskAction::Resume);
         let work = async move {
@@ -66,7 +66,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<(), RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session = self.known(params.session_id)?;
+        let session = self.controlled(params.session_id)?;
         let agent = self.agent.clone();
         self.spawn_cleanup(id, async move {
             let outcome = tokio::task::spawn_blocking(move || {

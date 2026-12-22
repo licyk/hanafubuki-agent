@@ -5,6 +5,7 @@
 //! the loop keeps reading, so the client's answer arrives while the turn
 //! waits rather than after it.
 
+mod access;
 mod authorization;
 mod background;
 mod extensions;
@@ -168,6 +169,7 @@ impl AppServer {
             running,
         } = carrier;
         self.management = management;
+        self.routes.connect(self.connection, outbound.clone());
         self.outbound = Some(outbound);
         // The carrier's own work writes the frames this loop queues, and
         // reads the ones it hands over; it runs beside the loop for as long
@@ -206,9 +208,12 @@ impl AppServer {
         } else {
             carrier_task.abort();
         }
-        // The connection is over: its sessions have nobody to send to until a
-        // reconnecting client takes them back over.
-        self.routes.release(self.connection);
+        // The connection is over: its subscriptions are gone, and a session
+        // it held under exclusive control goes back to shared for the
+        // connections that remain.
+        for (session_id, change) in self.routes.release(self.connection) {
+            change.notify(&self.routes, session_id);
+        }
         Ok(())
     }
 
@@ -339,6 +344,7 @@ impl AppServer {
             method::METHOD_SESSION_STEER => self.steer(params).await,
             method::METHOD_SESSION_CANCEL => self.cancel(params).await,
             method::METHOD_SESSION_RESUME => self.resume(params),
+            method::METHOD_SESSION_CONTROL => self.session_control(params),
             method::METHOD_SESSION_EVENTS => self.events(params),
             method::METHOD_SESSION_INSTRUCTIONS => self.set_instructions_file(params),
             method::METHOD_SESSION_SNAPSHOT => self.session_snapshot(params),
@@ -375,7 +381,7 @@ impl AppServer {
             method::METHOD_MEMORY_RESET => self.memory_reset(params),
             method::METHOD_SESSION_STATUS_VIEW => {
                 let p: SessionIdParams = decode(params)?;
-                let id = self.interaction_session(p.session_id)?;
+                let id = self.subscribed(p.session_id)?;
                 to_value(
                     self.agent
                         .session_status_view(id)
@@ -412,13 +418,7 @@ impl AppServer {
                 to_value(self.agent.interface_themes().map_err(RpcError::internal)?)
             }
             method::METHOD_INTERFACE_STATE => to_value(self.agent.interface_state()),
-            method::METHOD_INTERFACE_PATCH => {
-                let patch = decode(params)?;
-                self.agent
-                    .patch_interface_state(patch)
-                    .map_err(RpcError::internal)?;
-                to_value(())
-            }
+            method::METHOD_INTERFACE_PATCH => self.patch_interface(params),
             method::METHOD_HISTORY_FILE_REFERENCES => self.file_references(params),
             method::METHOD_HISTORY_PRESENTED_PAGE => self.presented_page(params),
             method::METHOD_HISTORY_TOOL_DISPLAY => self.tool_display(params),
@@ -441,12 +441,7 @@ impl AppServer {
                     .await
                     .map_err(RpcError::internal)?,
             ),
-            method::METHOD_TUI_PATCH => to_value(
-                self.agent
-                    .write_tui_preferences(decode(params)?)
-                    .await
-                    .map_err(RpcError::internal)?,
-            ),
+            method::METHOD_TUI_PATCH => self.tui_patch(params).await,
             method::METHOD_SETTINGS_CATALOG => self.settings_catalog().await,
             method::METHOD_DIAGNOSTICS_WARNINGS => {
                 let p: hanafubuki_agent_app_server_protocol::payload::WarningsParams =
@@ -536,7 +531,7 @@ impl AppServer {
             ApprovalDecision::AllowForSession => ApprovalUserDecision::AllowForSession,
             ApprovalDecision::Deny => ApprovalUserDecision::Deny,
         };
-        let session_id = self.interaction_session(answer.session_id)?;
+        let session_id = self.controlled(answer.session_id)?;
         self.agent
             .resolve_approval(
                 session_id,
@@ -569,59 +564,6 @@ impl AppServer {
     /// serving, so the sender is there; the fallback keeps the type total.
     fn sink(&self) -> Arc<EventForwarder> {
         EventForwarder::new(self.routes.clone(), self.agent.clone())
-    }
-
-    fn interaction_session(&self, session_id: u64) -> Result<AgentSessionId, RpcError> {
-        if self
-            .routes
-            .interaction_route(session_id)
-            .is_some_and(|(_, owner)| owner == self.connection)
-        {
-            return Ok(AgentSessionId::new(session_id));
-        }
-        Err(RpcError::invalid_params(
-            "sessionId",
-            "this connection does not control the interaction",
-        ))
-    }
-
-    fn known(&self, session_id: u64) -> Result<AgentSessionId, RpcError> {
-        if !self
-            .routes
-            .route(session_id)
-            .is_some_and(|(_, owner)| owner == self.connection)
-        {
-            return Err(RpcError::invalid_params(
-                "sessionId",
-                format!("this connection does not drive session {session_id}"),
-            ));
-        }
-        Ok(AgentSessionId::new(session_id))
-    }
-
-    /// Takes `session_id` on this connection: it is this connection's to
-    /// drive, and its events go here from now on.
-    fn hold(&mut self, session_id: AgentSessionId) {
-        if let Some(outbound) = &self.outbound {
-            self.routes.hold(
-                session_id.value(),
-                self.connection,
-                outbound.clone(),
-                self.capabilities.clone(),
-            );
-        }
-    }
-
-    fn status(&self, session_id: u64, status: SessionStatus) {
-        let Some(outbound) = &self.outbound else {
-            return;
-        };
-        if let Ok(params) = serde_json::to_value(SessionStatusParams { session_id, status }) {
-            let _ = outbound.send(Frame::notification(
-                method::METHOD_SESSION_STATUS,
-                Some(params),
-            ));
-        }
     }
 }
 

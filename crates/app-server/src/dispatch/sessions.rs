@@ -115,7 +115,7 @@ impl AppServer {
 
     pub(super) fn fork(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionForkParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let snapshot = self
             .agent
             .snapshot(session_id)
@@ -156,7 +156,7 @@ impl AppServer {
 
     pub(super) fn archive(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let snapshot = self
             .agent
             .snapshot(session_id)
@@ -169,7 +169,7 @@ impl AppServer {
 
     pub(super) fn restore(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let summary = self
             .agent
             .session_summary(session_id)
@@ -182,7 +182,7 @@ impl AppServer {
 
     pub(super) fn delete(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let snapshot = self
             .agent
             .snapshot(session_id)
@@ -198,7 +198,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<Value, RpcError> {
         let params: SessionWorkingDirectorySetParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let snapshot = self
             .agent
             .snapshot(session_id)
@@ -240,7 +240,7 @@ impl AppServer {
 
     pub(super) fn events(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionEventsParams = decode(params)?;
-        let session_id = self.interaction_session(params.session_id)?;
+        let session_id = self.subscribed(params.session_id)?;
         let after = params
             .from_sequence
             .map(hanafubuki_agent::AgentEventSequence::new);
@@ -337,7 +337,7 @@ impl AppServer {
     /// Renames the session, as `/rename` does on this machine.
     pub(super) fn session_rename(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let request: hanafubuki_agent::AgentSessionTitleRenameRequest = decode(params)?;
-        self.known(request.session_id.value())?;
+        self.controlled(request.session_id.value())?;
         let summary = self
             .agent
             .rename_session(request, &Discard)
@@ -352,7 +352,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<Value, RpcError> {
         let params: EditFromTurnParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let edited = self
             .agent
             .edit_from_turn(session_id, parse_turn(&params.turn_id)?)
@@ -363,7 +363,7 @@ impl AppServer {
 
     pub(super) fn settle_question(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let answer: QuestionAnswer = decode(params)?;
-        let session_id = self.interaction_session(answer.session_id)?;
+        let session_id = self.controlled(answer.session_id)?;
         // The answer goes to the turn that is waiting for it, as a local
         // one's does. Without this the slot was settled and the kernel never
         // learned the answers, which left the question open on the server
@@ -415,10 +415,12 @@ impl AppServer {
             .snapshot(session_id)
             .map_err(|error| RpcError::internal(error.to_string()))?;
         let sink = self.sink();
-        sink.restore_pending(&snapshot);
+        // A connection that just joined gets the pending approval or
+        // question again; the subscribers already asked are not asked twice.
+        sink.restore_pending(&snapshot, Some(self.connection));
         for child in self.routes.children_of(session_id.value()) {
             if let Ok(child) = self.agent.snapshot(AgentSessionId::new(child)) {
-                sink.restore_pending(&child);
+                sink.restore_pending(&child, Some(self.connection));
             }
         }
         // What the client missed, so taking a session over and catching up is
@@ -442,7 +444,42 @@ impl AppServer {
             oldest_available_sequence: batch.oldest_available_sequence.value(),
             next_sequence: batch.next_sequence.value(),
             has_model,
+            control: self
+                .routes
+                .control_state(session_id.value(), self.connection),
         })
+    }
+
+    /// `session/control`: shared (every subscriber may write) or exclusive
+    /// (the caller becomes the controller, the other subscribers read). Every
+    /// subscriber is told its new state; a displaced controller gets
+    /// `session.controlLost` too.
+    pub(super) fn session_control(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
+        let params: hanafubuki_agent_app_server_protocol::payload::SessionControlParams =
+            decode(params)?;
+        let session_id = self.subscribed(params.session_id)?;
+        let change = self
+            .routes
+            .control(session_id.value(), self.connection, params.mode)
+            .ok_or_else(|| {
+                RpcError::invalid_params(
+                    "sessionId",
+                    format!(
+                        "this connection does not follow session {}",
+                        params.session_id
+                    ),
+                )
+            })?;
+        change.notify(&self.routes, session_id.value());
+        let state = self
+            .routes
+            .control_state(session_id.value(), self.connection);
+        to_value(
+            hanafubuki_agent_app_server_protocol::payload::SessionControlResult {
+                mode: state.mode,
+                can_write: state.can_write,
+            },
+        )
     }
 }
 

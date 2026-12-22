@@ -14,7 +14,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<(), RpcError> {
         let params: SubmitInput = decode(params)?;
-        let session = self.known(params.session_id)?;
+        let session = self.controlled(params.session_id)?;
         let input = match params.input {
             SessionInput::Message { content_blocks } => {
                 AgentSubmittedInput::Message(super::turns::message(content_blocks)?)
@@ -26,13 +26,13 @@ impl AppServer {
         let routes = self.routes.clone();
         self.spawn_work(id, async move {
             let observe = std::sync::Arc::new(move |receipt: AgentInputReceipt| {
-                if let Some((outbound, _)) = routes.route(session.value()) {
-                    let frame = hanafubuki_agent_app_server_protocol::frame::Frame::notification(
+                routes.broadcast(
+                    session.value(),
+                    hanafubuki_agent_app_server_protocol::frame::Frame::notification(
                         hanafubuki_agent_app_server_protocol::method::METHOD_INPUT_CHANGED,
                         Some(serde_json::json!({"sessionId": session.value(), "receipt": receipt})),
-                    );
-                    let _ = outbound.send(frame);
-                }
+                    ),
+                );
             });
             let mut ticket = agent
                 .accept_input(
@@ -73,7 +73,7 @@ impl AppServer {
         let params: InputId = decode(params)?;
         self.agent
             .release_input(
-                self.known(params.session_id)?,
+                self.controlled(params.session_id)?,
                 &params.operation_id,
                 params.queued_only,
             )

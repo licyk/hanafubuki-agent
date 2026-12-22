@@ -48,12 +48,13 @@ impl ServerBackground {
                     }
                 }
                 AgentBackgroundEvent::Changed { root } => {
-                    if let Some((outbound, _)) = routes.route(root.value()) {
-                        let _ = outbound.send(Frame::notification(
+                    routes.broadcast(
+                        root.value(),
+                        Frame::notification(
                             METHOD_BACKGROUND_CHANGED,
                             Some(serde_json::json!({"sessionId":root.value()})),
-                        ));
-                    }
+                        ),
+                    );
                 }
                 AgentBackgroundEvent::Child {
                     root,

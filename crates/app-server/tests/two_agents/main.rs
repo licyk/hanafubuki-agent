@@ -190,11 +190,26 @@ async fn a_new_controller_can_steer_and_cancel_the_original_running_turn() {
         resumed["snapshot"]["turn"]["generation"],
         receipt.generation
     );
+    assert_eq!(resumed["control"]["mode"], "shared");
+    assert_eq!(resumed["control"]["canWrite"], true);
+    // Shared: a second connection joins beside the first, and the first
+    // keeps writing. Exclusive control, taken by the second, moves the
+    // first to read-only.
+    assert!(
+        second
+            .set_session_control(
+                session,
+                hanafubuki_agent_app_server_protocol::payload::SessionControlMode::Exclusive,
+            )
+            .await
+            .unwrap()
+            .can_write
+    );
     assert!(first
         .cancel(session)
         .await
         .unwrap_err()
-        .contains("does not drive"));
+        .contains("read-only"));
     first.disconnect();
     let turn = hanafubuki_agent_app_server_protocol::payload::TurnIdentity {
         turn_id: receipt.turn_id,
@@ -498,7 +513,7 @@ async fn two_connections_never_see_each_others_sessions() {
         .prompt(first_session, "Not mine.")
         .await
         .expect_err("another connection's session is refused");
-    assert!(refused.contains("does not drive"), "{refused}");
+    assert!(refused.contains("does not follow"), "{refused}");
 
     first.shutdown().await.ok();
     second.shutdown().await.ok();
@@ -509,6 +524,7 @@ async fn two_connections_never_see_each_others_sessions() {
 mod input;
 mod operations;
 mod sessions;
+mod shared;
 mod workspace;
 
 mod extensions;

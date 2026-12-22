@@ -8,7 +8,7 @@ impl AppServer {
         to_value(
             self.agent
                 .set_session_instructions_file(
-                    self.known(p.session_id)?,
+                    self.controlled(p.session_id)?,
                     hanafubuki_agent::AgentGeneration::new(p.expected.generation),
                     hanafubuki_agent::AgentRevision::new(p.expected.revision),
                     &p.file,
@@ -21,7 +21,7 @@ impl AppServer {
     /// on this machine, and answers with the session as it now is.
     pub(super) async fn set_model(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetModelParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let (generation, revision) = match params.expected {
             Some(version) => (
                 hanafubuki_agent::AgentGeneration::new(version.generation),
@@ -52,7 +52,7 @@ impl AppServer {
     /// Switches the session to `mode`, as `/mode` does on this machine.
     pub(super) fn set_mode(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetModeParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let mode = match params.mode.as_str() {
             "default" => hanafubuki_agent::AgentSessionMode::Default,
             "plan" => hanafubuki_agent::AgentSessionMode::Plan,
@@ -77,7 +77,7 @@ impl AppServer {
     /// Switches the session to `role`, as `/role` does on this machine.
     pub(super) async fn set_role(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetRoleParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let snapshot = self
             .agent
             .set_session_role(session_id, &params.role)
@@ -89,7 +89,7 @@ impl AppServer {
     /// Sets the session's reasoning effort, as `/effort` does on this machine.
     pub(super) async fn set_effort(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetEffortParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let current = self
             .agent
             .snapshot(session_id)
@@ -120,7 +120,7 @@ impl AppServer {
     /// does on this machine.
     pub(super) fn set_permission_mode(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetPermissionModeParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let mode = serde_json::from_value(serde_json::Value::String(params.mode.clone())).map_err(
             |_| {
                 RpcError::invalid_params(
@@ -138,7 +138,7 @@ impl AppServer {
     /// Sets what those commands can reach.
     pub(super) fn set_sandbox_mode(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionSetSandboxModeParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let mode = serde_json::from_value(serde_json::Value::String(params.mode.clone())).map_err(
             |_| {
                 RpcError::invalid_params("mode", format!("`{}` is not a sandbox mode", params.mode))
@@ -203,7 +203,7 @@ impl AppServer {
     /// Approves one retry of an action automatic review denied.
     pub(super) fn approve_denial(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: PermissionsApproveParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         self.agent
             .approve_denied_action(session_id, &params.review_id)
             .map_err(|error| RpcError::internal(error.to_string()))?;

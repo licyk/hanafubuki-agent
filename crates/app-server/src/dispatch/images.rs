@@ -139,7 +139,7 @@ impl super::AppServer {
         params: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, RpcError> {
         let chunk: ImageChunk = super::decode(params)?;
-        let session = self.known(chunk.session_id)?;
+        let session = self.controlled(chunk.session_id)?;
         super::to_value(self.uploads.append(&self.agent, session, chunk)?)
     }
 }

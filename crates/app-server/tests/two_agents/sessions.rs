@@ -400,6 +400,15 @@ async fn the_session_center_observes_without_taking_control_and_edits_the_chosen
         .await
         .unwrap();
     assert_eq!(renamed.title.unwrap().value, "From the command center");
+    // Shared control: another connection subscribed beside first, and only
+    // exclusive control stops first from writing.
+    center
+        .set_session_control(
+            id,
+            hanafubuki_agent_app_server_protocol::payload::SessionControlMode::Exclusive,
+        )
+        .await
+        .unwrap();
     assert!(first.delete(id).await.is_err());
     center.archive(id).await.unwrap();
     center.disconnect();
@@ -564,7 +573,7 @@ async fn trajectory_reads_follow_control_and_reject_invisible_detail_keys() {
         .request::<_, TrajectoryDetail>(DETAIL, &detail)
         .await
         .unwrap_err()
-        .contains("does not drive"));
+        .contains("does not follow"));
     let mut forged = serde_json::to_value(&query).unwrap();
     forged["history"]["admin"] = true.into();
     assert!(first
@@ -574,26 +583,8 @@ async fn trajectory_reads_follow_control_and_reject_invisible_detail_keys() {
     first.drive(id);
     let mut events = first.subscribe().unwrap();
     other.resume(id).await.unwrap();
-    tokio::time::timeout(std::time::Duration::from_secs(15), async {
-        loop {
-            if let RemoteEvent::ControlLost { session_id } = events.recv().await.unwrap() {
-                assert_eq!(session_id, id.to_string());
-                break;
-            }
-        }
-    })
-    .await
-    .unwrap();
-    assert!(!first.driven_session_ids().contains(&id));
-    assert!(first
-        .request::<_, TrajectoryPage>(PAGE, &query)
-        .await
-        .unwrap_err()
-        .contains("does not drive"));
-    assert!(first
-        .request::<_, TrajectoryDetail>(DETAIL, &detail)
-        .await
-        .is_err());
+    // Shared: both connections follow the session and read it, and the
+    // first is not displaced by the second joining.
     assert_eq!(
         other
             .request::<_, TrajectoryDetail>(DETAIL, &detail)
@@ -602,6 +593,59 @@ async fn trajectory_reads_follow_control_and_reject_invisible_detail_keys() {
             .text,
         "Visible answer."
     );
+    assert_eq!(
+        first
+            .request::<_, TrajectoryDetail>(DETAIL, &detail)
+            .await
+            .unwrap()
+            .text,
+        "Visible answer."
+    );
+    // Exclusive control moves to the second: the first is told, reads on,
+    // and may no longer write.
+    other
+        .set_session_control(
+            id,
+            hanafubuki_agent_app_server_protocol::payload::SessionControlMode::Exclusive,
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(15), async {
+        loop {
+            if let RemoteEvent::SessionControlChanged {
+                session_id,
+                can_write,
+                ..
+            } = events.recv().await.unwrap()
+            {
+                assert_eq!(session_id, id.to_string());
+                assert!(!can_write);
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        first
+            .request::<_, TrajectoryPage>(PAGE, &query)
+            .await
+            .unwrap()
+            .rows
+            .iter()
+            .filter(|row| row.preview == "Visible answer.")
+            .count(),
+        1
+    );
+    assert!(first
+        .request::<_, TrajectoryDetail>(DETAIL, &detail)
+        .await
+        .is_ok());
+    assert!(first
+        .set_session_mode(id, "plan")
+        .await
+        .unwrap_err()
+        .contains("read-only"));
     detail.key.source = AgentSessionId::new(other_id);
     assert!(other
         .request::<_, TrajectoryDetail>(DETAIL, &detail)

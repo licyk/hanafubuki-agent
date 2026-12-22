@@ -47,7 +47,7 @@ async fn clients_follow_the_servers_native_actions_and_only_drive_their_own_sess
         .invoke_extension(invoke())
         .await
         .unwrap_err()
-        .contains("does not drive"));
+        .contains("does not follow"));
     one.disconnect();
     let mut changes = two.subscribe().unwrap();
     server

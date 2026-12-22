@@ -7,7 +7,7 @@ use hanafubuki_agent_app_server_protocol::{
 impl AppServer {
     pub(super) fn side_create(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SideCreateParams = decode(params)?;
-        let parent = self.known(params.session_id)?;
+        let parent = self.controlled(params.session_id)?;
         let persistence = if params.saved {
             hanafubuki_agent::AgentSessionPersistence::Durable
         } else {
@@ -26,7 +26,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<(), RpcError> {
         let params: SideCloseParams = decode(params)?;
-        let id = self.known(params.session_id)?;
+        let id = self.controlled(params.session_id)?;
         let agent = self.agent.clone();
         self.spawn_cleanup(request, async move {
             let result: Result<(), hanafubuki_agent::AgentError> = async {
@@ -53,7 +53,7 @@ impl AppServer {
     }
     pub(super) fn side_prompt(&self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SidePromptParams = decode(params)?;
-        let parent = self.known(params.session_id)?;
+        let parent = self.controlled(params.session_id)?;
         to_value(
             self.agent
                 .side_prompt(parent, AgentSessionId::new(params.side_id))

@@ -28,6 +28,10 @@ pub const INPUT_NOT_ACCEPTED: i64 = -32014;
 /// An operation of the turn ended through the turn's cancellation token.
 pub const OPERATION_CANCELLED: i64 = -32015;
 
+/// Another connection holds exclusive control of the session; this one may
+/// only read it.
+pub const SESSION_READ_ONLY: i64 = -32016;
+
 /// The protocol version this crate speaks. A connection whose two sides
 /// disagree fails `initialize` with [`INCOMPATIBLE_VERSION`] instead of
 /// decoding payloads that mean different things.

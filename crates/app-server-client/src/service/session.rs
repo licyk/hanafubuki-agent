@@ -77,6 +77,32 @@ impl RemoteAgentService {
             .await
     }
 
+    /// `session/control`: shared (every subscriber may write) or exclusive
+    /// (this connection becomes the controller, the other subscribers read).
+    pub async fn set_session_control(
+        &self,
+        session_id: u64,
+        mode: hanafubuki_agent_app_server_protocol::payload::SessionControlMode,
+    ) -> Result<hanafubuki_agent_app_server_protocol::payload::SessionControlResult, String> {
+        let (shared, writer) = self.handle()?;
+        let params = hanafubuki_agent_app_server_protocol::payload::SessionControlParams {
+            session_id,
+            mode,
+        };
+        let params = serde_json::to_value(params)
+            .map_err(|error| format!("the session control could not be encoded: {error}"))?;
+        let answer = connection::request(
+            &shared,
+            &writer,
+            protocol::method::METHOD_SESSION_CONTROL,
+            params,
+            &self.config,
+        )
+        .await?;
+        serde_json::from_value(answer)
+            .map_err(|error| format!("the session control answer was not understood: {error}"))
+    }
+
     /// Restores an archived session.
     pub async fn restore(&self, session_id: u64) -> Result<(), String> {
         self.session_lifecycle(protocol::method::METHOD_SESSION_RESTORE, session_id)

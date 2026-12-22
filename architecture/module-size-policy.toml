@@ -43,5 +43,10 @@ reason = "The local backend's whole trait implementation: one small body a metho
 
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
-ceiling = 792
+ceiling = 795
 reason = "The remote backend's whole trait implementation, beside the id mapping and the event pump its answers need; the same reason as the local one."
+
+[[exceptions]]
+path = "crates/app-server-protocol/src/payload.rs"
+ceiling = 641
+reason = "The protocol's contract types in one table: a payload is a small struct of named fields beside its method, and splitting the table by topic would put a method's payload in a file a reader has to find. Grew for the session control payloads (shared or exclusive control, and its notices)."

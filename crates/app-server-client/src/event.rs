@@ -21,6 +21,19 @@ pub enum RemoteEvent {
     ControlLost {
         session_id: String,
     },
+    /// The session's control mode changed, or its controller did:
+    /// `can_write` says whether this connection may write to it now.
+    SessionControlChanged {
+        session_id: String,
+        mode: String,
+        can_write: bool,
+    },
+    /// The server's settings changed (settings, TUI preferences): read them
+    /// again.
+    SettingsChanged,
+    /// The interface state changed (pinned/hidden/seen agents, usage): read
+    /// it again.
+    InterfaceChanged,
     /// `session.event`: the Agent reported something in `session_id`. Every
     /// event of every session this connection drives is reported, so a
     /// subscriber that follows one filters by [`Self::session_id`].
@@ -69,11 +82,14 @@ impl RemoteEvent {
         match self {
             Self::SessionEvent { session_id, .. }
             | Self::ControlLost { session_id }
+            | Self::SessionControlChanged { session_id, .. }
             | Self::InputChanged { session_id, .. }
             | Self::BackgroundChanged { session_id }
             | Self::SessionStatus { session_id, .. } => Some(session_id),
             Self::TrajectoryChanged { .. }
             | Self::ExtensionsChanged
+            | Self::SettingsChanged
+            | Self::InterfaceChanged
             | Self::MentionMatches(_)
             | Self::ServerShutdown { .. }
             | Self::FsChanged { .. }
@@ -196,6 +212,20 @@ pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<Remo
                 session_id: parsed.session_id.to_string(),
             })
         }
+        protocol::method::METHOD_SESSION_CONTROL_CHANGED => {
+            let parsed: hanafubuki_agent_app_server_protocol::payload::SessionControlChangedParams =
+                serde_json::from_value(params).ok()?;
+            Some(RemoteEvent::SessionControlChanged {
+                session_id: parsed.session_id.to_string(),
+                mode: serde_json::to_value(parsed.mode)
+                    .ok()
+                    .and_then(|value| value.as_str().map(str::to_string))
+                    .unwrap_or_default(),
+                can_write: parsed.can_write,
+            })
+        }
+        protocol::method::METHOD_SETTINGS_CHANGED => Some(RemoteEvent::SettingsChanged),
+        protocol::method::METHOD_INTERFACE_CHANGED => Some(RemoteEvent::InterfaceChanged),
         protocol::method::METHOD_SESSION_STATUS => {
             let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
             Some(RemoteEvent::SessionStatus {

@@ -68,12 +68,12 @@ impl AppServer {
     ) -> Result<Value, RpcError> {
         let params: WorktreeCreateParams = decode(params)?;
         let owner = match params.session_id {
-            Some(session_id) => Some(self.known(session_id)?),
+            Some(session_id) => Some(self.controlled(session_id)?),
             None => None,
         };
         let source = params
             .source_session_id
-            .map(|id| self.known(id))
+            .map(|id| self.controlled(id))
             .transpose()?
             .or(owner);
         let worktree = self
@@ -115,7 +115,7 @@ impl AppServer {
         match params.session_id {
             Some(id) => {
                 self.agent
-                    .worktree_remove_for_session(self.known(id)?, path)
+                    .worktree_remove_for_session(self.controlled(id)?, path)
                     .await
             }
             None => self.agent.worktree_remove(path).await,
@@ -126,7 +126,7 @@ impl AppServer {
 
     pub(super) async fn worktree_bind(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: WorktreeBindParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         self.agent
             .worktree_bind(std::path::PathBuf::from(params.path), session_id)
             .await
@@ -168,7 +168,7 @@ impl AppServer {
     /// Sets the session's goal, which continues its turn until it is met.
     pub(super) async fn goal_set(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: GoalSetParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let budgets: hanafubuki_agent::AgentGoalBudgets = match params.budgets {
             Some(budgets) => serde_json::from_value(budgets)
                 .map_err(|error| RpcError::invalid_params("budgets", error.to_string()))?,
@@ -184,7 +184,7 @@ impl AppServer {
 
     pub(super) async fn goal_clear(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let had = self
             .agent
             .clear_goal(session_id)
@@ -195,7 +195,7 @@ impl AppServer {
 
     pub(super) async fn goal_pause(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let goal = self
             .agent
             .pause_goal(session_id)
@@ -206,7 +206,7 @@ impl AppServer {
 
     pub(super) async fn goal_resume(&mut self, params: Option<Value>) -> Result<Value, RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let goal = self
             .agent
             .resume_goal(session_id)
@@ -435,7 +435,7 @@ impl AppServer {
     ) -> Result<(), RpcError> {
         use hanafubuki_agent_app_server_protocol::payload::ReviewOutcome;
         let params: ReviewStartParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let target = serde_json::from_value(params.target).map_err(|error| {
             RpcError::invalid_params("target", format!("the target is not one: {error}"))
         })?;
@@ -459,7 +459,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<(), RpcError> {
         let params: SessionIdParams = decode(params)?;
-        let session = self.known(params.session_id)?;
+        let session = self.controlled(params.session_id)?;
         let agent = self.agent.clone();
         self.spawn_work(id, async move {
             agent
@@ -529,7 +529,7 @@ impl AppServer {
         params: Option<Value>,
     ) -> Result<Value, RpcError> {
         let params: MemoryContributionParams = decode(params)?;
-        let session_id = self.known(params.session_id)?;
+        let session_id = self.controlled(params.session_id)?;
         let (mode, revision) = self
             .agent
             .set_memory_session_contribution(session_id, params.revision, params.enabled)
