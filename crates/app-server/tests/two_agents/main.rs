@@ -117,6 +117,24 @@ async fn serve_with_host(
     }
 }
 
+/// Waits for a notification matching `done`, within a bounded wait.
+pub(crate) async fn wait_for(
+    events: &mut tokio::sync::broadcast::Receiver<RemoteEvent>,
+    what: &str,
+    done: impl Fn(&RemoteEvent) -> bool,
+) {
+    tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let event = events.recv().await.unwrap();
+            if done(&event) {
+                break;
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
+}
+
 /// A `remote` client pointed at `address`.
 fn client(address: std::net::SocketAddr) -> RemoteAgentService {
     client_with_questions(address, Arc::new(DismissAll))

@@ -411,7 +411,19 @@ async fn the_session_center_observes_without_taking_control_and_edits_the_chosen
         .unwrap();
     assert!(first.delete(id).await.is_err());
     center.archive(id).await.unwrap();
+    let mut first_events = first.subscribe().unwrap();
     center.disconnect();
+    // The controller left; the session is shared again once the server
+    // has seen the connection go.
+    wait_for(
+        &mut first_events,
+        "the session's return to shared control",
+        |event| {
+            matches!(event, RemoteEvent::SessionControlChanged { session_id, can_write: true, .. }
+            if session_id == &id.to_string())
+        },
+    )
+    .await;
     first.resume(id).await.unwrap();
     first.restore(id).await.unwrap();
     let rows = first

@@ -5,27 +5,8 @@
 
 use hanafubuki_agent_app_server_protocol::payload::SessionControlMode;
 use hanafubuki_agent_plugin_remote::RemoteEvent;
-use std::time::Duration;
 
 use super::*;
-
-/// Waits for a notification matching `done`, within a bounded wait.
-async fn wait_for(
-    events: &mut tokio::sync::broadcast::Receiver<RemoteEvent>,
-    what: &str,
-    done: impl Fn(&RemoteEvent) -> bool,
-) {
-    tokio::time::timeout(Duration::from_secs(20), async {
-        loop {
-            let event = events.recv().await.unwrap();
-            if done(&event) {
-                break;
-            }
-        }
-    })
-    .await
-    .unwrap_or_else(|_| panic!("timed out waiting for {what}"));
-}
 
 /// Two connections on one session under shared control: the second joins
 /// without displacing the first, both receive the session's events, and
