@@ -244,6 +244,7 @@ fn item_list(tx: AppEventSender) -> ListSelectionView {
 
 fn color_row(name: &str) -> SelectionItem {
     SelectionItem {
+        swatch: parse_color(name).and_then(|color| color.resolve()),
         name: (*name).to_string(),
         description: None,
         ..Default::default()

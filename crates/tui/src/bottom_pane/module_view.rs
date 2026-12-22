@@ -61,6 +61,10 @@ impl BottomPaneView for ModuleView {
         self.guard.run(Vec::new(), || self.view.settings_hints())
     }
 
+    fn subpage(&self) -> Option<&str> {
+        self.view.subpage()
+    }
+
     fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
         self.guard.run((), || self.view.hover_targets(out));
     }

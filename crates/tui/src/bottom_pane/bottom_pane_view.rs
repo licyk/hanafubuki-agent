@@ -23,6 +23,13 @@ pub(crate) trait BottomPaneView: Renderable {
 
     fn hover_targets(&self, _out: &mut Vec<ratatui::layout::Rect>) {}
 
+    /// The page this view shows within its command's page in the settings
+    /// center, when it has more than one: a breadcrumb of its own, after
+    /// the command's. Esc returns to the command's page.
+    fn subpage(&self) -> Option<&str> {
+        None
+    }
+
     fn pointer_key(
         &mut self,
         _mouse: ratatui::crossterm::event::MouseEvent,

@@ -98,6 +98,9 @@ enum Page {
     Hosted {
         command: &'static str,
         title: String,
+        /// The page the view shows within the command's, when it has more
+        /// than one: a last breadcrumb, which Esc leaves.
+        subpage: Option<String>,
     },
 }
 
@@ -379,6 +382,7 @@ impl SettingsCenter {
                 self.pages.push(Page::Hosted {
                     command: crate::commands::providers::PROVIDERS.name,
                     title: setting.label.clone(),
+                    subpage: None,
                 });
                 self.requests
                     .push(CenterRequest::OpenModel(provider, setting));
@@ -519,6 +523,7 @@ impl SettingsCenter {
         self.pages.push(Page::Hosted {
             command: page.command.name,
             title: navigation::hosted_title(page, catalog),
+            subpage: None,
         });
         self.requests.push(CenterRequest::OpenPage(page, record));
     }

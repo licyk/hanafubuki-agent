@@ -252,3 +252,118 @@ fn a_typed_value_that_is_not_a_colour_stays_in_the_form() {
     };
     assert!(form.error(COLOUR_FIELD).is_some());
 }
+
+/// The wheel over the list moves the highlight three rows a step, as the
+/// settings center's own lists do, and the window follows it; over the
+/// gap under the rows it does nothing.
+#[test]
+fn the_wheel_over_the_list_moves_the_highlight_three_rows_a_step() {
+    let (mut view, _receiver) = full_editor();
+    let (lines, _) = drawn(&view, 100, 24);
+    let row = row_of(&lines, "model-with-reasoning");
+    point(&mut view, MouseEventKind::ScrollDown, 4, row);
+    assert_eq!(view.selected, 3, "one step is three rows");
+    point(&mut view, MouseEventKind::ScrollDown, 4, row);
+    assert_eq!(view.selected, 6);
+    point(&mut view, MouseEventKind::ScrollUp, 4, row);
+    assert_eq!(view.selected, 3);
+    // The title and the gap above the rows are not the list.
+    point(
+        &mut view,
+        MouseEventKind::ScrollUp,
+        4,
+        row_of(&lines, "Configure Status Line"),
+    );
+    assert_eq!(view.selected, 3, "the wheel over the title does nothing");
+    // The highlighted row is the one drawn: the window moved with it.
+    for _ in 0..5 {
+        point(&mut view, MouseEventKind::ScrollDown, 4, row);
+    }
+    assert_eq!(view.selected, 18);
+    let (lines, _) = drawn(&view, 100, 24);
+    assert!(
+        lines.iter().any(|line| line.trim_start().starts_with("›")),
+        "the highlighted row is drawn after the wheel: {lines:?}"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains("model-with-reasoning")),
+        "the first rows scrolled out: {lines:?}"
+    );
+}
+
+/// The colour stages are a page of their own in the breadcrumbs, and show
+/// the item in the colour the highlight is on; the list is the command's
+/// page itself.
+#[test]
+fn the_colour_stages_are_a_subpage_and_preview_the_highlighted_colour() {
+    let (mut view, _receiver) = full_editor();
+    assert_eq!(view.subpage(), None, "the list is the command's page");
+    press(&mut view, KeyCode::Char('c'));
+    assert_eq!(view.subpage(), Some("Status line colour"));
+    let (lines, painted) = drawn(&view, 80, 24);
+    assert!(!painted, "the colour page keeps the composer's background");
+    assert!(
+        lines.iter().any(|line| line.contains("██")),
+        "each colour has a swatch: {lines:?}"
+    );
+    // Down from the typed entry is `black`; the preview shows the item in
+    // it, dimmed never: the line is drawn with the swatch's colour.
+    press(&mut view, KeyCode::Down);
+    let Stage::Colour { list, .. } = &view.stage else {
+        panic!("still the colour page");
+    };
+    assert_eq!(list.selected_index(), Some(1));
+    let (lines, _) = drawn(&view, 80, 24);
+    let preview = view.preview_area.get();
+    assert!(!preview.is_empty(), "the preview has its rows");
+    assert!(
+        lines[preview.y as usize].contains("model"),
+        "the preview names the item: {lines:?}"
+    );
+    // Enter on a named colour chooses it and returns to the list, where
+    // the item now has it.
+    press(&mut view, KeyCode::Enter);
+    assert!(matches!(view.stage, Stage::List));
+    assert_eq!(view.subpage(), None);
+    assert_eq!(
+        view.rows[0].colour,
+        Colour::Palette("black".to_string()),
+        "the item takes the colour the highlight was on"
+    );
+    // Enter on the typed entry opens the form, a page of the same name.
+    press(&mut view, KeyCode::Char('c'));
+    assert!(matches!(view.stage, Stage::Colour { .. }));
+    assert_eq!(view.subpage(), Some("Status line colour"));
+    press(&mut view, KeyCode::Enter);
+    assert!(matches!(view.stage, Stage::ColourText { .. }));
+    assert_eq!(view.subpage(), Some("Status line colour"), "the form too");
+    press(&mut view, KeyCode::Esc);
+    assert!(matches!(view.stage, Stage::List));
+    assert_eq!(view.subpage(), None, "Esc returns to the command's page");
+}
+
+/// The colour list is a page: it lays out to the rows the terminal has,
+/// not to a popup's eight, so a long list fills the page and scrolls
+/// within it while its title stays.
+#[test]
+fn the_colour_list_fills_the_page_and_keeps_its_title() {
+    let (mut view, _receiver) = full_editor();
+    press(&mut view, KeyCode::Char('c'));
+    let (short, _) = drawn(&view, 80, 12);
+    assert!(
+        short.iter().any(|line| line.contains("Status line colour")),
+        "the title shows on a short terminal: {short:?}"
+    );
+    let (tall, _) = drawn(&view, 80, 40);
+    let colours = tall.iter().filter(|line| line.contains("██")).count();
+    assert!(
+        colours > 8,
+        "more than a popup's eight rows show on a tall terminal: {tall:?}"
+    );
+    assert!(
+        tall.iter().any(|line| line.contains("Status line colour")),
+        "and the title still shows: {tall:?}"
+    );
+}

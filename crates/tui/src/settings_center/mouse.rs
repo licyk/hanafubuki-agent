@@ -11,6 +11,9 @@ const WHEEL_ROWS: usize = 3;
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Target {
     Ancestor(usize),
+    /// The page on top, back to the command's own page from the one it
+    /// shows within it.
+    HostedPage,
     Tab(usize),
     Row(usize),
     Key(crate::key_hint::KeyBinding),
@@ -40,13 +43,24 @@ impl SettingsCenter {
 
     fn targets(&self) -> impl Iterator<Item = (Rect, Target)> + '_ {
         let layout = &self.layout;
-        let ancestors = self.pages.len().saturating_sub(1);
+        // A view's page within the command's is a breadcrumb too: the
+        // command's own title leads back to it, as an ancestor does.
+        let ancestors = self.pages.len() - usize::from(self.hosted_subpage().is_some());
         let editing = self.editing();
         layout
             .breadcrumbs
             .iter()
             .filter(move |(_, index)| *index < ancestors)
             .map(|(rect, index)| (*rect, Target::Ancestor(*index)))
+            .chain(
+                layout
+                    .breadcrumbs
+                    .iter()
+                    .filter(move |(_, index)| {
+                        *index == ancestors && self.hosted_subpage().is_some()
+                    })
+                    .map(|(rect, _)| (*rect, Target::HostedPage)),
+            )
             .chain(layout.tabs.iter().map(|(rect, i)| (*rect, Target::Tab(*i))))
             .chain(layout.rows.iter().map(|(y, i)| {
                 (
@@ -71,6 +85,18 @@ impl SettingsCenter {
         out.extend(self.targets().map(|(area, _)| area));
     }
 
+    /// The page the view on top shows within the command's own, when it
+    /// does.
+    fn hosted_subpage(&self) -> Option<&str> {
+        match self.pages.last() {
+            Some(Page::Hosted {
+                subpage: Some(subpage),
+                ..
+            }) => Some(subpage),
+            _ => None,
+        }
+    }
+
     /// A hosted command owns its own body. Only the ancestors above it
     /// belong to Settings. A new catalog or a key cancels any held row.
     pub(crate) fn handle_mouse(&mut self, mouse: MouseEvent) -> MouseRoute {
@@ -86,6 +112,11 @@ impl SettingsCenter {
         if let Some(Target::Ancestor(index)) = action {
             self.return_to(index);
             return MouseRoute::Center;
+        }
+        if action == Some(Target::HostedPage) {
+            // The view's own Esc leaves the page it shows within the
+            // command's; a view that takes every key takes this one too.
+            return MouseRoute::HostedKey(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
         }
         if self.hosted_command().is_some() {
             return match action {

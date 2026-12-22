@@ -194,6 +194,7 @@ impl CommandPopup {
                 is_disabled: false,
                 disabled_reason: None,
                 facts: None,
+                swatch: None,
             })
             .collect()
     }

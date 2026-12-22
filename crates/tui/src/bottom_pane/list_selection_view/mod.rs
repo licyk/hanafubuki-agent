@@ -7,7 +7,7 @@ use ratatui::crossterm::event::KeyModifiers;
 use ratatui::layout::Constraint;
 use ratatui::layout::Layout;
 use ratatui::layout::Rect;
-use ratatui::style::Stylize;
+use ratatui::style::{Color, Stylize};
 use ratatui::text::Line;
 use ratatui::text::Span;
 use ratatui::widgets::Widget;
@@ -55,6 +55,8 @@ pub(crate) struct SelectionItem {
     /// The row that opens a field for a value the list does not name, so
     /// the caller tells it by this rather than by its place or its name.
     pub is_typed_entry: bool,
+    /// A colour the row shows before its name, as a list of colours does.
+    pub swatch: Option<Color>,
 }
 
 pub(crate) struct SelectionViewParams {
@@ -263,6 +265,7 @@ impl ListSelectionView {
                         is_disabled,
                         disabled_reason: item.disabled_reason.clone(),
                         facts: item.facts.clone(),
+                        swatch: item.swatch,
                     }
                 })
             })
@@ -360,12 +363,13 @@ impl ListSelectionView {
         column_header(
             rows,
             &self.state,
-            MAX_POPUP_ROWS,
+            self.row_limit(),
             Self::rows_width(width),
             header,
         )
     }
 
+    /// Whether the fact columns have a header at `width`.
     fn rows_width(total_width: u16) -> u16 {
         if total_width > 4 {
             total_width - 2
@@ -530,24 +534,26 @@ impl BottomPaneView for ListSelectionView {
 
 impl Renderable for ListSelectionView {
     fn desired_height(&self, width: u16) -> u16 {
-        if self.page_list {
+        let rows_height = if self.page_list {
             return self.page_height();
-        }
-        // Measure wrapped height for up to MAX_POPUP_ROWS items at the given width.
-        // Build the same display rows used by the renderer so wrapping math matches.
-        let rows_width = Self::rows_width(width);
-        let rows = self.build_rows(rows_width);
-        let rows_height = measure_rows_height(
-            &rows,
-            &self.state,
-            MAX_POPUP_ROWS,
-            rows_width.saturating_add(1),
-        );
+        } else if self.plain_surface {
+            self.page_rows_height(width)
+        } else {
+            // Measure wrapped height for up to MAX_POPUP_ROWS items at the
+            // given width, from the same display rows the renderer draws.
+            let rows_width = Self::rows_width(width);
+            measure_rows_height(
+                &self.build_rows(rows_width),
+                &self.state,
+                self.row_limit(),
+                rows_width.saturating_add(1),
+            )
+        };
 
         // Subtract 4 for the padding on the left and right of the header.
         let mut height = self.header.desired_height(width.saturating_sub(4));
         height = height.saturating_add(rows_height + 3);
-        if self.facts_header(&rows, width).is_some() {
+        if self.has_facts_header(width) {
             height = height.saturating_add(1);
         }
         if self.is_searchable {
@@ -596,20 +602,29 @@ impl Renderable for ListSelectionView {
         let rows_height = measure_rows_height(
             &rows,
             &self.state,
-            MAX_POPUP_ROWS,
+            self.row_limit(),
             rows_width.saturating_add(1),
         );
         let facts_header = self.facts_header(&rows, outer_content_area.width);
         let spare = content_area.height.saturating_sub(1);
         let search = u16::from(self.is_searchable && spare > 0);
         let facts = u16::from(facts_header.is_some() && spare > search);
+        // A popup's rows are few, so their length yields the last row to
+        // the header when the area is short; a page's are as many as the
+        // search leaves, so they take what the header and the search leave
+        // and scroll within it.
+        let list = if self.plain_surface {
+            Constraint::Fill(1)
+        } else {
+            Constraint::Length(rows_height.min(content_area.height - search - facts))
+        };
         let [header_area, position_area, search_area, facts_header_area, list_area] =
             Layout::vertical([
                 Constraint::Max(header_height),
                 Constraint::Max(1),
                 Constraint::Length(search),
                 Constraint::Length(facts),
-                Constraint::Length(rows_height.min(content_area.height - search - facts)),
+                list,
             ])
             .areas(content_area);
 
@@ -650,7 +665,7 @@ impl Renderable for ListSelectionView {
                 buf,
                 &rows,
                 &self.state,
-                MAX_POPUP_ROWS,
+                self.row_limit(),
                 "no matches",
             );
         }

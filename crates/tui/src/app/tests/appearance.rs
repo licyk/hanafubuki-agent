@@ -4,9 +4,21 @@
 //! title the app writes.
 
 use hanafubuki_agent::test_support::assistant_events;
-use ratatui::crossterm::event::KeyCode;
+use ratatui::crossterm::event::{KeyCode, KeyModifiers, MouseEvent, MouseEventKind};
 
 use super::Harness;
+use crate::app_event::AppEvent;
+use crate::transcript_mode::TranscriptMode;
+
+/// A pointer event at `column`x`row`, as the terminal sends it.
+fn pointer(harness: &mut Harness, column: u16, row: u16, kind: MouseEventKind) {
+    harness.send(AppEvent::Mouse(MouseEvent {
+        kind,
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    }));
+}
 
 #[test]
 fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
@@ -120,4 +132,50 @@ fn theme_saves_the_theme_picked() {
     harness.leave_settings();
     harness.pump_until_screen_shows("Theme set to nord.");
     assert!(harness.config_file().contains("theme = \"nord\""));
+}
+
+/// The status line's colour stage is a page of its own in the center's
+/// breadcrumbs: the command's title goes back to its page, Settings to the
+/// tabs, and the list page takes the wheel.
+#[test]
+fn the_colour_stage_is_a_breadcrumb_page_and_the_list_takes_the_wheel() {
+    for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
+        let mut harness = Harness::start_with(Vec::new(), true, mode);
+        harness.pump_until_screen_shows("fixture-model");
+        harness.type_and_submit("/statusline");
+        harness.pump_until_screen_shows("Settings › Status line");
+        // The wheel over the list moves the highlight three rows a step.
+        let (row, column) = harness.find("Current model name");
+        pointer(&mut harness, column, row, MouseEventKind::ScrollDown);
+        harness.app.draw(&mut harness.tui).unwrap();
+        let screen = harness.screen();
+        assert!(
+            !screen.contains("› [x] model "),
+            "the highlight moved off the first row: {screen}"
+        );
+
+        // `c` opens the colour page, a breadcrumb of its own.
+        harness.key(KeyCode::Char('c'));
+        let screen = harness.pump_until_screen_shows("Settings › Status line › Status line colour");
+        assert!(
+            screen.contains("██"),
+            "each colour shows its swatch: {screen}"
+        );
+        // The command's title is a link back to the list: the view's Esc.
+        let (row, column) = harness.find("Status line");
+        harness.click(column + 1, row);
+        harness.pump_until_screen_shows("Settings › Status line");
+        assert!(
+            harness.app.chat_widget.has_command_view("statusline"),
+            "the editor stays open on its list"
+        );
+        // Settings returns to the tabs, closing the editor without saving.
+        let (row, column) = harness.find("Settings");
+        harness.click(column + 1, row);
+        harness.pump_until("the tabs to come back", |harness| {
+            !harness.app.chat_widget.has_command_view("statusline")
+                && harness.screen().contains("esc close")
+        });
+        assert!(!harness.screen().contains("Status line colour"));
+    }
 }

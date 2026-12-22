@@ -4,7 +4,8 @@ use ratatui::{buffer::Buffer, layout::Rect, style::Stylize, text::Line, widgets:
 
 use super::{ListSelectionView, SelectionViewParams, MAX_POPUP_ROWS};
 use crate::app_event::AppEventSender;
-use crate::bottom_pane::selection_popup_common::start_index;
+use crate::bottom_pane::selection_popup_common::GenericDisplayRow;
+use crate::bottom_pane::selection_popup_common::{start_index, visible_height};
 use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 
 impl ListSelectionView {
@@ -19,6 +20,34 @@ impl ListSelectionView {
     pub(super) fn page_height(&self) -> u16 {
         let rows = u16::try_from(self.visible_len().max(1)).unwrap_or(u16::MAX);
         rows.saturating_add(1 + u16::from(self.is_searchable))
+    }
+
+    /// The rows the list draws at `width` when it is a page: every row the
+    /// search leaves, however many there are. The area a page is given
+    /// bounds what is drawn, and the wheel reaches the rest. A popup over
+    /// the composer keeps [`MAX_POPUP_ROWS`], as every popup does.
+    pub(super) fn page_rows_height(&self, width: u16) -> u16 {
+        let rows_width = Self::rows_width(width);
+        visible_height(&self.build_rows(rows_width), rows_width.saturating_add(1))
+    }
+
+    /// How many rows the list may draw: every row a page has, or the
+    /// [`MAX_POPUP_ROWS`] a popup over the composer keeps.
+    pub(super) fn row_limit(&self) -> usize {
+        if self.plain_surface {
+            usize::MAX
+        } else {
+            MAX_POPUP_ROWS
+        }
+    }
+
+    /// Whether the fact columns have a header at `width`.
+    pub(super) fn has_facts_header(&self, width: u16) -> bool {
+        self.facts_header.is_some() && {
+            let rows_width = Self::rows_width(width);
+            let rows = self.build_rows(rows_width);
+            self.facts_header(&rows, width).is_some()
+        }
     }
 
     pub(super) fn visible_rows(&self, len: usize) -> usize {

@@ -5,7 +5,8 @@ use std::time::Duration;
 use hanafubuki_agent::{SettingChoice, SettingKind};
 use ratatui::crossterm::event::KeyCode;
 
-use super::{calls, catalog, center_with, press, screen};
+use super::{calls, catalog, center_with, click, press, screen};
+use crate::settings_center::{MouseRoute, Page};
 
 #[test]
 fn nested_paths_return_to_each_ancestor_at_wide_and_narrow_widths() {
@@ -142,4 +143,57 @@ fn page_navigation_uses_the_rows_left_after_the_footer_and_description() {
             first
         );
     }
+}
+
+/// A hosted page's own page within it, as the status line's colour stages
+/// are, is a last breadcrumb: the command's title leads back to the
+/// command's page, by the view's own Esc, and Settings still closes both.
+#[test]
+fn a_hosted_page_within_its_command_is_a_breadcrumb_that_esc_leaves() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    let mut center = center_with(catalog(), Some("statusline"));
+    assert!(matches!(
+        center.pages.last(),
+        Some(Page::Hosted { subpage: None, .. })
+    ));
+    center.show_hosted_subpage(Some("Status line colour"));
+    for width in [140, 50, 20] {
+        let shown = screen(&mut center, width, 24);
+        if width == 140 {
+            assert!(
+                shown.contains("Settings › Status line › Status line colour"),
+                "{shown}"
+            );
+        }
+        let crumbs = center.layout.breadcrumbs.clone();
+        assert_eq!(crumbs.len(), 3, "{shown}");
+        // The command's title returns to its page: the view's own Esc.
+        let (rect, index) = crumbs[1];
+        assert_eq!(index, 1);
+        center.handle_mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column: rect.x,
+            row: rect.y,
+            modifiers: KeyModifiers::NONE,
+        });
+        let route = center.handle_mouse(MouseEvent {
+            kind: MouseEventKind::Up(MouseButton::Left),
+            column: rect.x,
+            row: rect.y,
+            modifiers: KeyModifiers::NONE,
+        });
+        match route {
+            MouseRoute::HostedKey(key) => {
+                assert_eq!(key.code, KeyCode::Esc, "the view's own Esc");
+            }
+            _ => panic!("the route is the view's key: {shown}"),
+        }
+        assert_eq!(center.pages.len(), 2, "the hosted page stays open");
+    }
+    // Settings closes the hosted page with its views.
+    let (rect, _) = center.layout.breadcrumbs[0];
+    click(&mut center, rect.x, rect.y);
+    assert_eq!(center.pages.len(), 1);
+    assert!(calls(&mut center).is_empty());
 }

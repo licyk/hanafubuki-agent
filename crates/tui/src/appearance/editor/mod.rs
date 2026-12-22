@@ -13,7 +13,11 @@
 //! ([`layout`]): a row keeps its description beside it where the width has
 //! room and puts it under the item where it has not, and scrolls so the
 //! highlighted item shows. Hovering highlights; a click toggles on its
-//! release over the same row, as a press on Space does.
+//! release over the same row, as a press on Space does, and the wheel moves
+//! the highlight three rows a step, as the settings center's own lists do.
+//! The colour stages are a page of their own in the settings center's
+//! breadcrumbs ([`BottomPaneView::subpage`]), and show the item in the
+//! colour the highlight is on before it is chosen.
 
 mod layout;
 #[cfg(test)]
@@ -24,8 +28,12 @@ use std::cell::{Cell, RefCell};
 
 use hanafubuki_agent_settings_types::{AgentStatusLineOverflow, AgentStatusLinePlace};
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent, MouseEventKind,
+};
 use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Stylize;
+use ratatui::text::Line;
 use ratatui::widgets::{Paragraph, Widget};
 
 use super::items::{StatusLineItem, SurfaceItem};
@@ -52,6 +60,12 @@ const SEARCH_PLACEHOLDER: &str = "Type to filter…";
 pub(super) const ROW_PREFIX_WIDTH: usize = 6;
 /// Between the id column and the place, and the place and the description.
 pub(super) const COLUMN_GAP: usize = 2;
+/// The colour stages' title, as the breadcrumbs name the page.
+const COLOUR_TITLE: &str = "Status line colour";
+/// The rows a step of the wheel moves, as the settings center's lists do.
+const WHEEL_ROWS: usize = 3;
+/// The colour stage's preview is indented to the list's rows.
+const PREVIEW_INDENT: u16 = 2;
 
 /// The colour an item has in the editor: the theme's, or what the palette
 /// gives it, as the setting writes it.
@@ -91,6 +105,8 @@ pub(crate) struct StatusLineEditor {
     pub(super) scroll_top: Cell<usize>,
     /// Where each drawn list row was drawn, for the pointer.
     pub(super) hits: RefCell<Vec<(Rect, usize)>>,
+    /// Where the colour stage's preview line was drawn.
+    preview_area: Cell<Rect>,
     /// The row a press began on, so the release over it toggles once.
     press: Press<usize>,
     buttons: ActionButtons,
@@ -128,6 +144,7 @@ impl StatusLineEditor {
             selected: 0,
             scroll_top: Cell::new(0),
             hits: RefCell::new(Vec::new()),
+            preview_area: Cell::new(Rect::default()),
             press: Default::default(),
             buttons: Default::default(),
             stage: Stage::List,
@@ -352,6 +369,93 @@ impl StatusLineEditor {
             u16::MAX,
         )
     }
+
+    /// The colour the colour stage's highlight names, and whether it is
+    /// one the list offers: `None` on its typed entry, which names none
+    /// until the form is filled in.
+    fn highlighted_colour(&self, list: &ListSelectionView) -> Option<PaletteColor> {
+        list.selected_index()
+            .and_then(|index| list.selected_item(index))
+            .filter(|item| !item.is_typed_entry)
+            .and_then(|item| palette::parse_color(&item.name))
+    }
+
+    /// The rows the colour stage's preview takes under the list: the
+    /// highlighted item as the footer would draw it, in the colour the
+    /// list's highlight is on (the item's own where the highlight is on
+    /// the typed entry). Nothing where the width cannot show it.
+    fn colour_preview_height(&self, width: u16) -> u16 {
+        u16::from(width > PREVIEW_INDENT + 4)
+    }
+
+    fn render_colour_preview(&self, area: Rect, list: &ListSelectionView, buf: &mut Buffer) {
+        self.preview_area.set(area);
+        if area.is_empty() {
+            return;
+        }
+        let Some(row) = self.selected_row() else {
+            return;
+        };
+        let own = match &row.colour {
+            Colour::Theme => None,
+            Colour::Palette(value) => palette::parse_color(value),
+        };
+        let colour = self.highlighted_colour(list).or(own);
+        let mut spans = vec![format!("  {} ", row.id).dim()];
+        spans.extend(
+            super::status_line(
+                &[row.id.as_str()],
+                true,
+                &|_| colour.as_ref().and_then(PaletteColor::resolve),
+                |item| Some(item.sample().to_string()),
+            )
+            .unwrap_or_default()
+            .into_iter()
+            .map(|piece| piece.span),
+        );
+        Line::from(spans).render(
+            Rect {
+                width: area.width.saturating_sub(PREVIEW_INDENT),
+                x: area.x + PREVIEW_INDENT,
+                height: 1,
+                ..area
+            },
+            buf,
+        );
+    }
+
+    /// The pointer over the list: a click toggles the row under it, on its
+    /// release over the row the press began on; a step of the wheel moves
+    /// the highlight as that many presses of Down or Up would, so the
+    /// window follows it.
+    fn list_pointer(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
+        let hit =
+            crate::interaction::target_at(&self.hits.borrow(), (mouse.column, mouse.row).into())
+                .copied();
+        if let Some(code) = match mouse.kind {
+            MouseEventKind::ScrollUp if hit.is_some() => Some(KeyCode::Up),
+            MouseEventKind::ScrollDown if hit.is_some() => Some(KeyCode::Down),
+            _ => None,
+        } {
+            for _ in 0..WHEEL_ROWS {
+                self.handle_list_key(KeyEvent::new(code, KeyModifiers::NONE));
+            }
+            return None;
+        }
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key.into());
+        }
+        // Hovering changes nothing; the row is highlighted where it is
+        // drawn. A click toggles once, on its release over the row it
+        // began on.
+        match self.press.update(mouse, hit) {
+            Some(index) => {
+                self.selected = index;
+                Some(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE))
+            }
+            None => None,
+        }
+    }
 }
 
 impl Row {
@@ -418,19 +522,19 @@ fn colour_list(tx: &AppEventSender, item: &str) -> ListSelectionView {
         is_typed_entry: true,
         ..Default::default()
     })
-    .chain(
-        palette::offered_colors()
-            .into_iter()
-            .map(|name| SelectionItem {
-                name,
-                description: None,
-                ..Default::default()
-            }),
-    )
+    .chain(palette::offered_colors().into_iter().map(|name| {
+        let swatch = palette::parse_color(&name).and_then(|colour| colour.resolve());
+        SelectionItem {
+            swatch,
+            name,
+            description: None,
+            ..Default::default()
+        }
+    }))
     .collect();
     ListSelectionView::new(
         SelectionViewParams {
-            title: Some("Status line colour".to_string()),
+            title: Some(COLOUR_TITLE.to_string()),
             subtitle: Some(format!(
                 "Which colour for {item}? A name is fixed; @scope follows the theme."
             )),
@@ -446,7 +550,7 @@ fn colour_list(tx: &AppEventSender, item: &str) -> ListSelectionView {
 
 fn colour_form(item: &str) -> FormView {
     FormView::new(
-        "Status line colour",
+        COLOUR_TITLE,
         vec![
             FormItem::text(COLOUR_FIELD, "Colour", "").placeholder("#ff8800"),
             FormItem::action(COLOUR_ACTION, "Colour this item"),
@@ -458,42 +562,37 @@ fn colour_form(item: &str) -> FormView {
 }
 
 impl BottomPaneView for StatusLineEditor {
+    fn subpage(&self) -> Option<&str> {
+        match self.stage {
+            Stage::List => None,
+            Stage::Colour { .. } | Stage::ColourText { .. } => Some(COLOUR_TITLE),
+        }
+    }
+
     fn hover_targets(&self, out: &mut Vec<Rect>) {
         match &self.stage {
             Stage::List => {
                 out.extend(self.hits.borrow().iter().map(|(rect, _)| *rect));
                 self.buttons.hover_targets(out);
             }
-            Stage::Colour { list } => list.hover_targets(out),
+            Stage::Colour { list } => {
+                out.push(self.preview_area.get());
+                list.hover_targets(out);
+            }
             Stage::ColourText { form } => form.hover_targets(out),
         }
     }
 
     fn pointer_event(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
         let list = match &mut self.stage {
-            Stage::List => None,
+            Stage::List => return self.list_pointer(mouse),
             Stage::Colour { list } => Some(list.pointer_key(mouse).map(KeyEvent::from)),
             Stage::ColourText { form } => return form.pointer_event(mouse),
         };
         if let Some(key) = list.flatten() {
             return Some(key);
         }
-        if let Some(key) = self.buttons.key(mouse) {
-            return Some(key.into());
-        }
-        let hit =
-            crate::interaction::target_at(&self.hits.borrow(), (mouse.column, mouse.row).into())
-                .copied();
-        // Hovering highlights the row under the pointer and changes nothing
-        // else; the row is highlighted where it is drawn. A click toggles
-        // once, on its release over the row it began on.
-        match self.press.update(mouse, hit) {
-            Some(index) => {
-                self.selected = index;
-                Some(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE))
-            }
-            None => None,
-        }
+        self.buttons.key(mouse).map(KeyEvent::from)
     }
 
     fn handle_key_event(&mut self, key: KeyEvent) {
@@ -533,7 +632,9 @@ impl Renderable for StatusLineEditor {
                     + self.preview(width.saturating_sub(6)).len() as u16
                     + self.controls(width).height()
             }
-            Stage::Colour { list } => list.desired_height(width),
+            Stage::Colour { list } => list
+                .desired_height(width)
+                .saturating_add(self.colour_preview_height(width)),
             Stage::ColourText { form } => form
                 .desired_height(width.saturating_sub(4))
                 .saturating_add(menu_surface_padding_height()),
@@ -543,7 +644,14 @@ impl Renderable for StatusLineEditor {
     fn render(&self, area: Rect, buf: &mut Buffer) {
         self.hits.borrow_mut().clear();
         match &self.stage {
-            Stage::Colour { list } => list.render(area, buf),
+            Stage::Colour { list } => {
+                let preview_height = self.colour_preview_height(area.width);
+                let [list_area, preview_area] =
+                    Layout::vertical([Constraint::Fill(1), Constraint::Length(preview_height)])
+                        .areas(area);
+                list.render(list_area, buf);
+                self.render_colour_preview(preview_area, list, buf);
+            }
             Stage::ColourText { form } => form.render(menu_surface_inset(area), buf),
             Stage::List => {
                 let controls = self.controls(area.width);

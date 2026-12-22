@@ -144,6 +144,14 @@ impl SettingsCenter {
         self.layout = Default::default();
     }
 
+    /// The page the command's view shows within its own, as the view says
+    /// as it is drawn; `None` when it is the command's page itself.
+    pub(crate) fn show_hosted_subpage(&mut self, subpage: Option<&str>) {
+        if let Some(Page::Hosted { subpage: shown, .. }) = self.pages.last_mut() {
+            *shown = subpage.map(str::to_string);
+        }
+    }
+
     pub(super) fn render_breadcrumbs(
         &self,
         catalog: &SettingsCatalog,
@@ -153,15 +161,18 @@ impl SettingsCenter {
         let titles = self
             .pages
             .iter()
-            .map(|page| match page {
-                Page::Main(_) => "Settings".to_string(),
-                Page::Collection(page) => page.title(catalog),
-                Page::Form(page) => page.title(catalog),
-                Page::Choice(page) => page.title.clone(),
-                Page::Tool(_) => "Choose a tool".into(),
-                Page::Role(_) => "Choose a role".into(),
-                Page::List(page) => page.spec.label.clone(),
-                Page::Hosted { title, .. } => title.clone(),
+            .flat_map(|page| match page {
+                Page::Main(_) => vec!["Settings".to_string()],
+                Page::Collection(page) => vec![page.title(catalog)],
+                Page::Form(page) => vec![page.title(catalog)],
+                Page::Choice(page) => vec![page.title.clone()],
+                Page::Tool(_) => vec!["Choose a tool".into()],
+                Page::Role(_) => vec!["Choose a role".into()],
+                Page::List(page) => vec![page.spec.label.clone()],
+                Page::Hosted { title, subpage, .. } => [Some(title.clone()), subpage.clone()]
+                    .into_iter()
+                    .flatten()
+                    .collect(),
             })
             .collect::<Vec<_>>();
         crate::breadcrumb::paint(area, buf, &titles)

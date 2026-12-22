@@ -31,6 +31,9 @@ pub(crate) struct GenericDisplayRow {
     pub is_disabled: bool,
     pub wrap_indent: Option<usize>, // optional indent for wrapped lines
     pub facts: Option<RowFacts>,
+    /// A colour painted as a block before the name, as a list of colours
+    /// shows each one it offers.
+    pub swatch: Option<ratatui::style::Color>,
 }
 
 /// What a row shows of its item beside the name, as a list of models does:
@@ -92,6 +95,9 @@ const MIN_DESCRIPTION_WIDTH: usize = 10;
 /// are indented.
 const STACKED_INDENT: usize = 4;
 
+/// The block a row's swatch paints its colour with.
+const SWATCH: &str = "██";
+
 /// Compute a shared description-column start based on the widest visible name
 /// plus two spaces of padding; `None` when that leaves the description fewer
 /// than [`MIN_DESCRIPTION_WIDTH`] columns, so each description goes under its
@@ -119,7 +125,12 @@ fn name_width(row: &GenericDisplayRow) -> usize {
     } else {
         0
     };
-    row.name.width() + disabled
+    row.name.width() + disabled + swatch_width(row)
+}
+
+/// The cells a row's swatch takes before its name.
+fn swatch_width(row: &GenericDisplayRow) -> usize {
+    row.swatch.map_or(0, |_| SWATCH.width() + 1)
 }
 
 /// The narrowest a name (with its prefix) is cut to beside fact columns;
@@ -374,7 +385,11 @@ fn build_full_line(row: &GenericDisplayRow, desc_col: Option<usize>) -> Line<'st
     };
 
     let mut name_spans: Vec<Span> = Vec::with_capacity(row.name.len());
-    let mut used_width = 0usize;
+    if let Some(color) = row.swatch {
+        name_spans.push(Span::styled(SWATCH, Style::default().fg(color)));
+        name_spans.push(" ".into());
+    }
+    let mut used_width = swatch_width(row);
     let mut truncated = false;
 
     if let Some(idxs) = row.match_indices.as_ref() {
@@ -552,17 +567,32 @@ pub(crate) fn measure_rows_height(
     let visible_items = max_results.min(rows_all.len());
     let start_idx = start_index(rows_all.len(), state, visible_items);
     let columns = columns(rows_all, start_idx, visible_items, content_width);
+    height_from(rows_all, start_idx, visible_items, &columns, content_width)
+}
 
+/// The rows every row of `rows` takes at `width`, as a page shows them all:
+/// however many there are, the area a page is given bounds what is drawn
+/// and the wheel reaches the rest.
+pub(crate) fn visible_height(rows: &[GenericDisplayRow], width: u16) -> u16 {
+    if rows.is_empty() {
+        return 1;
+    }
+    let content_width = width.saturating_sub(1).max(1);
+    let columns = columns(rows, 0, rows.len(), content_width);
+    height_from(rows, 0, rows.len(), &columns, content_width)
+}
+
+/// The rows the `count` rows from `start` take in `columns` at `width`.
+fn height_from(
+    rows: &[GenericDisplayRow],
+    start: usize,
+    count: usize,
+    columns: &Columns,
+    width: u16,
+) -> u16 {
     let mut total: u16 = 0;
-    for row in rows_all
-        .iter()
-        .enumerate()
-        .skip(start_idx)
-        .take(visible_items)
-        .map(|(_, r)| r)
-    {
-        let wrapped_lines = laid_out_lines(row, &columns, content_width, |_| {}).len();
-        total = total.saturating_add(wrapped_lines as u16);
+    for row in rows.iter().skip(start).take(count) {
+        total = total.saturating_add(laid_out_lines(row, columns, width, |_| {}).len() as u16);
     }
     total.max(1)
 }

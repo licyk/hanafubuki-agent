@@ -132,6 +132,14 @@ impl App {
         let chat = &self.chat_widget;
         tui.draw(u16::MAX, |frame| {
             let area = frame.area();
+            // The view's page within the command's is a breadcrumb, so the
+            // view says which it shows before the center paints them.
+            if let Some(view) = center
+                .hosted_command()
+                .and_then(|command| chat.command_view(command))
+            {
+                center.show_hosted_subpage(view.subpage());
+            }
             let hosted = center.render(area, frame.buffer_mut());
             let mut cursor = center.cursor();
             if let (Some(body), Some(command)) = (hosted, center.hosted_command()) {
