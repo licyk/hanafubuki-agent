@@ -426,6 +426,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 - 只输入 `/goal` 时显示目标：目标内容、状态、已用 token（及预算）和已用时间，以及可做的操作：**Pause goal**（暂停，活动的目标）或 **Resume goal**（恢复，暂停或阻塞的目标）、**Edit objective**（编辑目标内容）、**Set token budget**（设置 token 预算）和 **Clear goal**（清除目标）。没有目标时会说明，并给出用法。
 - `/goal pause`、`/goal resume` 和 `/goal clear` 直接执行；`/goal edit` 打开填有目标内容的输入框。编辑目标内容或设置预算都会重新设置目标：用量从零开始。
+- 操作的结果直接写在对话内容里，与 `/effort` 相同：`Goal set: …`、`Goal paused`（`/goal resume`）、`Goal resumed`、`Goal cleared`，或说明为何未改变；用法错误或失败仍在输入框上方的报告中打开。
 - 没有会话时，`/goal` 会先创建一个。`goal` 插件关闭时，会说明目标不可用及原因。
 - 目标自动显示在状态行下方的快捷键提示行右侧（展开快捷键列表时位于列表底部），不占用状态行宽度，无需设置 `/statusline goal`：**Pursuing goal** 显示运行耗时或显式预算用量，暂停、阻塞、预算用尽和完成分别显示 **Goal paused**、**Goal stalled**、**Goal unmet**、**Goal achieved**。目标事件和恢复会话都会更新显示；只有活动目标运行时才增加耗时。`/new` 和清除目标会移除指示器。可选的[状态行](#status-line) `goal` 项仍在左侧显示目标内容与状态。
 

@@ -547,6 +547,13 @@ impl<'a> CommandContext<'a> {
         }
     }
 
+    /// Writes `cell` straight into the conversation, the way `/effort`
+    /// announces its result: a status line of the chat, not a report over
+    /// the composer.
+    pub(crate) fn show_message(&self, cell: impl HistoryCell + 'static) {
+        self.send(AppEvent::InsertHistoryCell(Box::new(cell)));
+    }
+
     /// Inserts `text` at the composer's cursor.
     pub(crate) fn insert_str(&mut self, text: &str) {
         self.bottom_pane.insert_str(text);

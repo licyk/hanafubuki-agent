@@ -235,7 +235,7 @@ fn confirm_replace(
 }
 
 fn info(context: &mut CommandContext<'_>, message: &str, hint: Option<&str>) {
-    context.show_result(history_cell::new_info_event(
+    context.show_message(history_cell::new_info_event(
         message.to_string(),
         hint.map(str::to_string),
     ));

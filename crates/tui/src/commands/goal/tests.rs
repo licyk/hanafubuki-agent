@@ -133,7 +133,7 @@ fn the_menu_shows_the_goal_and_its_actions() {
     key(&mut chat, KeyCode::Esc);
     let cells = sent(&events);
     assert!(
-        cells.contains(&Sent::Report(format!("• No goal is set. {USAGE}"))),
+        cells.contains(&Sent::Cell(format!("• No goal is set. {USAGE}"))),
         "{cells:?}"
     );
 }
@@ -218,17 +218,17 @@ fn each_reply_says_what_became_of_the_goal() {
     assert_eq!(
         sent(&events),
         [
-            Sent::Report("• Goal paused /goal resume".to_string()),
-            Sent::Report("• The goal is complete; only an active goal pauses.".to_string()),
-            Sent::Report("• Goal resumed".to_string()),
+            Sent::Cell("• Goal paused /goal resume".to_string()),
+            Sent::Cell("• The goal is complete; only an active goal pauses.".to_string()),
+            Sent::Cell("• Goal resumed".to_string()),
             Sent::app(AppCommand::Submit("Ship the release".to_string())),
-            Sent::Report(
+            Sent::Cell(
                 "• The goal's budget is spent, so it stays limited by budget. /goal edit gives it a new start"
                     .to_string()
             ),
             Sent::Report("■ /goal: goals are unavailable: off".to_string()),
-            Sent::Report("• Goal cleared".to_string()),
-            Sent::Report("• No goal is set.".to_string()),
+            Sent::Cell("• Goal cleared".to_string()),
+            Sent::Cell("• No goal is set.".to_string()),
         ]
     );
 }
