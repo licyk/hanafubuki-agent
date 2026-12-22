@@ -32,9 +32,8 @@ async fn two_connections_follow_one_session_and_both_write_it() {
     assert_eq!(resumed["control"]["mode"], "shared");
     assert_eq!(resumed["control"]["canWrite"], true);
 
-    assert!(drive(&first, session, "First exchange.")
-        .await
-        .contains("First answer."));
+    let answer = drive(&first, session, "First exchange.").await;
+    assert!(answer.contains("First answer."), "{answer}");
     wait_for(&mut second_events, "the first connection's turn", |event| {
         matches!(event, RemoteEvent::SessionEvent { session_id, event }
             if session_id == &session.to_string()
@@ -43,9 +42,8 @@ async fn two_connections_follow_one_session_and_both_write_it() {
     .await;
 
     // The second writes the session it joined, and the first sees that turn too.
-    assert!(drive(&second, session, "Second exchange.")
-        .await
-        .contains("Second answer."));
+    let answer = drive(&second, session, "Second exchange.").await;
+    assert!(answer.contains("Second answer."), "{answer}");
     wait_for(&mut first_events, "the second connection's turn", |event| {
         matches!(event, RemoteEvent::SessionEvent { session_id, event }
             if session_id == &session.to_string()
@@ -54,9 +52,8 @@ async fn two_connections_follow_one_session_and_both_write_it() {
     .await;
 
     // And the first still writes: shared control is not a takeover.
-    assert!(drive(&first, session, "Third exchange.")
-        .await
-        .contains("Third answer."));
+    let answer = drive(&first, session, "Third exchange.").await;
+    assert!(answer.contains("Third answer."), "{answer}");
     assert!(!first.driven_session_ids().is_empty());
     assert!(second.driven_session_ids().contains(&session));
 

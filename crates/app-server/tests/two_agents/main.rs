@@ -362,10 +362,13 @@ async fn a_new_connection_can_answer_the_question_left_open_on_the_server() {
 /// Drives one turn through `client` and returns the answer it reported.
 async fn drive(client: &RemoteAgentService, session_id: u64, text: &str) -> String {
     let mut events = client.subscribe().expect("a subscription");
-    client
+    let receipt = client
         .prompt(session_id, text)
         .await
         .expect("the prompt is queued");
+    // Only this turn's events count: a completion left over from an earlier
+    // turn of the same session is not the answer to this prompt.
+    let turn = receipt.turn_id.parse::<u64>().ok();
     let mut answer = String::new();
     loop {
         let event = tokio::time::timeout(Duration::from_secs(60), events.recv())
@@ -381,6 +384,11 @@ async fn drive(client: &RemoteAgentService, session_id: u64, text: &str) -> Stri
         };
         if from != session_id.to_string() {
             continue;
+        }
+        if let Some(turn) = turn {
+            if event.get("turnId").and_then(serde_json::Value::as_u64) != Some(turn) {
+                continue;
+            }
         }
         if event["kind"]["type"] == "assistant_text_delta" {
             answer.push_str(event["kind"]["delta"].as_str().unwrap());
