@@ -39,15 +39,13 @@ fn action(
     if !service.local_helpers_enabled() {
         return Ok(None);
     }
-    if matches!(
-        tool,
-        "weather" | "cache_search" | "domain_search" | "video_search"
-    ) || (tool == "platform_search"
-        && invocation
-            .arguments
-            .get("platform")
-            .and_then(|v| v.as_str())
-            != Some("x"))
+    let source = invocation
+        .arguments
+        .get("source")
+        .or_else(|| invocation.arguments.get("platform"))
+        .and_then(|v| v.as_str());
+    if matches!(tool, "weather" | "cache_search")
+        || (tool == "source_search" && source != Some("x"))
     {
         return Ok(None);
     }

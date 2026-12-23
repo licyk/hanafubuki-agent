@@ -38,9 +38,7 @@ impl AgentToolPresenter for WebPresenter {
         &[
             "web_search",
             "fetch_web_page",
-            "platform_search",
-            "video_search",
-            "domain_search",
+            "source_search",
             "weather",
             "research",
             "cache_search",
@@ -70,7 +68,7 @@ impl AgentToolPresenter for WebPresenter {
                 let response: WebSearchResponse = serde_json::from_value(value).ok()?;
                 Some(search(response.query, response.results))
             }
-            "platform_search" | "video_search" | "domain_search" => {
+            "source_search" => {
                 let response: SourceResponse = serde_json::from_value(value).ok()?;
                 Some(search(
                     self.subject(tool, arguments).unwrap_or_default(),

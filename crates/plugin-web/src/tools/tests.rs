@@ -2,6 +2,33 @@ use hanafubuki_agent_web_search::{WebSearchCategory, WebSearchProvider};
 use serde_json::json;
 
 use super::{fetch, search};
+use hanafubuki_agent_web_search::{DomainEngine, Platform, VideoSource};
+
+fn source(arguments: serde_json::Value) -> Result<super::auxiliary::SourceKind, String> {
+    let args: super::auxiliary::Arguments =
+        serde_json::from_value(arguments).map_err(|e| e.to_string())?;
+    super::auxiliary::source_of(&args).map_err(|e| e.to_string())
+}
+
+#[test]
+fn one_source_search_resolves_platform_domain_and_video_sources() {
+    use super::auxiliary::SourceKind;
+    let platform = source(json!({"query": "rust", "source": "github"})).unwrap();
+    assert!(matches!(platform, SourceKind::Platform(Platform::Github)));
+    let domain = source(json!({"query": "serde", "source": "crates"})).unwrap();
+    assert!(matches!(domain, SourceKind::Domain(DomainEngine::Crates)));
+    let video = source(json!({"query": "rust", "source": "bing"})).unwrap();
+    assert!(matches!(video, SourceKind::Video(VideoSource::Bing)));
+    // The names the kinds had before `source` still resolve.
+    let legacy = source(json!({"query": "rust", "platform": "reddit"})).unwrap();
+    assert!(matches!(legacy, SourceKind::Platform(Platform::Reddit)));
+    let legacy = source(json!({"query": "rust", "engine": "pypi"})).unwrap();
+    assert!(matches!(legacy, SourceKind::Domain(DomainEngine::Pypi)));
+    let legacy = source(json!({"query": "rust", "videoSource": "duckduckgo"})).unwrap();
+    assert!(matches!(legacy, SourceKind::Video(VideoSource::Duckduckgo)));
+    assert!(source(json!({"query": "rust"})).is_err());
+    assert!(source(json!({"query": "rust", "source": "nowhere"})).is_err());
+}
 
 #[test]
 fn web_search_arguments_are_bounded_and_default_nulls() {

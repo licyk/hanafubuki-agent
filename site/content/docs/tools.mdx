@@ -152,7 +152,7 @@ icon: Wrench
 
 `web_search` 搜索网页，`fetch_web_page` 读取一个网页的正文。两者都不需要审批。`fetch_web_page` 只读取公网页面，即使通过代理，也会在本机检查页面的地址（[网页抓取与域名解析](/docs/network-logging#web-fetch-dns)）。
 
-只有调用无法运行所必需的参数才是必填的。`web_search` 只需要 `query`：`engine` 为这一次调用指定一个引擎（`multi` 同时查询配置的引擎池），`engines` 选出同时搜索的一组引擎，两者都省略则由宿主按查询的语言与意图路由。`timeRange` 既按时间过滤，也把路由收窄到支持时间的引擎，所以带时间范围的查询可能由另一个引擎回答。`fetch_web_page` 只需要 `url`：应答里带有 `nextCursor`，续读同一页时把它作为 `cursor` 传回（过期的 `cursor` 会被拒绝，不传则从头开始）。`platform_search` 还需要 `source`（站点或服务），`domain_search` 的 `source` 是注册表或数据集；`weather` 需要 `location`，`research` 需要 `question`。
+只有调用无法运行所必需的参数才是必填的。`web_search` 只需要 `query`：`engine` 为这一次调用指定一个引擎（`multi` 同时查询配置的引擎池），`engines` 选出同时搜索的一组引擎，两者都省略则由宿主按查询的语言与意图路由。`timeRange` 既按时间过滤，也把路由收窄到支持时间的引擎，所以带时间范围的查询可能由另一个引擎回答。`fetch_web_page` 只需要 `url`：应答里带有 `nextCursor`，续读同一页时把它作为 `cursor` 传回（过期的 `cursor` 会被拒绝，不传则从头开始）。`source_search` 还需要 `source`（平台、专业数据集或视频源，目录同[网络搜索与研究](/docs/web-search#tools)）；`weather` 需要 `location`，`research` 需要 `question`。
 
 `webSearchProvider` 决定使用哪个搜索服务：
 
@@ -251,4 +251,4 @@ hanafubuki-agent -C ~/src/app --add-dir ~/src/shared-lib
 
 关闭 `workspace-context` 插件后，模型不再看到这些说明、工作区目录和环境信息。
 
-内置 Web 工具还包括原生平台/专业数据源、天气、研究与缓存查询；`video_search` 与 `free_search_test` 为延迟暴露，通过 `search_tools` 发现。工具目录和配置见[网络搜索与研究](/docs/web-search)。
+内置 Web 工具还包括 `source_search`（平台、数据集与视频源）、天气、研究与缓存查询；`cache_search` 与 `free_search_test` 为延迟暴露，通过 `search_tools` 发现。工具目录和配置见[网络搜索与研究](/docs/web-search)。

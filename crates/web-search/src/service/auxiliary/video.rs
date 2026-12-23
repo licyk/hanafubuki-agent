@@ -38,6 +38,10 @@ pub enum VideoSource {
     Duckduckgo,
 }
 
+impl VideoSource {
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Bing, Self::Duckduckgo];
+}
+
 impl WebSearchService {
     pub async fn search_video(
         &self,

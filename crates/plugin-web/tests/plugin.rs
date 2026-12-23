@@ -87,12 +87,10 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
         names(&tools),
         [
             "cache_search",
-            "domain_search",
             "fetch_web_page",
             "free_search_test",
-            "platform_search",
             "research",
-            "video_search",
+            "source_search",
             "weather",
             "web_search"
         ]
@@ -104,11 +102,11 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
             descriptor.memory_effect,
             AgentMemoryContextEffect::PollutesContribution
         );
-        // The engine probe spends paid-engine quota and the video search is
-        // a niche beside web_search: both are discovered on demand.
+        // The engine probe spends paid-engine quota and the cache search is
+        // a cheap fallback beside research: both are discovered on demand.
         let deferred = matches!(
             descriptor.name.local_name(),
-            "free_search_test" | "video_search"
+            "free_search_test" | "cache_search"
         );
         assert_eq!(
             descriptor.exposure,
@@ -136,12 +134,10 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
         names(&tools),
         [
             "cache_search",
-            "domain_search",
             "fetch_web_page",
             "free_search_test",
-            "platform_search",
             "research",
-            "video_search",
+            "source_search",
             "weather",
             "web_search"
         ]
@@ -189,12 +185,10 @@ async fn an_unusable_searxng_endpoint_costs_only_web_search() {
             names(&tools),
             [
                 "cache_search",
-                "domain_search",
                 "fetch_web_page",
                 "free_search_test",
-                "platform_search",
                 "research",
-                "video_search",
+                "source_search",
                 "weather",
                 "web_search"
             ]

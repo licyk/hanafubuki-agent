@@ -45,8 +45,9 @@ impl ToolGroup {
                 Some(Self::Discovery)
             }
             "web_search" | "advanced_search" | "multi_search" | "fetch_web_page"
-            | "platform_search" | "video_search" | "domain_search" | "weather" | "research"
-            | "cache_search" | "free_search_test" => Some(Self::Web),
+            | "source_search" | "weather" | "research" | "cache_search" | "free_search_test" => {
+                Some(Self::Web)
+            }
             "create_goal" | "get_goal" | "update_goal" => Some(Self::Goals),
             "request_user_input" | "request_user_input_async" => Some(Self::Questions),
             "write_stdin" | "resize_execution" => Some(Self::Terminals),
@@ -326,9 +327,7 @@ fn verb(name: &str) -> String {
         "advanced_search" => "Advanced search",
         "multi_search" => "Multi-engine search",
         "fetch_web_page" => "Fetch page",
-        "platform_search" => "Search platform",
-        "video_search" => "Search videos",
-        "domain_search" => "Search domain",
+        "source_search" => "Search source",
         "weather" => "Check weather",
         "research" => "Research",
         "cache_search" => "Search cache",
