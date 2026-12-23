@@ -19,6 +19,7 @@
 //! as a task of the Agent's runtime and reports back with an
 //! [`AgentReply`].
 
+mod advisor;
 mod agents;
 pub(crate) mod approvals;
 pub mod backend;

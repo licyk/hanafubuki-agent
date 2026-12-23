@@ -41,10 +41,6 @@ fn the_table_keeps_the_presentation_order() {
         names,
         [
             "advisor",
-            "advisor-off",
-            "advisor-manual",
-            "advisor-settings",
-            "advisor-stats",
             "model",
             "effort",
             "providers",
@@ -120,10 +116,6 @@ fn availability_follows_the_spec() {
         during_task,
         [
             "advisor",
-            "advisor-off",
-            "advisor-manual",
-            "advisor-settings",
-            "advisor-stats",
             // A running turn takes the model at its next step.
             "model",
             "effort",
@@ -178,9 +170,6 @@ fn availability_follows_the_spec() {
     assert_eq!(
         needs_session,
         [
-            "advisor",
-            "advisor-off",
-            "advisor-manual",
             "model",
             "effort",
             "mode",
@@ -204,7 +193,6 @@ fn availability_follows_the_spec() {
     assert_eq!(
         inline_args,
         [
-            "advisor-manual",
             "model",
             "effort",
             "providers",

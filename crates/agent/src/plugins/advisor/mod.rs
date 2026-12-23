@@ -154,7 +154,7 @@ impl AdvisorService {
         let opts = self.options.read();
         if opts.primary().is_none() {
             return Err(AgentError::InvalidInput(
-                "Choose an Advisor provider and model in /advisor-settings first".into(),
+                "Choose an Advisor provider and model in /advisor first".into(),
             ));
         }
         let target = match (&opts.executor_provider, &opts.executor_model) {
@@ -175,7 +175,7 @@ impl AdvisorService {
         let options = self.options.read();
         if active && options.primary().is_none() {
             return Err(AgentError::InvalidInput(
-                "Choose an Advisor provider and model in /advisor-settings first".into(),
+                "Choose an Advisor provider and model in /advisor first".into(),
             ));
         }
         if !active {

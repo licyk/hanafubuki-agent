@@ -146,10 +146,6 @@ fn server_aliases_complete_once_per_action_and_respect_reserved_names() {
 fn the_unfiltered_list_is_the_registry_in_order() {
     let expected = vec![
         "advisor",
-        "advisor-off",
-        "advisor-manual",
-        "advisor-settings",
-        "advisor-stats",
         "model",
         "effort",
         "providers",

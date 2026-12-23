@@ -100,10 +100,6 @@ pub(crate) use directory::{choices, settings_pages, Choice};
 type Builtin = (&'static CommandSpec, &'static [&'static PageOverride]);
 const BUILTINS: &[Builtin] = &[
     (&advisor::ADVISOR, &[]),
-    (&advisor::OFF, &[]),
-    (&advisor::MANUAL, &[]),
-    (&advisor::SETTINGS, &[]),
-    (&advisor::STATS, &[]),
     (&model::MODEL, &[&model::OVERRIDES_PAGE]),
     (&effort::EFFORT, &[]),
     (
@@ -319,7 +315,7 @@ pub(crate) fn session_reply_command(reply: &SessionReply) -> Option<&'static Com
         | SessionReply::ExportedText(_)
         | SessionReply::ExportedFile(_) => &export::EXPORT,
         SessionReply::LastAnswer(_) | SessionReply::CopyAnswer(_) => &copy::COPY,
-        SessionReply::AdvisorStats(_) => &advisor::STATS,
+        SessionReply::AdvisorMenu(_) | SessionReply::AdvisorStats(_) => &advisor::ADVISOR,
         SessionReply::Endpoint(_) => &remote::REMOTE,
         SessionReply::AdvisorMessage(_) => &advisor::ADVISOR,
         SessionReply::Recap(_) => &recap::RECAP,
@@ -364,15 +360,10 @@ pub(crate) fn on_session_reply(context: &mut CommandContext<'_>, reply: SessionR
             )),
         },
         SessionReply::LastAnswer(answer) => copy::on_reply(context, answer),
-        SessionReply::AdvisorStats(s) => {
-            context.show_result(history_cell::PlainHistoryCell::new(vec![
-                format!("{} retained outcomes", s.total).into(),
-                format!("Adoption: {}", serde_json::json!(s.adoption)).into(),
-                format!("Validation: {}", serde_json::json!(s.validation)).into(),
-                format!("Unreadable records: {}", s.malformed).into(),
-            ]))
-        }
-        SessionReply::Endpoint(text) | SessionReply::AdvisorMessage(text) => {
+        SessionReply::AdvisorMenu(_)
+        | SessionReply::AdvisorStats(_)
+        | SessionReply::AdvisorMessage(_) => advisor::on_reply(context, reply),
+        SessionReply::Endpoint(text) => {
             context.show_result(history_cell::new_info_event(text, None))
         }
         SessionReply::Recap(recap) => recap::on_reply(context, recap),

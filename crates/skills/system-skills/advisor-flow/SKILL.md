@@ -5,7 +5,7 @@ description: Use when the user requests an Advisor second opinion or asks how to
 
 # Advisor consultations
 
-The user selects the Advisor provider and model in the shared settings catalog. In the terminal, `/advisor-settings` opens those settings, `/advisor` activates the workflow and `/advisor-off` deactivates it. A user can also run `/advisor-manual [question]` for one consultation while the workflow is inactive.
+The user selects the Advisor provider and model in the shared settings catalog. In the terminal, `/advisor` opens the Advisor menu: **Configure Advisor…** opens those settings, **Enable Advisor** activates the workflow, **Disable Advisor** deactivates it, and **Ask the Advisor a question…** asks one consultation while the workflow is inactive.
 
 Standalone settings are stored under `[pluginOptions.advisor]` in your `config.toml`. Run `hanafubuki-agent config path` to locate it.
 

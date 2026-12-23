@@ -1303,9 +1303,9 @@ Turn it off with `tui.checkForUpdates = false` ([Configuration reference](/docs/
 
 ## Ask an Advisor [#advisor]
 
-Open `/advisor-settings` (also `/advisor-models`) to configure the reviewer, fallback or pinned executor. For each, choose a provider, then search its model list or enter a model ID manually. Each selection saves to its corresponding Advisor setting. Run `/advisor-manual Is the proposed fix sufficient?` for one answer in the transcript. Run `/advisor` to give the executor ongoing access. Use `/advisor-off` to withdraw access and clear a repeated-tool block. Session activation applies to the current conversation. Persistent activation also applies to subsequent conversations.
+Run `/advisor` to open the Advisor menu: its status (active or inactive, consultations and optional limit) above its actions. **Configure Advisor…** opens the settings for the reviewer, fallback or pinned executor; for each, choose a provider, then search its model list or enter a model ID manually. Each selection saves to its corresponding Advisor setting. **Ask the Advisor a question…** asks one question, answered in the transcript. **Enable Advisor** gives the executor ongoing access; **Disable Advisor** withdraws it and clears a repeated-tool block. Session activation applies to the current conversation. Persistent activation also applies to subsequent conversations.
 
-When outcome recording is enabled, `/advisor-stats` reports adoption and validation counts in the retained local records.
+When outcome recording is enabled, **Outcome statistics** in the `/advisor` menu reports adoption and validation counts in the retained local records.
 
 Use `/status` for the current session's activation and consultation count. Add the `advisor` item in `/statusline` to keep the count and optional limit in the footer. The manual reply displays token usage when the provider reports it. Providers that omit usage or pricing leave those figures unknown.
 

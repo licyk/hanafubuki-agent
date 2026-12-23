@@ -494,7 +494,7 @@ impl AppServer {
         to_value(self.agent.advisor_session_status(session_id))
     }
 
-    /// The advisor's retained outcomes, which `/advisor stats` writes out.
+    /// The advisor's retained outcomes, which the `/advisor` menu reports.
     pub(super) async fn advisor_stats(&mut self) -> Result<Value, RpcError> {
         let stats = self
             .agent

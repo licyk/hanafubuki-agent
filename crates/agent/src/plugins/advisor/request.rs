@@ -54,7 +54,7 @@ impl AdvisorService {
         let opts = self.options.read().clone();
         let (provider, model) = opts.primary().ok_or_else(|| {
             AgentError::InvalidInput(
-                "Choose an Advisor provider and model in /advisor-settings first".into(),
+                "Choose an Advisor provider and model in /advisor first".into(),
             )
         })?;
         let (executor, mut history, root, scope) =

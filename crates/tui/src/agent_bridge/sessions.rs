@@ -48,6 +48,8 @@ pub(crate) enum SessionCall {
     LastAnswer,
     CopyAnswer,
     Recap,
+    /// `/advisor`: the session's status and the menu's actions.
+    AdvisorMenu,
     AdvisorManual(String),
     AdvisorStats,
     AdvisorActive(bool),
@@ -118,6 +120,7 @@ pub(crate) enum SessionReply {
     LastAnswer(Option<String>),
     CopyAnswer(Option<String>),
     Recap(AgentRecap),
+    AdvisorMenu(Option<hanafubuki_agent_client_types::AdvisorSessionStatus>),
     AdvisorMessage(String),
     AdvisorStats(hanafubuki_agent_client_types::AdvisorStats),
     Endpoint(String),
@@ -197,10 +200,10 @@ impl SessionCall {
             Self::ExportPath | Self::Export(_) => "export",
             Self::LastAnswer | Self::CopyAnswer => "copy",
             Self::Recap => "recap",
-            Self::AdvisorStats => "advisor-stats",
-            Self::AdvisorManual(_) => "advisor-manual",
-            Self::AdvisorActive(true) => "advisor",
-            Self::AdvisorActive(false) => "advisor-off",
+            Self::AdvisorMenu
+            | Self::AdvisorManual(_)
+            | Self::AdvisorStats
+            | Self::AdvisorActive(_) => "advisor",
             Self::Compression { .. } => "compression",
             Self::Terminals => "ps",
             Self::StopTerminals => "stop",
@@ -232,52 +235,6 @@ impl SessionReply {
 }
 
 impl AgentBridge {
-    fn consult_advisor(&self, question: String) -> Result<Option<TurnUpdate>, String> {
-        let id = self.current_id()?;
-        let backend = self.backend.clone();
-        self.spawn_session_call("advisor-manual", async move {
-            let answer = backend
-                .consult_advisor(id, question)
-                .await
-                .map_err(|e| e.to_string())?;
-            let usage = answer
-                .usage
-                .as_ref()
-                .map(|u| format!(" · {} in / {} out", u.input_tokens, u.output_tokens))
-                .unwrap_or_default();
-            let scout = answer
-                .scout_usage
-                .as_ref()
-                .map(|u| format!(" · Scout {} in / {} out", u.input_tokens, u.output_tokens))
-                .unwrap_or_default();
-            Ok(SessionReply::AdvisorMessage(format!(
-                "Advisor ({}/{}){usage}{scout}\n{}",
-                answer.provider, answer.model, answer.text
-            )))
-        });
-        Ok(None)
-    }
-
-    fn activate_advisor(&self, active: bool) -> Result<Option<TurnUpdate>, String> {
-        let id = self.current_id()?;
-        let backend = self.backend.clone();
-        self.spawn_session_call(if active { "advisor" } else { "advisor-off" }, async move {
-            backend
-                .set_advisor_active(id, active)
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(SessionReply::AdvisorMessage(
-                if active {
-                    "Advisor activated."
-                } else {
-                    "Advisor deactivated."
-                }
-                .into(),
-            ))
-        });
-        Ok(None)
-    }
-
     pub(super) fn session_call(&mut self, call: SessionCall) -> Option<TurnUpdate> {
         let command = call.command();
         let rename = match &call {
@@ -296,6 +253,10 @@ impl AgentBridge {
     /// back as a reply.
     fn run_session_call(&mut self, call: SessionCall) -> Result<Option<TurnUpdate>, String> {
         let update = match call {
+            SessionCall::AdvisorMenu
+            | SessionCall::AdvisorStats
+            | SessionCall::AdvisorManual(_)
+            | SessionCall::AdvisorActive(_) => return self.advisor_call(call),
             SessionCall::RenamePrompt => {
                 let session = self.current()?;
                 let title = session.title.map(|title| title.value);
@@ -387,16 +348,6 @@ impl AgentBridge {
                 });
                 return Ok(None);
             }
-            SessionCall::AdvisorStats => {
-                let backend = self.backend.clone();
-                self.spawn_session_call("advisor-stats", async move {
-                    let s = backend.advisor_stats().await?;
-                    Ok(SessionReply::AdvisorStats(s))
-                });
-                return Ok(None);
-            }
-            SessionCall::AdvisorManual(question) => return self.consult_advisor(question),
-            SessionCall::AdvisorActive(active) => return self.activate_advisor(active),
             SessionCall::Remote(url) => return Ok(self.remote(url)),
             SessionCall::Recap => {
                 let session_id = self.current_id()?;

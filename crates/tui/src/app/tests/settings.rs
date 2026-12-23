@@ -705,7 +705,19 @@ fn advisor_model_pickers_write_only_their_own_settings() {
             &second.base_url,
         )
     });
-    harness.type_and_submit("/advisor-settings");
+    harness.type_and_submit("/advisor");
+    harness.pump_until_screen_shows("Configure Advisor…");
+    for _ in 0..8 {
+        let screen = harness.screen();
+        if screen
+            .lines()
+            .any(|line| line.trim_start().starts_with("› Configure Advisor"))
+        {
+            break;
+        }
+        harness.key(KeyCode::Down);
+    }
+    harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Share status only");
     for (provider, model, model_key) in [
         (

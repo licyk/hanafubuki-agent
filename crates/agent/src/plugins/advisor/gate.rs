@@ -150,7 +150,7 @@ impl ToolLifecycleHook for Gate {
                 }
                 Failure::BlockTool => Ok(PreToolUseDecision::Deny { reason }),
                 Failure::BlockSession => {
-                    let reason = format!("{reason} (Use /advisor-off to clear the session block.)");
+                    let reason = format!("{reason} (Use /advisor to disable the Advisor and clear the session block.)");
                     state.blocked = Some(reason.clone());
                     Ok(PreToolUseDecision::Deny { reason })
                 }
