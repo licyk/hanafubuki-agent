@@ -22,7 +22,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Derived from dsh-free-search 6ab5168 (MIT), platform_search.
+// Derived from dsh-free-search 6ab5168 (MIT), native platform APIs.
 use super::{decode, plain, source, wire::Items, SourceResponse};
 use crate::{WebSearchError, WebSearchService};
 use hanafubuki_agent_foundation::cancellation::CancellationToken;
