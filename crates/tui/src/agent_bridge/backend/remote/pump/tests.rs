@@ -106,6 +106,8 @@ async fn a_catalog_change_does_not_hold_up_following_session_events() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn out_of_order_live_notifications_deliver_the_journal_once_in_commit_order() {
     let (remote, mut peer, events) = connected().await;
+    // The session this interface follows: one it resumed.
+    remote.service.drive(1);
     peer.notify(39);
     peer.notify(41);
     peer.notify(40);
@@ -132,6 +134,48 @@ async fn out_of_order_live_notifications_deliver_the_journal_once_in_commit_orde
         assert_eq!(event.session_id, local);
         assert_eq!(event.sequence.value(), expected);
     }
+}
+
+/// A sub-agent's session is never resumed by this interface; its events are
+/// sparse (a start and an end), with journal sequences skipped in between.
+/// That is no gap to fill: the pump hands its events on and never asks the
+/// peer for `session/events` (which the peer refuses an unsubscribed session).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_subagents_sparse_events_do_not_ask_the_peer_for_the_journal() {
+    let (remote, mut peer, events) = connected().await;
+    remote.service.drive(1);
+    // A sub-agent's session, followed through the session this interface
+    // resumed rather than resumed itself: its start is sequence 1 and its
+    // end skips the journal to sequence 30, the way a sub-agent's sparse
+    // forward is.
+    let notify = |session: u64, sequence: u64| {
+        peer.send(json!({
+            "jsonrpc": "2.0",
+            "method": method::METHOD_SESSION_EVENT,
+            "params": {"sessionId": session, "event": {
+                "sessionId": session, "turnId": 1, "generation": 1, "sequence": sequence,
+                "kind": {"type": "sampling_started", "step": sequence},
+            }},
+        }));
+    };
+    notify(2, 1);
+    let AppEvent::Agent(started) = next(&events) else {
+        panic!("expected the start event");
+    };
+    assert_eq!(started.session_id, remote.local_id(2));
+    assert_eq!(started.sequence.value(), 1);
+    notify(2, 30);
+    let AppEvent::Agent(ended) = next(&events) else {
+        panic!("expected the end event");
+    };
+    assert_eq!(ended.session_id, remote.local_id(2));
+    assert_eq!(ended.sequence.value(), 30);
+    // The gap is no gap: no `session/events` request was sent for session 2.
+    assert!(
+        tokio::time::timeout(Duration::from_millis(100), peer.receive())
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -518,6 +518,12 @@ impl RemoteAgentService {
             .collect()
     }
 
+    /// Whether this client drives `session_id`: one it resumed, which a
+    /// reconnect takes back over.
+    pub fn drives(&self, session_id: u64) -> bool {
+        self.channels.driven.lock().drives(session_id)
+    }
+
     /// Takes back the sessions this client was driving, after a drop.
     ///
     /// The peer kept running them: its turns did not stop because this side

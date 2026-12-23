@@ -7,15 +7,33 @@ use super::*;
 
 impl AppServer {
     /// The session a connection follows: it subscribes, so it reads the
-    /// session's events and status.
+    /// session's events and status; a sub-agent's session it follows too,
+    /// through the root of its tree, though it never resumed the sub-agent.
     pub(super) fn subscribed(&self, session_id: u64) -> Result<AgentSessionId, RpcError> {
-        if !self.routes.subscribes(session_id, self.connection) {
+        if !self.routes.subscribes(session_id, self.connection)
+            && !self.follows_through_root(session_id)
+        {
             return Err(RpcError::invalid_params(
                 "sessionId",
                 format!("this connection does not follow session {session_id}"),
             ));
         }
         Ok(AgentSessionId::new(session_id))
+    }
+
+    /// Whether this connection subscribes to the root of `session_id`'s
+    /// tree: a sub-agent's session is followed by whoever follows its root.
+    fn follows_through_root(&self, session_id: u64) -> bool {
+        let mut session = AgentSessionId::new(session_id);
+        while let Some(parent) = self
+            .agent
+            .snapshot(session)
+            .ok()
+            .and_then(|snapshot| snapshot.parent_session_id)
+        {
+            session = parent;
+        }
+        session.value() != session_id && self.routes.subscribes(session.value(), self.connection)
     }
 
     /// The session a connection may write to: it subscribes, and in

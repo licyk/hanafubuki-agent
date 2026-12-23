@@ -27,6 +27,11 @@ impl Driven {
         self.sessions.iter().map(|(id, at)| (*id, *at)).collect()
     }
 
+    /// Whether this client drives `session_id`.
+    pub(crate) fn drives(&self, session_id: u64) -> bool {
+        self.sessions.contains_key(&session_id)
+    }
+
     /// Moves the session on to `sequence`, which it has now been handed on
     /// through.
     pub(crate) fn advance(&mut self, session_id: u64, sequence: u64) {

@@ -150,10 +150,15 @@ impl Journal {
             pending.events.insert(event.sequence.value(), event);
             return;
         }
-        if self
-            .consumed
-            .get(&peer)
-            .is_some_and(|last| event.sequence.value() > last.saturating_add(1))
+        // A sub-agent's session is never resumed by this interface, so the
+        // peer does not hold its events for a replay (`session/events`
+        // refuses it): its sparse forwarded events may skip journal
+        // sequences, and there is no gap to fill.
+        if remote.service.drives(peer)
+            && self
+                .consumed
+                .get(&peer)
+                .is_some_and(|last| event.sequence.value() > last.saturating_add(1))
         {
             catch_up(remote, peer, &mut self.consumed, send).await;
             if event.sequence.value() > self.consumed[&peer].saturating_add(1) {

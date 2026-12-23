@@ -669,3 +669,61 @@ async fn trajectory_reads_follow_control_and_reject_invisible_detail_keys() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+/// A connection that resumed a session follows the sub-agents of its tree
+/// without resuming each: `session/events` on a sub-agent's session answers,
+/// though the follow window that the child's events opened is closed once it
+/// finished. A session outside the tree is still refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_follows_a_finished_subagent_through_its_root() {
+    use hanafubuki_agent::{AgentSubagentState, AgentTaskView};
+    use hanafubuki_agent_app_server_protocol::{
+        method::METHOD_BACKGROUND_TASK_VIEW, payload::SessionIdParams,
+    };
+    let assignment =
+        serde_json::json!({"task_name":"counter","message":"Count the files.","fork_turns":"none"})
+            .to_string();
+    let server = serve_responses(
+        "follow-child",
+        vec![
+            (
+                hanafubuki_agent::test_support::tool_calls_events(&[
+                    ("spawn", "spawn_agent", &assignment),
+                    ("wait", "wait_agent", r#"{"timeout_ms":20000}"#),
+                ]),
+                Duration::ZERO,
+            ),
+            (assistant_events("Twelve files."), Duration::ZERO),
+            (assistant_events("The count is twelve."), Duration::ZERO),
+        ],
+    )
+    .await;
+    let first = client(server.address);
+    first.connect().await.unwrap();
+    let root = first.create_session(None, None).await.unwrap();
+    drive(&first, root, "Delegate the file count.").await;
+    let view: AgentTaskView = first
+        .request(
+            METHOD_BACKGROUND_TASK_VIEW,
+            &SessionIdParams { session_id: root },
+        )
+        .await
+        .unwrap();
+    let child = &view.tasks.agents[0];
+    assert_eq!(child.status, AgentSubagentState::Idle);
+    assert_eq!(child.parent_session_id.value(), root);
+    // The root is what this connection resumed; the child never was.
+    assert!(first.events(child.session_id.value(), None).await.is_ok());
+    let stranger = client(server.address);
+    stranger.connect().await.unwrap();
+    let foreign = stranger.create_session(None, None).await.unwrap();
+    assert!(first
+        .events(foreign, None)
+        .await
+        .unwrap_err()
+        .contains("does not follow"));
+    first.disconnect();
+    stranger.disconnect();
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}
