@@ -553,6 +553,22 @@ fn the_shortcuts_cut_to_the_height_keep_the_keymap_footer() {
 }
 
 #[test]
+fn the_shortcut_footer_is_drawn_once_while_the_list_scrolls() {
+    let props = FooterProps {
+        shortcut_scroll: 12,
+        ..overlay()
+    };
+    let shown = rows(props, 50, 8).join("\n");
+    assert_eq!(
+        shown
+            .matches("esc close · ↑/↓ scroll · /keymap customize")
+            .count(),
+        1
+    );
+    assert!(shown.ends_with("esc close · ↑/↓ scroll · /keymap customize"));
+}
+
+#[test]
 fn narrow_shortcut_help_keeps_the_sidebar_entry_in_view() {
     install(&[("global", "leader", &["ctrl-q"])]);
     let shown = rows(overlay(), 32, 6).join(" ");
@@ -713,10 +729,7 @@ fn guide_keys_follow_chords_extensions_and_the_current_layer() {
     );
     assert!(!shifted.contains("Change mode"), "{shifted}");
     let short = rows(props, 140, 7).join(" ");
-    assert!(
-        short.contains("Keyboard unavailable") && short.contains("esc close"),
-        "{short}"
-    );
+    assert!(short.contains("esc close"), "{short}");
     let narrow = overlay_text(props, 55);
     assert!(
         narrow.contains("Change mode") && !narrow.contains("┌─"),

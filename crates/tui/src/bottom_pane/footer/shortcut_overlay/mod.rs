@@ -351,7 +351,9 @@ pub(super) fn keyboard_fits_width(width: u16) -> bool {
 }
 
 pub(super) fn lines(props: &FooterProps, width: u16) -> Vec<Line<'static>> {
-    guide_lines(props, width, usize::MAX).lines
+    let mut guide = guide_lines(props, width);
+    guide.stack(footer_lines(usize::from(width), props.second_conversation));
+    guide.lines
 }
 
 fn add_hint(title: &mut Footer<FooterTarget>, key: Option<KeyBinding>, action: &str, width: u16) {
@@ -363,11 +365,10 @@ fn add_hint(title: &mut Footer<FooterTarget>, key: Option<KeyBinding>, action: &
     }
 }
 
-fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Footer<FooterTarget> {
+fn guide_lines(props: &FooterProps, width: u16) -> Footer<FooterTarget> {
     let view = props.shortcut_view;
     let width_usize = usize::from(width.max(1));
     let mut heading = Line::from("Keyboard shortcuts".bold());
-    let footer = footer_lines(width_usize, props.second_conversation);
     let groups = bindings(props);
     let keys = ShortcutGuideKeys::current(props.vim.is_some());
 
@@ -451,10 +452,7 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Footer<FooterT
                     .lines
                     .push(Line::from("No shortcuts in this layer".dim()));
             }
-            if result.lines.len() + footer.lines.len() <= height {
-                result.stack(footer);
-                return result;
-            }
+            return result;
         }
     }
 
@@ -513,7 +511,6 @@ fn guide_lines(props: &FooterProps, width: u16, height: usize) -> Footer<FooterT
         width_usize,
     ));
     result.lines.push(Line::default());
-    result.stack(footer);
     result
 }
 
@@ -528,10 +525,10 @@ pub(super) fn render(
     if area.is_empty() {
         return;
     }
-    let mut guide = guide_lines(props, area.width, area.height.into());
+    let mut guide = guide_lines(props, area.width);
+    let mut footer = footer_lines(usize::from(area.width), props.second_conversation);
     let height = usize::from(area.height);
-    if guide.lines.len() > height {
-        let mut footer = footer_lines(usize::from(area.width), props.second_conversation);
+    if guide.lines.len() + footer.lines.len() > height {
         footer.truncate(height);
         let body_height = height.saturating_sub(footer.lines.len());
         let total = guide.lines.len();
@@ -569,8 +566,8 @@ pub(super) fn render(
                 guide.lines.push(line);
             }
         }
-        guide.stack(footer);
     }
+    guide.stack(footer);
     let mut lines = std::mem::take(&mut guide.lines);
     props.hits.replace(guide.into_hits(area));
     let footer = goal

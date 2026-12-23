@@ -40,11 +40,12 @@ pub(crate) enum Overlay {
 impl Overlay {
     /// A pager whose lines are laid out for the width they are drawn at,
     /// so a wide screen gets columns a narrow one cannot.
-    pub(crate) fn new_static(
+    pub(crate) fn new_static_with_footer(
         lines: impl Fn(u16) -> Vec<Line<'static>> + Send + Sync + 'static,
         title: String,
+        footer: impl Fn(u16) -> Footer<KeyBinding> + Send + Sync + 'static,
     ) -> Self {
-        Self::Static(StaticOverlay::with_layout(Box::new(lines), title))
+        Self::Static(StaticOverlay::with_layout(Box::new(lines), title).with_footer(footer))
     }
 
     /// Draws the overlay; where the cursor goes, when it shows one.
@@ -328,6 +329,7 @@ impl Renderable for CachedRenderable {
 pub(crate) struct StaticOverlay {
     view: PagerView,
     controls: Vec<(Rect, KeyBinding)>,
+    footer: Option<Box<dyn Fn(u16) -> Footer<KeyBinding> + Send + Sync>>,
     pub(super) press: Press<KeyBinding>,
     is_done: bool,
 }
@@ -368,25 +370,38 @@ impl StaticOverlay {
                 0,
             ),
             controls: vec![],
+            footer: None,
             press: Press::default(),
             is_done: false,
         }
     }
 
+    pub(crate) fn with_footer(
+        mut self,
+        footer: impl Fn(u16) -> Footer<KeyBinding> + Send + Sync + 'static,
+    ) -> Self {
+        self.footer = Some(Box::new(footer));
+        self
+    }
+
     pub(crate) fn render(&mut self, area: Rect, buf: &mut Buffer) {
-        let mut hints = pager_hints();
-        hints.push(Hint::keys(
-            [("esc", key_hint::plain(KeyCode::Esc))],
-            "close help",
-            9,
-        ));
-        let footer = Footer::fit_keys(
-            hints,
-            area.width,
-            area.height
-                .saturating_sub(1)
-                .max(u16::from(area.height > 0)),
-        );
+        let footer = if let Some(footer) = &self.footer {
+            footer(area.width)
+        } else {
+            let mut hints = pager_hints();
+            hints.push(Hint::keys(
+                [("esc", key_hint::plain(KeyCode::Esc))],
+                "close help",
+                9,
+            ));
+            Footer::fit_keys(
+                hints,
+                area.width,
+                area.height
+                    .saturating_sub(1)
+                    .max(u16::from(area.height > 0)),
+            )
+        };
         let height = footer.height();
         let body = Rect {
             height: area.height - height,

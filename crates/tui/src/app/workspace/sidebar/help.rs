@@ -1,20 +1,41 @@
 //! Keyboard and pointer reference for the sidebar's chooser, tabs and readers.
 
+use ratatui::crossterm::event::KeyCode;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
 
+use crate::footer_hint::{Footer, Hint};
+use crate::key_hint;
 use crate::keymap::{self, Action, Binding};
 use crate::pager_overlay::Overlay;
 use crate::shortcut_help::{self, Group, Shortcut};
 
 pub(super) fn overlay() -> Overlay {
-    Overlay::new_static(
+    Overlay::new_static_with_footer(
         |width| {
             let mut lines = vec![Line::from("Sidebar shortcuts".bold()), Line::default()];
             lines.extend(shortcut_help::group_lines(&groups(), width));
             lines
         },
         "Sidebar help".to_owned(),
+        |width| {
+            Footer::fit_keys(
+                vec![
+                    Hint::key("esc", "close help", Some(key_hint::plain(KeyCode::Esc)), 9)
+                        .grouped(),
+                    Hint::keys(
+                        [
+                            ("↑", key_hint::plain(KeyCode::Up)),
+                            ("↓", key_hint::plain(KeyCode::Down)),
+                        ],
+                        "scroll",
+                        6,
+                    ),
+                ],
+                width,
+                u16::MAX,
+            )
+        },
     )
 }
 
@@ -314,4 +335,24 @@ fn closing_group() -> Group {
         ),
     ]);
     group
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+
+    #[test]
+    fn the_sidebar_help_keeps_its_footer_at_the_bottom() {
+        let mut overlay = overlay();
+        let area = Rect::new(0, 0, 80, 12);
+        let mut buf = Buffer::empty(area);
+        overlay.render(area, &mut buf);
+        let bottom = (0..area.width)
+            .map(|x| buf[(x, area.y + area.height - 1)].symbol())
+            .collect::<String>();
+        assert!(bottom.contains("esc close help"), "{bottom}");
+        assert!(bottom.contains("↑/↓ scroll"), "{bottom}");
+    }
 }
