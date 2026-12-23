@@ -91,6 +91,9 @@ pub(crate) fn run(
             return Err(Failure::usage("no remote endpoint is configured"))
         }
         Some("configured") => Some(profile.url.clone()),
+        Some(name) if profile.names_server(name) => {
+            profile.endpoint_named(name).map(|named| named.url.clone())
+        }
         other => other.map(str::to_owned),
     };
     hanafubuki_agent::startup_timings::mark("configuration");
@@ -119,7 +122,9 @@ pub(crate) fn run(
         )
         .map(|(config, _)| config)
     });
-    let remote = endpoint.as_ref().map(|url| profile.for_endpoint(url, true));
+    let remote = endpoint
+        .as_ref()
+        .map(|url| profile.resolve_endpoint(url, true));
     let args = global.clone();
     let target_path = executable.clone();
     let io =

@@ -39,14 +39,23 @@ impl InputTarget {
 }
 
 impl AgentBridge {
+    /// The names of the configured servers, for `/remote`'s completion.
+    pub(crate) fn remote_server_names(&self) -> Vec<String> {
+        self.connection_profile
+            .server_names()
+            .map(str::to_owned)
+            .collect()
+    }
+
     pub(crate) fn input_target(&self) -> InputTarget {
         self.session_id
             .map(InputTarget::Session)
             .unwrap_or_else(|| InputTarget::Welcome(self.active_endpoint.clone()))
     }
 
-    /// Drives the peer `url` names, or this machine's Agent again for
-    /// `local`; with no argument, says which Agent is being driven.
+    /// Drives the peer `url` names — a configured server's name, or an
+    /// endpoint — or this machine's Agent again for `local`; with no
+    /// argument, says which Agent is being driven.
     pub(super) fn remote(&mut self, url: Option<String>) -> Option<TurnUpdate> {
         let Some(url) = url else {
             return Some(TurnUpdate::Session(super::SessionReply::Endpoint(format!(
@@ -55,7 +64,17 @@ impl AgentBridge {
             ))));
         };
         let url = url.trim();
-        let target = (url != "local").then(|| url.to_owned());
+        let (target, named) = match url {
+            "local" => (None, None),
+            name if self.connection_profile.names_server(name) => {
+                let endpoint = self
+                    .connection_profile
+                    .endpoint_named(name)
+                    .map(|endpoint| endpoint.url.clone());
+                (endpoint, Some(name.to_owned()))
+            }
+            other => (Some(other.to_owned()), None),
+        };
         if self.active_endpoint == target && self.backend.stopped_reason().is_none() {
             return Some(TurnUpdate::Session(super::SessionReply::Endpoint(format!(
                 "driving {}",
@@ -79,9 +98,12 @@ impl AgentBridge {
                     backend.reconnect().await?;
                     return Ok::<_, String>(backend);
                 }
-                let config = match &target {
-                    Some(url) => profile.for_endpoint(url, false),
-                    None => {
+                let config = match (&target, &named) {
+                    (Some(_), Some(name)) => profile
+                        .endpoint_named(name)
+                        .ok_or_else(|| format!("no server is configured as `{name}`"))?,
+                    (Some(url), None) => profile.for_endpoint(url, false),
+                    (None, _) => {
                         let launch = launcher.ok_or("this host has no local daemon")?;
                         tokio::task::spawn_blocking(move || launch())
                             .await
@@ -326,7 +348,13 @@ impl AgentBridge {
     }
     pub(crate) fn exit_session(&self, id: AgentSessionId) -> Result<crate::TuiExitSession, String> {
         let endpoint = self.active_endpoint.as_deref().map(|endpoint| {
-            if endpoint == self.connection_profile.url {
+            if let Some(name) = self.connection_profile.server_names().find(|name| {
+                self.connection_profile
+                    .endpoint_named(name)
+                    .is_some_and(|named| named.url == endpoint)
+            }) {
+                name.to_owned()
+            } else if endpoint == self.connection_profile.url {
                 "configured".into()
             } else if let Ok(mut url) = url::Url::parse(endpoint) {
                 url.set_query(None);

@@ -24,8 +24,9 @@ use crate::resume_picker::ArchiveRequest;
 /// What the session commands ask of the Agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SessionCall {
-    /// `/remote [url]`: drive the Agent another installation serves, or with
-    /// no argument say which one this interface is driving and stop.
+    /// `/remote [url|name]`: drive the Agent another installation serves (a
+    /// URL or a configured server's name), or with no argument say which
+    /// one this interface is driving and stop.
     Remote(Option<String>),
     /// `/rename`'s prompt: the current title at once, then a suggestion.
     RenamePrompt,

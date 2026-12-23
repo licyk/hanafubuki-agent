@@ -37,6 +37,10 @@ The mode changes only where the client dials; every frame is identical in all fo
 
 **`relay`.** The client dials the relay exactly as it would dial the peer; the relay pairs that connection with a backend one and moves whole lines between them, reading no method name. The client's token is the relay's, and the backend's credential never reaches it. A relay is the one mode reachable from outside a private network, so it is a deployment's own component and requires both a token and a connection bound by default.
 
+## Named servers [#servers]
+
+`[pluginOptions.remote.servers.<name>]` holds any number of named endpoints — each with its own `mode`, `url`, `token` and `tunnel*` keys — and `/remote <name>` (or `--connect <name>`) switches to one. `local` is always accepted and means this machine's daemon. A name is never an endpoint spelling: an argument containing `/` or starting with `tunnel:` is read as a URL or socket path, as before. A named server does not inherit the top-level `[pluginOptions.remote]` values, so changing the default endpoint cannot redirect a name. `hanafubuki-agent remote --server NAME` drives a named server from the command line.
+
 ## What the client does [#client]
 
 To implement a proposal, use the snapshot’s `implementablePlan` as `messageId` and send the same snapshot’s `sessionId` (the snapshot field `id`), `generation` and `revision` to `session/implement-plan`. Choose `target: "current"` or `target: "fresh"`. Track the returned session and turn through the ordinary event stream. If admission fails after creating a fresh session, the error identifies it in `data.sessionId`.

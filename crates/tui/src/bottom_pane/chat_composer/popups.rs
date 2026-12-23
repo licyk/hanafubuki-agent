@@ -177,7 +177,11 @@ impl ChatComposer {
         let selected = popup.selected_item()?;
         if let Some(argument) = &popup.argument {
             if tab {
-                let current = commands::argument_at(self.textarea.text(), self.textarea.cursor());
+                let current = commands::argument_at(
+                    self.textarea.text(),
+                    self.textarea.cursor(),
+                    &self.remote_servers,
+                );
                 if current.as_ref() == Some(argument) && argument.command.is_current() {
                     let start = argument.range.start;
                     self.textarea
@@ -223,7 +227,13 @@ impl ChatComposer {
         if !tab || (selected.command.name == "skills" && args.is_empty()) {
             return Completion::Run { complete: !exact };
         }
-        if !exact || (end == text.len() && !selected.command.first_argument_choices().is_empty()) {
+        if !exact
+            || (end == text.len()
+                && !selected
+                    .command
+                    .argument_choices(&self.remote_servers)
+                    .is_empty())
+        {
             Completion::Insert
         } else if self.is_task_running || self.is_compacting {
             Completion::Queue
@@ -379,7 +389,7 @@ impl ChatComposer {
         let text = self.textarea.text();
         let can_show = allow && is_command && !self.history.should_handle_navigation(text, cursor);
         let argument = can_show
-            .then(|| commands::argument_at(text, cursor))
+            .then(|| commands::argument_at(text, cursor, &self.remote_servers))
             .flatten()
             .filter(|arg| self.command_allowed(&arg.command.name));
         let token_end = argument.as_ref().map_or(end, |arg| arg.range.end);

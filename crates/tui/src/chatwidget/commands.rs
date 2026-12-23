@@ -271,6 +271,11 @@ impl ChatWidget {
         self.bottom_pane.set_windows_setup(supported);
     }
 
+    /// The configured servers `/remote` may switch to, by name.
+    pub(crate) fn set_remote_servers(&mut self, servers: Vec<String>) {
+        self.bottom_pane.set_remote_servers(servers);
+    }
+
     pub(crate) fn reap_failed_views(&mut self) {
         for failure in self.bottom_pane.take_view_failures() {
             self.command_failed(failure.command, &failure.message);

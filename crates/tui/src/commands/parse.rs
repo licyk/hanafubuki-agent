@@ -65,6 +65,21 @@ impl Choice {
             _ => &[],
         }
     }
+
+    /// The choices the first argument of this command takes: the static
+    /// ones above, and for `/remote` what this connection can switch to —
+    /// `local`, then every named server in the configuration.
+    pub(crate) fn argument_choices(&self, remote_servers: &[String]) -> Vec<String> {
+        if self.name == "remote" && matches!(self.target, super::directory::Target::Builtin) {
+            return std::iter::once("local".to_string())
+                .chain(remote_servers.iter().cloned())
+                .collect();
+        }
+        self.first_argument_choices()
+            .iter()
+            .map(|value| (*value).to_string())
+            .collect()
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -72,9 +87,15 @@ pub(crate) struct Argument {
     pub(crate) command: Arc<Choice>,
     pub(crate) range: std::ops::Range<usize>,
     pub(crate) word: String,
+    /// The choices this argument can take, as the connection stands now.
+    pub(crate) choices: Vec<String>,
 }
 
-pub(crate) fn argument_at(text: &str, cursor: usize) -> Option<Argument> {
+pub(crate) fn argument_at(
+    text: &str,
+    cursor: usize,
+    remote_servers: &[String],
+) -> Option<Argument> {
     let (name, args) = slash_name(text)?;
     let start = text.len() - args.len();
     let end = start + args.find(char::is_whitespace).unwrap_or(args.len());
@@ -86,13 +107,16 @@ pub(crate) fn argument_at(text: &str, cursor: usize) -> Option<Argument> {
         .find(|c| c.names().any(|n| n == name))
         .cloned()?;
     let word = &text[start..end];
-    let choices = command.first_argument_choices();
-    if choices.contains(&word) || !choices.iter().any(|value| value.starts_with(word)) {
+    let choices = command.argument_choices(remote_servers);
+    if choices.iter().any(|value| value == word)
+        || !choices.iter().any(|value| value.starts_with(word))
+    {
         return None;
     }
     Some(Argument {
         command,
         range: start..end,
         word: word.into(),
+        choices,
     })
 }

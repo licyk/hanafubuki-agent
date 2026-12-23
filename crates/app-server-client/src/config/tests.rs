@@ -172,3 +172,60 @@ fn the_devices_token_is_read_from_the_configured_value_or_the_environment() {
     let configured = decode(serde_json::json!({ "token": "from-file" }));
     assert_eq!(configured.resolved_token(), "from-file");
 }
+
+#[test]
+fn named_servers_become_endpoints_of_their_own() {
+    let profile = decode(serde_json::json!({
+        "mode": "direct",
+        "url": "ws://100.64.0.7:8788",
+        "token": "default-token",
+        "servers": {
+            "office": {
+                "mode": "direct",
+                "url": "ws://100.64.0.8:8788",
+                "token": "office-token",
+                "requestTimeoutSeconds": 30
+            },
+            "lab": {
+                "mode": "tunnel",
+                "url": "ws://127.0.0.1:8788",
+                "tunnelHost": "lab.example",
+                "tunnelRemotePort": 8788,
+                "token": "lab-token"
+            }
+        }
+    }));
+    assert_eq!(
+        profile.server_names().collect::<Vec<_>>(),
+        ["lab", "office"]
+    );
+    let office = profile.resolve_endpoint("office", false);
+    assert_eq!(office.url, "ws://100.64.0.8:8788");
+    assert_eq!(office.token.as_deref(), Some("office-token"));
+    assert_eq!(office.mode, RemoteMode::Direct);
+    assert_eq!(office.request_timeout_seconds, 30);
+    let lab = profile.endpoint_named("lab").expect("lab is named");
+    assert_eq!(lab.mode, RemoteMode::Tunnel);
+    assert_eq!(lab.tunnel_host, "lab.example");
+    assert_eq!(lab.tunnel_remote_port, 8788);
+    assert!(profile.endpoint_named("nobody").is_none());
+}
+
+#[test]
+fn a_name_never_shadows_an_endpoint_spelling() {
+    let profile = decode(serde_json::json!({
+        "servers": {
+            "office": { "url": "ws://100.64.0.8:8788", "token": "office-token" },
+            "ws://100.64.0.9:8788": { "url": "ws://x:1", "token": "trick" }
+        }
+    }));
+    assert!(profile.names_server("office"));
+    assert!(!profile.names_server("ws://100.64.0.9:8788"));
+    assert!(!profile.names_server("/run/user/1000/daemon.sock"));
+    assert!(!profile.names_server("tunnel:default"));
+    // An endpoint still resolves as itself, not through a server that
+    // happens to be named after it.
+    let config = profile.resolve_endpoint("ws://100.64.0.9:8788", false);
+    assert_eq!(config.url, "ws://100.64.0.9:8788");
+    assert_ne!(config.token.as_deref(), Some("trick"));
+}

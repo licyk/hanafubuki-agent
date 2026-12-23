@@ -134,6 +134,9 @@ pub(crate) struct ChatComposer {
     /// The status line's rows the footer shows (`/statusline`), each its
     /// left side and what sits at its right.
     status_rows: Vec<crate::appearance::StatusRow>,
+    /// The named remote servers `/remote` may switch to, as the
+    /// connection's profile names them: the argument completion's choices.
+    remote_servers: Vec<String>,
     /// What the footer does when a row does not fit beside what shares it.
     overflow: super::footer::Overflow,
     /// Where the footer drew each piece a click opens, for a click on it.
@@ -220,6 +223,7 @@ impl ChatComposer {
             is_task_running: false,
             is_compacting: false,
             status_rows: Vec::new(),
+            remote_servers: Vec::new(),
             overflow: super::footer::Overflow::default(),
             footer_hits: Default::default(),
             textarea_area: Default::default(),
@@ -662,6 +666,11 @@ impl ChatComposer {
     ) {
         self.status_rows = rows;
         self.overflow = overflow;
+    }
+
+    /// The configured servers `/remote` may switch to, by name.
+    pub(crate) fn set_remote_servers(&mut self, servers: Vec<String>) {
+        self.remote_servers = servers;
     }
 
     pub(crate) fn footer_target_at(

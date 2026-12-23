@@ -582,6 +582,29 @@ fn slash_completion_then_queue_is_distinct_from_submitting_an_argument() {
 }
 
 #[test]
+fn remote_completion_offers_local_and_the_configured_servers() {
+    let (mut c, _) = composer();
+    c.set_remote_servers(vec!["office".into(), "lab".into()]);
+    c.set_text_content("/remote ".into());
+    c.sync_popups();
+    assert!(c.popup_active(), "/remote offers the server names");
+    assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
+    assert_eq!(c.textarea.text().trim_end(), "/remote local");
+    c.set_text_content("/remote off".into());
+    assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
+    assert_eq!(
+        enter(&mut c),
+        InputResult::Command(command("remote"), "office".into())
+    );
+    c.set_text_content("/remote l".into());
+    assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
+    assert_eq!(c.textarea.text().trim_end(), "/remote local");
+    c.set_text_content("/remote la".into());
+    assert_eq!(press(&mut c, KeyCode::Tab), InputResult::None);
+    assert_eq!(c.textarea.text().trim_end(), "/remote lab");
+}
+
+#[test]
 fn dismissals_do_not_reopen_until_the_token_changes_and_completion_keeps_its_tail() {
     let (mut c, _) = composer();
     c.set_text_content("/pla  hello\nsecond line".into());
