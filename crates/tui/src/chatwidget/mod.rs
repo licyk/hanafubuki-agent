@@ -272,7 +272,13 @@ impl ChatWidget {
             return true;
         }
         let Some(key) = self.bottom_pane.pointer_event(mouse) else {
-            return self.handle_footer_mouse(mouse);
+            // The view may have changed state without asking for a frame
+            // (a wheel over a hosted page's own list moves its highlight).
+            // The pointer's owner draws; the footer only says whether it
+            // took the event.
+            let handled = self.handle_footer_mouse(mouse);
+            self.request_redraw();
+            return handled;
         };
         self.handle_key_event(key);
         true

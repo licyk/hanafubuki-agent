@@ -10,16 +10,6 @@ use super::Harness;
 use crate::app_event::AppEvent;
 use crate::transcript_mode::TranscriptMode;
 
-/// A pointer event at `column`x`row`, as the terminal sends it.
-fn pointer(harness: &mut Harness, column: u16, row: u16, kind: MouseEventKind) {
-    harness.send(AppEvent::Mouse(MouseEvent {
-        kind,
-        column,
-        row,
-        modifiers: KeyModifiers::NONE,
-    }));
-}
-
 #[test]
 fn statusline_arguments_apply_to_the_run_and_the_setup_saves() {
     let mut harness = Harness::owned(vec![assistant_events("The answer is 42.")]);
@@ -144,9 +134,20 @@ fn the_colour_stage_is_a_breadcrumb_page_and_the_list_takes_the_wheel() {
         harness.pump_until_screen_shows("fixture-model");
         harness.type_and_submit("/statusline");
         harness.pump_until_screen_shows("Settings › Status line");
-        // The wheel over the list moves the highlight three rows a step.
+        // The wheel over the list moves the highlight three rows a step
+        // and asks for the frame itself: no pointer motion follows.
         let (row, column) = harness.find("Current model name");
-        pointer(&mut harness, column, row, MouseEventKind::ScrollDown);
+        let wheel = AppEvent::Mouse(MouseEvent {
+            kind: MouseEventKind::ScrollDown,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert!(harness.app.handle_event(&mut harness.tui, wheel));
+        assert!(
+            harness.app.next_frame.is_some(),
+            "the wheel over the status line's list requests a frame"
+        );
         harness.app.draw(&mut harness.tui).unwrap();
         let screen = harness.screen();
         assert!(
