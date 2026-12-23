@@ -395,6 +395,7 @@ fn reviewing_a_side_tab_close_keeps_its_focus_and_draft_when_cancelled() {
     h.type_and_submit("/side A side question");
     h.pump_until_screen_shows("Done.");
     h.pump_until_turn_ends();
+    h.settle_sidebar();
     let side = h.session();
     h.key(KeyCode::Char('x'));
     h.leader(KeyCode::Char('w'));

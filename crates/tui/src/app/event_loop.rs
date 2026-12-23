@@ -107,7 +107,7 @@ impl App {
 
     /// Takes the app's one pending frame deadline, which every widget's
     /// request set, and schedules the frame it asks for.
-    fn consume_scheduled_frame(&mut self, frames: Option<&FrameRequester>) {
+    pub(crate) fn consume_scheduled_frame(&mut self, frames: Option<&FrameRequester>) {
         let Some(frames) = frames else {
             return;
         };

@@ -381,6 +381,27 @@ fn phase1_derived_senders_share_the_apps_one_frame_deadline() {
     assert_eq!(wakeups, 1, "two requesters share one queue wakeup");
 }
 
+#[test]
+fn phase1_harness_pump_consumes_the_shared_deadline_and_rewakes_frames() {
+    let mut harness = Harness::start(Vec::new());
+    harness.pump_until_screen_shows("fixture-model");
+    // No welcome animation keeps a pending deadline of its own while the
+    // test asks for one frame at a time.
+    let mut preferences = harness.app.chat_widget.preferences().clone();
+    preferences.welcome_enabled = false;
+    harness.app.apply_preferences(preferences);
+    harness.pump_until("the welcome gone", |harness| {
+        !harness.app.chat_widget.welcome_needs_space()
+    });
+    harness.frame_wakes = 0;
+    for expected in 1..=3 {
+        harness.frames.schedule_frame();
+        harness.pump_until("a scheduled frame wake", |harness| {
+            harness.frame_wakes >= expected
+        });
+    }
+}
+
 fn stream_note(text: &str) -> Box<dyn crate::history_cell::HistoryCell> {
     Box::new(crate::history_cell::new_info_event(text.to_string(), None))
 }

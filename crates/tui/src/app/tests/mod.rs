@@ -44,6 +44,8 @@ struct Harness {
     tui: Tui<VT100Backend>,
     events: crate::app::InputReceiver,
     text_sender: AppEventSender,
+    frames: FrameRequester,
+    frame_wakes: usize,
 }
 
 impl Harness {
@@ -206,9 +208,10 @@ impl Harness {
         let agent = runtime.wait_until_started(DEADLINE).unwrap();
 
         let bridge = AgentBridge::new(runtime.clone(), agent, None, None, sender.clone());
+        let frames = FrameRequester::new(sender.clone());
         let chat_widget = ChatWidget::new(ChatWidgetInit {
             app_event_tx: sender.clone(),
-            frame_requester: FrameRequester::new(sender.clone()),
+            frame_requester: frames.clone(),
             enhanced_keys_supported: false,
             directory: "/project".to_string(),
             owned_transcript: mode.is_owned(),
@@ -248,6 +251,8 @@ impl Harness {
             events: crate::app::InputReceiver::from_receivers(input_events, events)
                 .with_input_wake(sender.input_wake()),
             text_sender: sender,
+            frames,
+            frame_wakes: 0,
         }
     }
 
@@ -389,7 +394,7 @@ impl Harness {
     fn pump_until(&mut self, what: &str, done: impl Fn(&Self) -> bool) {
         let deadline = Instant::now() + DEADLINE;
         loop {
-            self.app.draw(&mut self.tui).unwrap();
+            self.draw_frame();
             if done(self) {
                 return;
             }
@@ -400,17 +405,32 @@ impl Harness {
                 self.screen(),
                 self.transcript()
             );
+            // Wake for the app's scheduled frame as the app loop does: an
+            // animation's deadline must not wait behind the event queue.
+            let until_frame = self.app.next_frame.map_or(wait, |at| {
+                wait.min(at.saturating_duration_since(Instant::now()))
+            });
+            let wait = until_frame.min(Duration::from_millis(100));
+            if wait.is_zero() {
+                continue;
+            }
+            let Ok(first) = self.events.recv_timeout(wait) else {
+                continue;
+            };
             // Coalesce queued frame requests as the app loop does; painting the
             // welcome animation for every typed character can starve replies.
-            while let Ok(event) = self
-                .events
-                .recv_timeout(wait.min(Duration::from_millis(100)))
-            {
+            let mut next = Some(first);
+            while let Some(event) = next.take() {
                 let frame_request = matches!(event, AppEvent::Redraw | AppEvent::ScheduleFrame(_));
+                if matches!(event, AppEvent::ScheduleFrame(_)) {
+                    self.frame_wakes += 1;
+                }
                 assert!(self.app.handle_event(&mut self.tui, event));
+                self.app.consume_scheduled_frame(Some(&self.frames));
                 if !frame_request {
                     break;
                 }
+                next = self.events.try_recv().ok();
             }
         }
     }
@@ -426,6 +446,13 @@ impl Harness {
         while let Ok(event) = self.events.try_recv() {
             assert!(self.app.handle_event(&mut self.tui, event));
         }
+        self.draw_frame();
+    }
+
+    /// One frame as the app loop draws it: the shared pending deadline is
+    /// scheduled first, then the frame that is due now is painted.
+    fn draw_frame(&mut self) {
+        self.app.consume_scheduled_frame(Some(&self.frames));
         self.app.draw(&mut self.tui).unwrap();
     }
 
