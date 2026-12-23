@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use ratatui::crossterm::event::{self, Event, KeyEventKind};
+use ratatui::crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::app_event::{AppEvent, AppEventSender};
 
@@ -60,62 +60,66 @@ pub(super) fn parse_cursor_report(bytes: &[u8]) -> Option<(u16, u16)> {
 }
 
 /// The bytes of a cursor report sitting in the terminal's input, read
-/// without consuming a typed key. Only a non-blocking peek of the
-/// duplicated standard input; anything that is not a report is left for
-/// crossterm.
+/// without blocking. The duplicate of standard input stays blocking: a
+/// `poll` says when something is ready and a read takes one byte that is
+/// already there. `O_NONBLOCK` is never set on the shared open file
+/// description, so crossterm's own reader never sees `EAGAIN` from it.
+///
+/// A byte read here that is not part of a cursor report was taken from
+/// crossterm, so it is handed to the app loop as a key event instead of
+/// being dropped.
 #[cfg(unix)]
-struct ReplyPeek {
+pub(super) struct ReplyPeek {
     file: std::fs::File,
-    original_flags: libc::c_int,
-    /// Bytes peeked but not consumed, put back for the next peek.
+    /// Bytes read while looking for a report that turned out not to be
+    /// one, kept for the next read so a typed key is not lost.
     pending: Vec<u8>,
 }
 
 #[cfg(unix)]
 impl ReplyPeek {
     /// A duplicate of standard input, so the peek shares its open file
-    /// description with crossterm's reader; `O_NONBLOCK` is changed for the
-    /// peek's duration only.
+    /// description with crossterm's reader.
     fn open() -> Option<Self> {
+        Self::open_fd(libc::STDIN_FILENO)
+    }
+
+    pub(super) fn open_fd(fd: libc::c_int) -> Option<Self> {
         // SAFETY: `isatty` on a valid descriptor only reads it.
-        if unsafe { libc::isatty(libc::STDIN_FILENO) } != 1 {
+        if unsafe { libc::isatty(fd) } != 1 {
             return None;
         }
         // SAFETY: `dup` of a valid descriptor gives a new owned descriptor,
         // which `from_raw_fd` takes.
-        let duplicated = unsafe { libc::dup(libc::STDIN_FILENO) };
+        let duplicated = unsafe { libc::dup(fd) };
         if duplicated < 0 {
             return None;
         }
         // SAFETY: as above.
         let file = unsafe { std::fs::File::from_raw_fd(duplicated) };
-        // SAFETY: `fcntl` on an open descriptor the file owns; the flags are
-        // read first and put back on drop.
-        let original_flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
-        if original_flags < 0
-            || unsafe {
-                libc::fcntl(
-                    file.as_raw_fd(),
-                    libc::F_SETFL,
-                    original_flags | libc::O_NONBLOCK,
-                )
-            } < 0
-        {
-            return None;
-        }
         Some(Self {
             file,
-            original_flags,
             pending: Vec::new(),
         })
     }
 
-    /// One byte that is ready to read without blocking.
+    /// Whether the terminal has bytes for this descriptor now.
+    fn ready(&self) -> bool {
+        let mut poller = libc::pollfd {
+            fd: self.file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: `poller` is a valid one-entry array for the descriptor.
+        unsafe { libc::poll(&mut poller, 1, 0) > 0 && poller.revents & libc::POLLIN != 0 }
+    }
+
+    /// One byte from the terminal, only when it already has it.
     fn read_byte(&mut self) -> Option<u8> {
-        use std::io::Read as _;
-        if !self.pending.is_empty() {
-            return Some(self.pending.remove(0));
+        if !self.ready() {
+            return None;
         }
+        use std::io::Read as _;
         let mut byte = [0u8; 1];
         match self.file.read(&mut byte) {
             Ok(1) => Some(byte[0]),
@@ -123,39 +127,76 @@ impl ReplyPeek {
         }
     }
 
-    /// A whole cursor report that is ready, or `None` with the bytes left
-    /// for crossterm (a typed key is never consumed here).
-    fn ready_report(&mut self) -> Option<(u16, u16)> {
-        let mut bytes = Vec::new();
-        let mut text = Vec::new();
-        while let Some(byte) = self.read_byte() {
+    /// A whole cursor report that is ready; `None` when not enough bytes
+    /// have arrived to tell, or `Other` when the bytes are not a report
+    /// and should reach the app as keys.
+    pub(super) fn ready_report(&mut self) -> Report {
+        let mut bytes = std::mem::take(&mut self.pending);
+        while bytes.len() < 16 {
+            let Some(byte) = self.read_byte() else {
+                break;
+            };
             bytes.push(byte);
-            text.push(byte);
-            // A report is `ESC [ digits ; digits R`; a byte that does not
-            // fit that shape means a typed key, which must stay.
-            if byte == b'R' || bytes.len() > 16 {
+            if byte == b'R' {
                 break;
             }
         }
-        match parse_cursor_report(&text) {
-            Some(report) => Some(report),
-            None => {
-                self.pending = bytes;
-                None
-            }
+        if bytes.is_empty() {
+            return Report::None;
         }
+        if let Some(report) = parse_cursor_report(&bytes) {
+            return Report::Cursor(report);
+        }
+        // A prefix that can still become `ESC [ digits ; digits R` waits
+        // for the bytes that may be in flight; anything else is an escape
+        // sequence or key for the app.
+        if is_cursor_report_prefix(&bytes) {
+            self.pending = bytes;
+            Report::None
+        } else {
+            self.pending.clear();
+            self.pending.push(bytes[0]);
+            Report::Other
+        }
+    }
+
+    /// The next byte that was not part of a cursor report.
+    pub(super) fn take_pending_byte(&mut self) -> Option<u8> {
+        if self.pending.is_empty() {
+            return None;
+        }
+        Some(self.pending.remove(0))
+    }
+}
+
+/// Whether `bytes` is a prefix of a cursor report that may still be
+/// completed by more bytes.
+#[cfg(unix)]
+pub(super) fn is_cursor_report_prefix(bytes: &[u8]) -> bool {
+    // A lone Esc is the user's key, not the start of a report: the
+    // terminal answers `CSI 6 n` with at least `ESC [ digits`.
+    let Some(rest) = bytes.strip_prefix(b"\x1b[") else {
+        return false;
+    };
+    let mut parts = rest.split(|byte| *byte == b';');
+    let rows = parts.next().unwrap_or_default();
+    let columns = parts.next();
+    let digits = |digits: &[u8]| digits.iter().all(|byte| byte.is_ascii_digit());
+    if !digits(rows) {
+        return false;
+    }
+    match columns {
+        None => true,
+        Some(_) if parts.next().is_some() => false,
+        Some(columns) => digits(columns),
     }
 }
 
 #[cfg(unix)]
-impl Drop for ReplyPeek {
-    fn drop(&mut self) {
-        // SAFETY: restoring on an open descriptor the file owns the flags
-        // read from.
-        unsafe {
-            libc::fcntl(self.file.as_raw_fd(), libc::F_SETFL, self.original_flags);
-        }
-    }
+pub(super) enum Report {
+    Cursor((u16, u16)),
+    None,
+    Other,
 }
 
 /// Drops what the terminal holds unread: keys typed before the reader
@@ -185,7 +226,9 @@ impl Reader {
     }
 
     /// Consumes a cursor report already sitting in stdin, before crossterm
-    /// reads it. The report is a terminal reply, never typed text.
+    /// reads it. The report is a terminal reply, never typed text. Any
+    /// byte that does not start one is handed on as a key so it is not
+    /// lost.
     #[cfg(unix)]
     fn take_cursor_report(&self) -> bool {
         let Some(peek) = &self.peek else {
@@ -195,11 +238,28 @@ impl Reader {
         let Some(peek) = guard.as_mut() else {
             return false;
         };
-        let Some((x, y)) = peek.ready_report() else {
-            return false;
-        };
-        self.send(AppEvent::CursorReported(x, y));
-        true
+        match peek.ready_report() {
+            Report::Cursor((x, y)) => {
+                self.send(AppEvent::CursorReported(x, y));
+                true
+            }
+            Report::Other => {
+                let Some(byte) = peek.take_pending_byte() else {
+                    return false;
+                };
+                let code = if byte == 0x1b {
+                    KeyCode::Esc
+                } else {
+                    KeyCode::Char(char::from(byte))
+                };
+                self.send(AppEvent::Key(
+                    KeyEvent::new(code, KeyModifiers::NONE),
+                    std::time::Instant::now(),
+                ));
+                true
+            }
+            Report::None => false,
+        }
     }
 
     #[cfg(not(unix))]

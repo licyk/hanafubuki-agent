@@ -123,7 +123,7 @@ Agent 需要修复这个文件，但无法在 `.recovery/` 中保存原文件或
 | `the terminal interface needs a terminal` | 标准输入或输出不是终端。在脚本中使用 `exec`               |
 | Esc 不能中断回合                          | 模型开始输出回答后状态行隐藏，Esc 不再中断；用 Ctrl-C     |
 | Shift+Enter 发送了消息                    | 终端不支持增强键盘协议，用 Ctrl+J 换行                    |
-| 启动时报 `the terminal: ...`              | 终端没有响应光标位置查询；换一个终端模拟器，或使用 `exec` |
+| 启动时报 `the terminal: ...`              | 终端无法初始化或读取尺寸；换一个终端模拟器，或使用 `exec` |
 
 ## 日志 [#logs]
 

@@ -142,9 +142,19 @@ impl<B> Terminal<B>
 where
     B: Backend<Error = io::Error> + Write,
 {
+    #[cfg(test)]
     pub fn with_options(mut backend: B) -> io::Result<Self> {
         let cursor_pos = backend.get_cursor_position()?;
         Self::empty(backend, cursor_pos)
+    }
+
+    /// The inline terminal without asking the terminal for the cursor
+    /// position. The answer cannot arrive reliably when more than one
+    /// process reads the same tty, and a query that fails aborts the
+    /// screen; the viewport starts at the current row and is corrected
+    /// from the cursor reports the reader thread delivers.
+    pub(crate) fn inline(backend: B) -> io::Result<Self> {
+        Self::empty(backend, Position::default())
     }
 
     /// The alternate screen saves and restores the real cursor. Keep the

@@ -33,7 +33,7 @@ hanafubuki-agent "找出这个项目里没有测试覆盖的模块"
 
 更新 CLI 后，TUI 在连接时读取正在运行的服务版本。如果本地 daemon 较旧，界面会同时显示两个版本。默认选中 **Keep using the running daemon**，按 Enter 或 Esc 都会保留连接，让后台任务继续。选择 **Restart daemon with CLI …** 会等待当前工作结束，使用当前 CLI 启动新版 daemon，并自动重连原会话。如果旧协议无法打开对话，取消会退出 TUI，保留原 daemon。版本一致时直接进入对话。显式连接远程服务时只提示版本差异，更新由服务器端执行。 选择 **Force restart** 后还需再次确认，默认选中 **Cancel**。确认后会中断该本地后台所有客户端的工作，重启并自动重连。
 
-全屏模式无需等待终端回复光标位置。Unix 上的滚动历史模式（包括 `--no-alt-screen`）需要读取初始光标位置。TUI 会启用增强键盘协议，启动时无需等待键盘探测。终端实际传来 Shift+Enter 后才会显示这条按键提示。也可以用 Ctrl+J 换行。
+界面启动时无需等待终端回复光标位置，之后需要时由输入线程异步读取。TUI 会启用增强键盘协议，启动时无需等待键盘探测。终端实际传来 Shift+Enter 后才会显示这条按键提示。也可以用 Ctrl+J 换行。
 
 界面以两种方式之一显示对话，启动时决定，直到退出都不变：
 
@@ -1291,7 +1291,7 @@ Vim 有 `vim_normal`、`vim_operator`、`vim_text_object` 和 `vim_search` 四�
 
 ## 终端要求 [#terminal]
 
-- 终端需要响应光标位置查询，否则界面无法启动。
+- 界面启动时不等待终端回答光标位置查询；之后需要光标位置时由输入线程异步获取，不会阻塞界面。
 - 在 Windows 上，Scrollback 使用虚拟终端的滚动区域将历史记录插入输入框上方。在不支持虚拟终端的控制台中，插入历史记录会返回错误。
 - 只使用基本的 ANSI 颜色和粗体、暗色、斜体，以及网页链接的 OSC 8 超链接；每个超链接都在光标移走之前关闭。不认识 OSC 8 的终端显示不带超链接的文字。命令的输出还显示它输出时的颜色和属性（[渲染](#rendering)），包括 256 色和 24 位颜色、下划线和反显，不支持它们的终端尽力显示。
 - 差异的底色（[渲染](#rendering)）取决于终端的颜色深度，按 Codex 的方式从环境变量判断：`COLORTERM=truecolor` 或 `24bit`、以 `direct` 或 `truecolor` 结尾的 `TERM`，或 iTerm2，为 24 位颜色；以 `256color`（或 `256`）结尾的 `TERM` 或 Apple Terminal 为 256 色；其他情况，以及 stdout 不是终端、设置了 `TERM=dumb` 或 `NO_COLOR` 时，为 16 色。`FORCE_COLOR`（`1` 到 `3`）或 `CLICOLOR_FORCE` 可以指定它。Windows Terminal（`WT_SESSION`）算作 24 位颜色，除非设置了 `FORCE_COLOR`。

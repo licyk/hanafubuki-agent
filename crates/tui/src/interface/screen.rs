@@ -35,15 +35,16 @@ pub(super) struct Screen {
     restore: Option<tui::RestoreOnDrop>,
 }
 
-fn terminal_error(e: io::Error) -> String {
-    format!("the terminal: {e}")
+fn terminal_error(stage: &str, e: io::Error) -> String {
+    format!("the terminal ({stage}): {e}")
 }
 
 impl Screen {
     pub(super) fn new(ui: &TuiStartup, options: &TuiOptions) -> Result<Self, String> {
         startup_timings::mark("terminal");
-        let restore = tui::init().map_err(terminal_error)?;
-        let input = InputReader::start(ui.sender.clone()).map_err(terminal_error)?;
+        let restore = tui::init().map_err(|e| terminal_error("init", e))?;
+        let input =
+            InputReader::start(ui.sender.clone()).map_err(|e| terminal_error("input", e))?;
         let stage = match options.resume {
             Some(TuiResume::Picker) => "Loading sessions",
             Some(_) => "Resuming session",
@@ -63,7 +64,9 @@ impl Screen {
             allow_send: options.prompt.is_none() && options.resume.is_none(),
             restore: Some(restore),
         };
-        screen.draw().map_err(terminal_error)?;
+        screen
+            .draw()
+            .map_err(|e| terminal_error("startup draw", e))?;
         startup_timings::mark("editor_ready");
         Ok(screen)
     }
@@ -125,7 +128,8 @@ impl Screen {
                         disable_paste_burst,
                         vim,
                     } => {
-                        self.open(ui, Some(screen)).map_err(terminal_error)?;
+                        self.open(ui, Some(screen))
+                            .map_err(|e| terminal_error("open", e))?;
                         keymap::install(keys);
                         self.draft
                             .as_mut()
@@ -134,7 +138,7 @@ impl Screen {
                         self.allow_send &= can_submit;
                     }
                     Change::Daemon(version, protocol, pid, send) => {
-                        self.open(ui, None).map_err(terminal_error)?;
+                        self.open(ui, None).map_err(|e| terminal_error("open", e))?;
                         self.prompt = Some(Prompt::Daemon(
                             Box::new(Recovery::new(version, protocol, pid)),
                             send,
@@ -156,7 +160,7 @@ impl Screen {
                     return Ok(false)
                 }
                 AppEvent::Key(..) | AppEvent::Paste(_) | AppEvent::Mouse(_) => {
-                    self.input(event).map_err(terminal_error)?;
+                    self.input(event).map_err(|e| terminal_error("input", e))?;
                 }
                 AppEvent::Redraw => {}
                 other => {
@@ -164,7 +168,7 @@ impl Screen {
                     continue;
                 }
             }
-            self.draw().map_err(terminal_error)?;
+            self.draw().map_err(|e| terminal_error("draw", e))?;
             if request_focus && !self.focused && self.viewport.is_some() {
                 ui.send(Change::Focus(self.prompt.is_some()));
             }
@@ -276,7 +280,7 @@ impl Screen {
         } else {
             format!("{}…", self.stage)
         };
-        let width = tui.terminal.size()?.width;
+        let width = tui.terminal.size().map(|size| size.width).unwrap_or(80);
         let editor = draft.editor(self.allow_send, width);
         let height = editor.desired_height(width).saturating_add(1);
         tui.draw(if mode.is_owned() { u16::MAX } else { height }, |frame| {
@@ -320,7 +324,9 @@ impl Screen {
             draft,
             std::mem::take(&mut self.queued),
         );
-        let left = self.leave_viewport().map_err(terminal_error);
+        let left = self
+            .leave_viewport()
+            .map_err(|e| terminal_error("leave", e));
         let exit = result?;
         left?;
         Ok(exit)

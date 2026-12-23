@@ -27,7 +27,10 @@ impl Default for Line {
 
 impl Line {
     pub(super) fn draw(&mut self, stage: &str, (text, cursor): (&str, usize)) -> io::Result<()> {
-        let width = terminal::size()?.0.saturating_sub(1);
+        let width = terminal::size()
+            .map(|size| size.0)
+            .unwrap_or(80)
+            .saturating_sub(1);
         let (line, cursor) = clip(stage, text, cursor, width as usize, self.compact);
         self.write(&mut io::stdout().lock(), &line, cursor)
     }

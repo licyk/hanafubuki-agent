@@ -45,9 +45,9 @@ fn a_forked_agents_task_skips_inherited_messages_across_transcript_pages() {
 fn task_manager_closes_a_terminal_and_wakes_its_owner() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
         let command = if cfg!(windows) {
-            "1..7|%{\"row-$_\"}; Start-Sleep -Seconds 60"
+            "1..7|%{\"row-$_\"}; while (-not (Test-Path gate)) { Start-Sleep -Milliseconds 100 }"
         } else {
-            "for i in 1 2 3 4 5 6 7; do echo row-$i; done; sleep 60"
+            "for i in 1 2 3 4 5 6 7; do echo row-$i; done; while [ ! -e gate ]; do sleep 0.1; done"
         };
         let arguments = serde_json::json!({"cmd":command,"yield_time_ms":500}).to_string();
         let mut harness = Harness::start_with(
@@ -279,9 +279,9 @@ fn task_help_owns_escape_and_hover_while_the_main_agent_is_working() {
 fn a_side_terminal_is_accessible_here_and_from_the_parent_even_while_hidden() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
         let command = if cfg!(windows) {
-            "Write-Output owned-side-output; Start-Sleep -Seconds 60"
+            "Write-Output owned-side-output; while (-not (Test-Path gate)) { Start-Sleep -Milliseconds 100 }"
         } else {
-            "echo owned-side-output; sleep 60"
+            "echo owned-side-output; while [ ! -e gate ]; do sleep 0.1; done"
         };
         let args = serde_json::json!({"cmd":command,"yield_time_ms":500}).to_string();
         let mut h = Harness::start_with(

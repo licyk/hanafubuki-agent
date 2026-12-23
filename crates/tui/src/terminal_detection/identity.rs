@@ -45,16 +45,13 @@ pub(super) fn probe(sender: &AppEventSender) -> Option<bool> {
     is_apple_terminal(&reply)
 }
 
-/// The stream the terminal's reply comes on, nonblocking while it is read.
-///
-/// A duplicate of standard input, the stream the input thread reads later
-/// and the one the terminal answers on. The duplicate shares the open file
-/// description with it, so `O_NONBLOCK` is a change to both; it is made for
-/// the probe and undone when the reader is dropped. Without a terminal on
-/// standard input (embedded, redirected) the controlling terminal stands in.
+/// The stream the terminal's reply comes on. A duplicate of standard input
+/// shares the open file description with the input thread, so it stays
+/// blocking (`O_NONBLOCK` is never set on it); a `poll` says when a reply
+/// is there to read. Without a terminal on standard input (embedded,
+/// redirected) the controlling terminal stands in.
 struct Reader {
     file: File,
-    original_flags: libc::c_int,
 }
 
 impl Reader {
@@ -68,24 +65,7 @@ impl Reader {
             // SAFETY: as above.
             unsafe { File::from_raw_fd(duplicated) }
         };
-        // SAFETY: `fcntl` on an open descriptor `file` owns; the flags are
-        // read first, and put back on drop.
-        let original_flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
-        if original_flags < 0
-            || unsafe {
-                libc::fcntl(
-                    file.as_raw_fd(),
-                    libc::F_SETFL,
-                    original_flags | libc::O_NONBLOCK,
-                )
-            } < 0
-        {
-            return None;
-        }
-        Some(Self {
-            file,
-            original_flags,
-        })
+        Some(Self { file })
     }
 
     /// What the terminal answers within [`TIMEOUT`], stopping once both
@@ -98,6 +78,9 @@ impl Reader {
         let mut byte = [0];
         let mut escape = false;
         while Instant::now() < deadline {
+            if !self.readable(deadline) {
+                break;
+            }
             match self.file.read(&mut byte) {
                 Ok(0) => break,
                 Ok(_) => {
@@ -112,11 +95,7 @@ impl Reader {
                         _ => {}
                     }
                 }
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    if !self.readable(deadline) {
-                        break;
-                    }
-                }
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                 Err(_) => break,
             }
         }
@@ -138,16 +117,6 @@ impl Reader {
         // and `poll` only reads it.
         let ready = unsafe { libc::poll(&mut poller, 1, timeout) };
         ready > 0 && poller.revents & libc::POLLIN != 0
-    }
-}
-
-impl Drop for Reader {
-    fn drop(&mut self) {
-        // SAFETY: restoring on an open descriptor we own the flags read from
-        // it in `open`.
-        unsafe {
-            libc::fcntl(self.file.as_raw_fd(), libc::F_SETFL, self.original_flags);
-        }
     }
 }
 

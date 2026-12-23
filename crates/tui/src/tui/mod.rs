@@ -87,7 +87,7 @@ pub(crate) fn terminal(owned: bool) -> Result<Terminal> {
     if owned {
         CustomTerminal::fullscreen(backend)
     } else {
-        CustomTerminal::with_options(backend)
+        CustomTerminal::inline(backend)
     }
 }
 
@@ -264,7 +264,10 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         // A cursor-position query cannot run inside the synchronized
         // update, so the viewport's move after a resize is found first. The
         // alternate screen's viewport is the whole screen at any size.
-        let screen_size = self.terminal.size()?;
+        let screen_size = self
+            .terminal
+            .size()
+            .unwrap_or(self.terminal.last_known_screen_size);
         let resized = screen_size != self.terminal.last_known_screen_size;
         let mut pending_viewport_area = if self.alt_saved_viewport.is_some() {
             None
@@ -288,7 +291,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
                 terminal.clear()?;
             }
 
-            let size = terminal.size()?;
+            let size = terminal.size().unwrap_or(terminal.last_known_screen_size);
 
             let mut area = terminal.viewport_area;
             area.height = height.min(size.height);
@@ -357,7 +360,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     /// loop would block on.
     fn pending_viewport_area(&mut self, pending: Option<Position>) -> Result<Option<Rect>> {
         let terminal = &mut self.terminal;
-        let screen_size = terminal.size()?;
+        let screen_size = terminal.size().unwrap_or(terminal.last_known_screen_size);
         // A report for another size is stale once the screen changed again.
         if self
             .resize_cursor_queried_for
