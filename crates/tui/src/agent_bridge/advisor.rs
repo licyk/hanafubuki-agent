@@ -1,3 +1,5 @@
+// Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
+
 //! The `/advisor` menu's calls onto the facade: the session's advisor
 //! status, one consultation, activating or deactivating the Advisor, and
 //! its retained outcome statistics.

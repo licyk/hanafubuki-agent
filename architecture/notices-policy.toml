@@ -2108,24 +2108,6 @@ path = "crates/web-search/src/service/snippet.rs"
 holder = "Copyright (c) 2026 dsh-free-search contributors"
 
 [[derived]]
-path = "crates/web-search/src/service/weather/codes.rs"
-markers = ["Ported from dsh-free-search 6ab5168 (MIT); adapted to hanafubuki-agent."]
-notice = "crates/web-search/src/service/weather/codes.rs"
-
-[[mit]]
-path = "crates/web-search/src/service/weather/codes.rs"
-holder = "Copyright (c) 2026 dsh-free-search contributors"
-
-[[derived]]
-path = "crates/web-search/src/service/weather/mod.rs"
-markers = ["Ported from dsh-free-search 6ab5168 (MIT); adapted to hanafubuki-agent."]
-notice = "crates/web-search/src/service/weather/mod.rs"
-
-[[mit]]
-path = "crates/web-search/src/service/weather/mod.rs"
-holder = "Copyright (c) 2026 dsh-free-search contributors"
-
-[[derived]]
 path = "crates/web-search/src/time_range.rs"
 markers = ["Ported from dsh-free-search 6ab5168 (MIT); adapted to hanafubuki-agent."]
 notice = "crates/web-search/src/time_range.rs"

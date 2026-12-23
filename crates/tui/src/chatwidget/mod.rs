@@ -303,16 +303,6 @@ impl ChatWidget {
         changed
     }
 
-    /// Records where the footer's counts are, for a test of what a click on
-    /// them does.
-    #[cfg(test)]
-    pub(crate) fn set_footer_hits_for_test(
-        &mut self,
-        hits: Vec<(ratatui::layout::Rect, crate::appearance::SideItem)>,
-    ) {
-        self.bottom_pane.set_footer_hits_for_test(hits);
-    }
-
     /// A click on a footer count opens what it counts: the task manager at
     /// the terminals' or the agents' section, or `/warnings`.
     fn handle_footer_mouse(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> bool {
@@ -505,13 +495,6 @@ impl ChatWidget {
         &self.preferences
     }
 
-    /// The appearance the status line, the terminal title and the palette
-    /// are drawn with.
-    #[cfg(test)]
-    pub(crate) fn appearance(&self) -> &Appearance {
-        &self.appearance
-    }
-
     /// `[tui]` as the configuration resolves it after a change.
     pub(crate) fn set_preferences(&mut self, preferences: AgentTuiPreferences) {
         if preferences.group_tool_calls != self.preferences.group_tool_calls {
@@ -560,11 +543,6 @@ impl ChatWidget {
         self.bottom_pane.is_task_running() || self.compacting
     }
 
-    #[cfg(test)]
-    pub(crate) fn is_compacting(&self) -> bool {
-        self.compacting
-    }
-
     /// A compaction started or ended: the composer queues what is typed
     /// while it runs, as it does during a turn, and the queue moves on once
     /// it ended.
@@ -595,11 +573,6 @@ impl ChatWidget {
     /// Puts `message` in the composer, for the person to edit and send.
     pub(crate) fn set_composer_message(&mut self, message: UserMessage) {
         self.bottom_pane.set_composer_message(message);
-    }
-
-    #[cfg(test)]
-    pub(crate) fn set_composer_text(&mut self, text: String) {
-        self.set_composer_message(UserMessage::interactive(text));
     }
 
     pub(crate) fn reset_mention_search(&mut self) {
@@ -709,18 +682,6 @@ impl ChatWidget {
         self.stream_controller.is_some() || self.plan_stream_controller.is_some()
     }
 
-    #[cfg(test)]
-    pub(crate) fn has_live_entries(&self) -> bool {
-        !self.live_thinking.is_empty()
-            || !self.live_patch_preview.is_empty()
-            || !self.running_tools.is_empty()
-            || !self.executing_tools.is_empty()
-            || self
-                .work_entries
-                .values()
-                .any(|cell| !cell.cell().finished())
-    }
-
     pub(super) fn request_redraw(&self) {
         self.frame_requester.schedule_frame();
     }
@@ -731,6 +692,39 @@ impl ChatWidget {
             .queue_on_enter
             .set(self.queue_on_enter());
         RenderableItem::Borrowed(&self.bottom_pane).inset(Insets::tlbr(1, 0, 0, 0))
+    }
+}
+
+#[cfg(test)]
+impl ChatWidget {
+    pub(crate) fn set_footer_hits_for_test(
+        &mut self,
+        hits: Vec<(ratatui::layout::Rect, crate::appearance::SideItem)>,
+    ) {
+        self.bottom_pane.set_footer_hits_for_test(hits);
+    }
+
+    pub(crate) fn appearance(&self) -> &Appearance {
+        &self.appearance
+    }
+
+    pub(crate) fn is_compacting(&self) -> bool {
+        self.compacting
+    }
+
+    pub(crate) fn set_composer_text(&mut self, text: String) {
+        self.set_composer_message(UserMessage::interactive(text));
+    }
+
+    pub(crate) fn has_live_entries(&self) -> bool {
+        !self.live_thinking.is_empty()
+            || !self.live_patch_preview.is_empty()
+            || !self.running_tools.is_empty()
+            || !self.executing_tools.is_empty()
+            || self
+                .work_entries
+                .values()
+                .any(|cell| !cell.cell().finished())
     }
 }
 

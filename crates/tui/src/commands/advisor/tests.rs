@@ -1,3 +1,5 @@
+// Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
+
 //! `/advisor`: the one command, its menu (the session's status and the
 //! actions), the ask prompt, and where its replies are shown.
 
