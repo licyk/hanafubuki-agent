@@ -32,6 +32,11 @@ impl BottomPane {
         self.composer.set_windows_setup(supported);
     }
 
+    /// The configured servers `/remote` may switch to, by name.
+    pub(crate) fn set_remote_servers(&mut self, servers: Vec<String>) {
+        self.composer.set_remote_servers(servers);
+    }
+
     /// Turns `/name` off for the rest of the run: its views close, the
     /// popup leaves it out, and typing it says it is off.
     pub(crate) fn disable_command(&mut self, name: &'static str) {

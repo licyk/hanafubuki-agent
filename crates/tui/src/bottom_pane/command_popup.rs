@@ -110,8 +110,7 @@ impl CommandPopup {
     fn filtered(&self) -> Vec<(CommandMatch, Option<Vec<usize>>)> {
         if let Some(arg) = &self.argument {
             return arg
-                .command
-                .first_argument_choices()
+                .choices
                 .iter()
                 .filter(|value| value.starts_with(&arg.word))
                 .map(|value| {

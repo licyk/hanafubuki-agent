@@ -39,7 +39,7 @@ hanafubuki-agent [选项] <命令> [参数]
 
 ## 终端界面 [#interface]
 
-不指定端点时，CLI 为所选数据和配置目录查找或启动 daemon。用 `--connect URL` 创建远程会话，用 `resume ID --connect URL` 恢复。`--connect tunnel:URL` 通过 `[pluginOptions.remote]` 配置的 SSH 转发到达 URL（URL 为路径时转发到该 socket）；`--connect configured` 使用保存的端点。独立客户端可执行文件的入口是 `hanafubuki-agent-tui --connect URL`。只构建服务可运行 `cargo build -p hanafubuki-agent-cli --no-default-features`。
+不指定端点时，CLI 为所选数据和配置目录查找或启动 daemon。用 `--connect URL` 创建远程会话，用 `resume ID --connect URL` 恢复。`--connect tunnel:URL` 通过 `[pluginOptions.remote]` 配置的 SSH 转发到达 URL（URL 为路径时转发到该 socket）；`--connect configured` 使用保存的端点；`--connect NAME` 驱动 `[pluginOptions.remote.servers.NAME]` 这个具名服务器，用它自己的 token 与 mode。`hanafubuki-agent remote --server NAME` 在命令行里驱动具名服务器。独立客户端可执行文件的入口是 `hanafubuki-agent-tui --connect URL`。只构建服务可运行 `cargo build -p hanafubuki-agent-cli --no-default-features`。
 
 `-C`、`--add-dir` 和 `--instructions-file PATH` 指向服务器上的路径。显式远程连接未指定目录时采用服务器的默认目录。模型、角色、权限选择作用于会话。profile、配置覆盖、日志和安全模式属于服务启动参数。本机启动器遇到配置不匹配的运行实例会提示如何重启。
 

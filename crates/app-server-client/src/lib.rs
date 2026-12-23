@@ -15,8 +15,8 @@ mod service;
 mod tunnel;
 
 pub use config::{
-    RemoteConfig, RemoteMode, TunnelConfig, DEFAULT_TUNNEL_REMOTE_PORT, REMOTE_CONFIG_KEYS,
-    TOKEN_ENVIRONMENT,
+    RemoteConfig, RemoteMode, RemoteServer, TunnelConfig, DEFAULT_TUNNEL_REMOTE_PORT,
+    REMOTE_CONFIG_KEYS, SERVERS_KEY, TOKEN_ENVIRONMENT,
 };
 pub use event::{
     ApprovalDecider, ApprovalDecision, ApprovalRequest, DecisionFuture, PromptReceipt, RejectAll,

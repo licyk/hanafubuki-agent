@@ -64,8 +64,10 @@ pub(crate) struct GlobalArgs {
     /// scrollback, off the alternate screen.
     #[arg(long, global = true)]
     pub(crate) no_alt_screen: bool,
-    /// Connects the terminal to a remote server. Use "configured" for the saved
-    /// endpoint, or "tunnel:URL" to reach URL through the configured SSH forward.
+    /// Connects the terminal to a remote server. A configured server's name
+    /// (under `[pluginOptions.remote.servers.<name>]`) drives that server;
+    /// "configured" is the saved default endpoint, and "tunnel:URL" reaches
+    /// URL through the configured SSH forward.
     #[arg(long, value_name = "ENDPOINT", global = true)]
     pub(crate) connect: Option<String>,
     /// Starts the Agent in safe mode: only its core runs, with no plugin
@@ -179,6 +181,10 @@ pub(crate) struct RemoteArgs {
     /// The prompt to put to the peer; `-`, or none with standard input not a
     /// terminal, reads standard input.
     pub(crate) prompt: Option<String>,
+    /// The configured server to drive, by its name under
+    /// `[pluginOptions.remote.servers.<name>]`.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) server: Option<String>,
     /// The role the peer's new session takes.
     #[arg(long, value_name = "NAME")]
     pub(crate) role: Option<String>,

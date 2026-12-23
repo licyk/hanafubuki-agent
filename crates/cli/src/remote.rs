@@ -19,6 +19,7 @@ pub(crate) fn run(global: &GlobalArgs, args: RemoteArgs) -> Result<u8, Failure> 
     let text = prompt_text(args.prompt)?;
     let role = args.role.clone();
     let session = args.session;
+    let server = args.server.clone();
     let io = crate::daemon::client_runtime()?;
     if io
         .block_on(crate::daemon::running_target(global))?
@@ -35,6 +36,12 @@ pub(crate) fn run(global: &GlobalArgs, args: RemoteArgs) -> Result<u8, Failure> 
             return Err(Failure::new("the remote plugin is disabled"));
         }
         let config = connection_profile(&config)?;
+        let config = match &server {
+            Some(name) => config
+                .endpoint_named(name)
+                .ok_or_else(|| Failure::new(format!("no server is configured as `{name}`")))?,
+            None => config,
+        };
         let service = hanafubuki_agent::RemoteAgentService::rejecting(config, Default::default());
         return io
             .block_on(async {
@@ -47,6 +54,11 @@ pub(crate) fn run(global: &GlobalArgs, args: RemoteArgs) -> Result<u8, Failure> 
     }
     with_agent(global, |agent| {
         block_on(agent, |agent| async move {
+            if let Some(name) = server {
+                return Err(format!(
+                    "no daemon is running; start it before driving server `{name}`"
+                ));
+            }
             let remote = agent
                 .remote_agent()
                 .await
@@ -163,5 +175,14 @@ pub(crate) fn connection_profile(
             options.insert(key.to_owned(), value.clone());
         }
     }
+    if let Some(servers) = settings
+        .plugin_options
+        .value("remote", hanafubuki_agent::SERVERS_KEY)
+    {
+        options.insert(hanafubuki_agent::SERVERS_KEY.to_owned(), servers.clone());
+    }
     serde_json::from_value(options.into()).map_err(|e| Failure::new(e.to_string()))
 }
+
+#[cfg(test)]
+mod tests;

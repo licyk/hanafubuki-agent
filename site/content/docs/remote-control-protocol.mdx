@@ -37,6 +37,10 @@ icon: Radio
 
 **`relay`。** 客户端像拨对端一样拨中继；中继把它与一条后端连接配对，并在两者之间搬运整行，不读方法名。客户端的 token 是中继的，后端的凭据永远不会到它这里。中继是私有网络之外唯一可达的方式，所以它是部署自己的组件，并且默认要求 token 且绑定连接数。
 
+## 具名服务器 [#servers]
+
+`[pluginOptions.remote.servers.<name>]` 可以写任意多个具名端点——每个各有自己的 `mode`、`url`、`token` 与 `tunnel*` 键——用 `/remote <名字>`（或 `--connect <名字>`）切换。`local` 始终可用，表示本机的 daemon。名字绝不会与端点写法冲突：含 `/` 或以 `tunnel:` 开头的参数仍按 URL 或 socket 路径处理。具名服务器不继承顶层 `[pluginOptions.remote]` 的值，所以改默认端点不会把某个名字指到别处。命令行里用 `hanafubuki-agent remote --server NAME` 驱动某个具名服务器。
+
 ## 客户端做什么 [#client]
 
 实施提案时，从会话快照取 `implementablePlan` 作为 `messageId`，取 `id` 作为 `sessionId`，连同原快照的 `generation` 和 `revision` 发给 `session/implement-plan`。`target` 取 `current` 或 `fresh`。通过普通事件流跟踪返回的会话和回合。如果新会话已经创建但回合启动失败，错误通过 `data.sessionId` 返回新会话 ID。

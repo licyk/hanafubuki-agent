@@ -1,6 +1,8 @@
 //! The `remote` row's configuration (`[pluginOptions.remote]`, or the
 //! `RemoteConfig` a host composes directly).
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// The environment variable the token falls back to when the configuration
@@ -34,6 +36,10 @@ pub const REMOTE_CONFIG_KEYS: &[&str] = &[
     "tunnelProbeTimeoutSeconds",
     "tunnelIdleStopSeconds",
 ];
+
+/// The table's name for the named servers: `[pluginOptions.remote.servers]`,
+/// keyed by each server's name. Every value is a [`RemoteConfig`]'s own keys.
+pub const SERVERS_KEY: &str = "servers";
 
 /// The port `dsh-ws-transport` serves on by default: what a tunnel forwards to
 /// when the configuration names none.
@@ -156,6 +162,84 @@ pub struct RemoteConfig {
     pub tunnel_probe_timeout_seconds: u64,
     /// How long a tunnel no connection uses is kept; `0` keeps it.
     pub tunnel_idle_stop_seconds: u64,
+    /// The named servers a person can switch between (`servers.<name>`),
+    /// each a full endpoint of its own keys. Empty when none is configured.
+    pub servers: BTreeMap<String, RemoteServer>,
+}
+
+/// One named server under `[pluginOptions.remote.servers.<name>]`: the
+/// endpoint fields of [`RemoteConfig`] without the list itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct RemoteServer {
+    /// How the peer is reached.
+    pub mode: RemoteMode,
+    /// The peer's WebSocket endpoint, `ws://host:port/path`.
+    pub url: String,
+    /// The bearer credential; `None` reads [`TOKEN_ENVIRONMENT`].
+    pub token: Option<String>,
+    /// The provider and model the peer's runtime serves.
+    pub provider: String,
+    pub model: String,
+    /// The reasoning effort and output limit the peer is asked to run with.
+    pub reasoning_effort: Option<String>,
+    pub max_tokens: Option<u64>,
+    /// How long a request waits for its response before it fails.
+    pub request_timeout_seconds: u64,
+    /// How long to wait before reconnecting after the connection drops.
+    pub reconnect_delay_seconds: u64,
+    /// The `tunnel` mode's SSH destination: the machine ssh logs into.
+    pub tunnel_host: String,
+    /// Where that forward lands, as `tunnelHost` reads it.
+    pub tunnel_destination: Option<String>,
+    /// The ssh program.
+    pub tunnel_ssh: String,
+    /// The `tunnel:` resolve command.
+    pub tunnel_resolve_command: String,
+    /// The login name; `None` leaves it to `~/.ssh/config`.
+    pub tunnel_user: Option<String>,
+    /// The SSH port; `None` leaves it to ssh's own default.
+    pub tunnel_port: Option<u16>,
+    /// The key file.
+    pub tunnel_identity_file: Option<String>,
+    /// The peer's port on `tunnel_host`.
+    pub tunnel_remote_port: u16,
+    /// The loopback port the forward listens on; `0` has one picked.
+    pub tunnel_local_port: u16,
+    /// Further ssh arguments.
+    pub tunnel_options: Vec<String>,
+    /// How long the forward is given to accept a connection.
+    pub tunnel_probe_timeout_seconds: u64,
+    /// How long a tunnel no connection uses is kept; `0` keeps it.
+    pub tunnel_idle_stop_seconds: u64,
+}
+
+impl Default for RemoteServer {
+    fn default() -> Self {
+        Self {
+            mode: RemoteMode::Direct,
+            url: String::new(),
+            token: None,
+            provider: String::new(),
+            model: String::new(),
+            reasoning_effort: None,
+            max_tokens: None,
+            request_timeout_seconds: 60,
+            reconnect_delay_seconds: 2,
+            tunnel_host: String::new(),
+            tunnel_destination: None,
+            tunnel_ssh: "ssh".to_string(),
+            tunnel_resolve_command: String::new(),
+            tunnel_user: None,
+            tunnel_port: None,
+            tunnel_identity_file: None,
+            tunnel_remote_port: DEFAULT_TUNNEL_REMOTE_PORT,
+            tunnel_local_port: 0,
+            tunnel_options: Vec::new(),
+            tunnel_probe_timeout_seconds: 10,
+            tunnel_idle_stop_seconds: 300,
+        }
+    }
 }
 
 impl std::fmt::Debug for RemoteConfig {
@@ -193,11 +277,74 @@ impl Default for RemoteConfig {
             tunnel_options: Vec::new(),
             tunnel_probe_timeout_seconds: 10,
             tunnel_idle_stop_seconds: 300,
+            servers: BTreeMap::new(),
         }
     }
 }
 
 impl RemoteConfig {
+    /// The configured servers by name: what `/remote <name>` and `--connect
+    /// <name>` switch between.
+    pub fn server_names(&self) -> impl Iterator<Item = &str> {
+        self.servers.keys().map(String::as_str)
+    }
+
+    /// The endpoint a named server stands for, or `None` when no server has
+    /// that name. A named server is its own endpoint: it does not inherit
+    /// the top-level `[pluginOptions.remote]`'s values, so a change to the
+    /// default can never redirect a name.
+    pub fn endpoint_named(&self, name: &str) -> Option<Self> {
+        let server = self.servers.get(name)?;
+        Some(Self {
+            expected_instance: None,
+            mode: server.mode,
+            url: server.url.clone(),
+            token: server.token.clone(),
+            provider: server.provider.clone(),
+            model: server.model.clone(),
+            reasoning_effort: server.reasoning_effort.clone(),
+            max_tokens: server.max_tokens,
+            expose_as_tool: false,
+            request_timeout_seconds: server.request_timeout_seconds,
+            reconnect_delay_seconds: server.reconnect_delay_seconds,
+            tunnel_host: server.tunnel_host.clone(),
+            tunnel_destination: server.tunnel_destination.clone(),
+            tunnel_ssh: server.tunnel_ssh.clone(),
+            tunnel_resolve_command: server.tunnel_resolve_command.clone(),
+            tunnel_user: server.tunnel_user.clone(),
+            tunnel_port: server.tunnel_port,
+            tunnel_identity_file: server.tunnel_identity_file.clone(),
+            tunnel_remote_port: server.tunnel_remote_port,
+            tunnel_local_port: server.tunnel_local_port,
+            tunnel_options: server.tunnel_options.clone(),
+            tunnel_probe_timeout_seconds: server.tunnel_probe_timeout_seconds,
+            tunnel_idle_stop_seconds: server.tunnel_idle_stop_seconds,
+            servers: BTreeMap::new(),
+        })
+    }
+
+    /// Whether `text` names one of the configured servers. A name that looks
+    /// like an endpoint (a URL or a socket path) is never a server name: it
+    /// is what `/remote`, `--connect` have always taken.
+    pub fn names_server(&self, text: &str) -> bool {
+        !text.is_empty()
+            && !text.contains('/')
+            && !text.starts_with("tunnel:")
+            && self.servers.contains_key(text)
+    }
+
+    /// What `/remote <arg>` and `--connect <arg>` resolve `arg` to: a named
+    /// server when one has that name, otherwise the endpoint the argument
+    /// spells, as `for_endpoint` reads it.
+    pub fn resolve_endpoint(&self, arg: &str, launch: bool) -> Self {
+        if self.names_server(arg) {
+            if let Some(named) = self.endpoint_named(arg) {
+                return named;
+            }
+        }
+        self.for_endpoint(arg, launch)
+    }
+
     /// A thread peer never falls back to an environment credential. Only
     /// read the selected transport, so a draft in another mode is inert.
     pub fn validate_thread_endpoint(&self) -> Result<(), String> {

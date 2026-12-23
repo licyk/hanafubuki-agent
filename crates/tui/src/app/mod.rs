@@ -132,6 +132,7 @@ impl App {
         tui_state: TuiState,
     ) -> Self {
         chat_widget.set_windows_setup(bridge.windows_setup());
+        chat_widget.set_remote_servers(bridge.remote_server_names());
         Self {
             chat_widget,
             bridge,
