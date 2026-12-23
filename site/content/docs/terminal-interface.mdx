@@ -269,7 +269,7 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 
 ## 会话命令 [#session-commands]
 
-- **`/rename`** 打开一个单行输入页面（标题、副标题、输入框、底部按键，与 `/effort` 的 Custom 同款），填有会话的标题。输入框打开时，会请会话的模型根据目前的对话给出一个标题：它显示在输入框下方（`Suggested: …`），按 Tab 填入输入框。Enter 重命名，Esc 取消。`titles` 插件关闭或无从建议时，会显示 `No title suggestion`。`/rename 名字` 直接重命名。没有会话时，`/rename` 会先创建一个。
+- **`/rename`** 在共享菜单底色上打开一个单行输入页面（标题、副标题、带 `› ` 标记的输入框、底部按键，与 `/effort` 的 Custom 同款），填有会话的标题。输入框打开时，会请会话的模型根据目前的对话给出一个标题：它显示在输入框下方（`Suggested: …`），按 Tab 填入输入框。Enter 重命名，Esc 取消。`titles` 插件关闭或无从建议时，会显示 `No title suggestion`。`/rename 名字` 直接重命名。没有会话时，`/rename` 会先创建一个。
 - **`/archive`** 和 **`/delete`** 会先确认（默认选中“No”一项）。取消确认会让任务继续。回合中确认归档时，服务端先等该回合停止，再执行归档。之后界面与 `/new` 之后一样没有会话。归档的会话可以在恢复选择器的归档列表（Tab）中找到，在那里按 Ctrl+A 或 Enter 恢复。删除无法撤销，会一并删除会话的子会话。见[会话](/docs/sessions#archive-delete)。
 - **`/fork [名字]`** 在会话最新提交的记录处分叉：副本带有完整的对话，界面之后在副本中继续，原会话保持原样。给了名字时副本使用这个名字。工作目录位于 Git 仓库中且 `worktree` 插件在运行时，会先询问副本在哪里运行：Fork here（在这里），或 Fork into a new worktree（在新的工作树中），后者就是 `/worktree` 的 Continue this conversation（[见下文](#worktrees)）。
 - **`/clear [名字]`** 在 Scrollback 下清空终端的滚动历史和屏幕，在 Fullscreen 下清空对话，然后与 `/new` 一样离开会话。给了名字时，下一条消息创建的会话使用这个名字。

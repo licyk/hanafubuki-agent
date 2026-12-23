@@ -19,11 +19,15 @@ use ratatui::widgets::Paragraph;
 
 use super::CommandReply;
 use crate::app_event::AppEventSender;
-use crate::bottom_pane::{ActionButtons, BottomPaneView, CancellationEvent, TextField};
+use crate::bottom_pane::{
+    menu_surface_inset, menu_surface_padding_height, render_menu_surface, ActionButtons,
+    BottomPaneView, CancellationEvent, TextField,
+};
 use crate::footer_hint::{Footer, Hint, KeyHint};
 use crate::key_hint::{plain, KeyBinding};
 use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use crate::render::renderable::Renderable;
+use crate::style;
 
 /// What Enter does with the trimmed text, which is not empty.
 pub(crate) type PromptSubmitted = Box<dyn Fn(&AppEventSender, String)>;
@@ -119,6 +123,12 @@ impl PromptView {
         self.suggestion = suggestion;
     }
 
+    /// The row the field is painted on inside `body`, when it fits.
+    fn field_row(&self, body: Rect) -> Option<u16> {
+        let row = body.y + 2 + u16::from(!self.subtitle.is_empty());
+        (row < body.y + body.height).then_some(row)
+    }
+
     /// The page's body at `width`: the title, the subtitle, a gap, the
     /// field, and the line under it.
     fn body_lines(&self, width: u16) -> (Vec<Line<'static>>, Option<u16>) {
@@ -132,8 +142,11 @@ impl PromptView {
             self.field.display(true),
             width.saturating_sub(INDENT),
         );
-        let mut field_line = Line::from(" ".repeat(INDENT as usize));
+        // The field's row carries the accent marker (two columns, the same
+        // width as the indent the cursor assumes) on the menu surface.
+        let mut field_line = Line::from(vec!["› ".fg(style::accent_color()).bold()]);
         field_line.spans.extend(field.spans);
+        field_line = field_line.style(style::user_message_style());
         lines.push(field_line);
         let indent = " ".repeat(INDENT as usize);
         match (&self.error, &self.suggestion, &self.note) {
@@ -255,16 +268,19 @@ impl Renderable for PromptView {
         if area.is_empty() {
             return;
         }
+        let content = render_menu_surface(area, buf);
+        if content.is_empty() {
+            return;
+        }
         let body = self.buttons.render(
-            area,
+            content,
             buf,
             INDENT,
-            self.controls(area.width, area.height.saturating_sub(1)),
+            self.controls(content.width, content.height.saturating_sub(1)),
         );
         let (lines, _) = self.body_lines(body.width);
         Paragraph::new(lines).render(body, buf);
-        let field_row = body.y + 2 + u16::from(!self.subtitle.is_empty());
-        if field_row < body.y + body.height {
+        if let Some(field_row) = self.field_row(body) {
             self.field_area.set(Rect {
                 x: body.x + INDENT,
                 y: field_row,
@@ -275,15 +291,22 @@ impl Renderable for PromptView {
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.body_lines(width).0.len() as u16 + self.controls(width, u16::MAX).height()
+        let inner = menu_surface_inset(Rect::new(0, 0, width, 0)).width;
+        self.body_lines(inner).0.len() as u16
+            + menu_surface_padding_height()
+            + self.controls(inner, u16::MAX).height()
     }
 
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
-        let (_, cursor) = self.body_lines(area.width);
+        let content = menu_surface_inset(area);
+        let controls = self.controls(content.width, content.height.saturating_sub(1));
+        let body = Rect {
+            height: content.height.saturating_sub(controls.height()),
+            ..content
+        };
+        let (_, cursor) = self.body_lines(body.width);
         let column = cursor?;
-        let controls = self.controls(area.width, area.height.saturating_sub(1));
-        let row = area.y + u16::from(area.height.saturating_sub(controls.height()) > 1);
-        (area.height != 0 && area.width > INDENT)
-            .then(|| (area.x + INDENT + column.min(area.width - INDENT - 1), row))
+        let row = self.field_row(body)?;
+        (body.width > INDENT).then(|| (body.x + INDENT + column.min(body.width - INDENT - 1), row))
     }
 }

@@ -333,3 +333,56 @@ fn a_prompt_is_a_titled_page_with_the_keys_at_the_bottom() {
     assert!(screen.contains("tab use suggestion"), "{screen}");
     assert!(screen.contains("enter confirm"), "{screen}");
 }
+
+#[test]
+fn the_prompt_cursor_sits_on_the_field_not_the_subtitle() {
+    use crate::commands::prompt::PromptView;
+    use crate::render::renderable::Renderable;
+    use ratatui::buffer::Buffer;
+    let (sender, _events) = std::sync::mpsc::channel();
+    let tx = crate::app_event::AppEventSender::new(sender);
+    let mut view = PromptView::new(
+        "Rename session",
+        "Type a name",
+        tx,
+        Box::new(|_tx, _name| {}),
+    )
+    .with_subtitle("The title the session is listed under.");
+    view.set_text("Old title");
+    let width = 80;
+    let area = ratatui::layout::Rect::new(0, 0, width, view.desired_height(width));
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let (x, y) = view.cursor_pos(area).expect("cursor");
+    let row: String = (0..area.width)
+        .map(|column| buf[(column, y)].symbol().to_string())
+        .collect();
+    assert!(row.contains("Old title"), "cursor at ({x}, {y}) on {row:?}");
+    assert!(x > 0 && x < width, "{x}");
+}
+
+#[test]
+fn the_prompt_field_carries_its_marker_without_a_subtitle() {
+    use crate::commands::prompt::PromptView;
+    use crate::render::renderable::Renderable;
+    use ratatui::buffer::Buffer;
+    let (sender, _events) = std::sync::mpsc::channel();
+    let tx = crate::app_event::AppEventSender::new(sender);
+    let mut view = PromptView::new(
+        "Rename session",
+        "Type a name",
+        tx,
+        Box::new(|_tx, _name| {}),
+    );
+    view.set_text("Old title");
+    let width = 80;
+    let area = ratatui::layout::Rect::new(0, 0, width, view.desired_height(width));
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let (_, y) = view.cursor_pos(area).expect("cursor");
+    let row: String = (0..area.width)
+        .map(|column| buf[(column, y)].symbol().to_string())
+        .collect();
+    assert!(row.contains("› Old title"), "{row:?}");
+    assert!(row.contains("Old title"), "{row:?}");
+}
