@@ -298,6 +298,36 @@ fn many_finished_commands_fold_on_turn_completion_and_the_arrow_toggles() {
 }
 
 #[test]
+fn a_folded_command_group_keeps_the_latest_command_in_its_line() {
+    use crate::agent_bridge::TurnUpdate;
+    let mut h = Harness::streaming(TranscriptMode::Owned);
+    let mut preferences = h.app.chat_widget.preferences().clone();
+    preferences.group_tool_calls = true;
+    h.app.apply_preferences(preferences);
+    h.turn_update(TurnUpdate::Started);
+    for (index, command) in ["echo first", "echo second"].into_iter().enumerate() {
+        h.turn_update(TurnUpdate::ToolStarted {
+            call_id: format!("call-{index}"),
+            name: "exec_command".into(),
+            subject: Some(command.into()),
+            user_shell: false,
+            group: None,
+        });
+        h.pump_until_screen_shows(command);
+    }
+    let screen = h.screen();
+    assert!(
+        screen.contains("Running commands · 2 · 2 running"),
+        "{screen}"
+    );
+    assert!(
+        screen.contains("· echo second"),
+        "the folded line names the newest command: {screen}"
+    );
+    assert!(!screen.contains("· echo first"), "{screen}");
+}
+
+#[test]
 fn collecting_a_terminal_settles_the_command_that_started_it() {
     use crate::agent_bridge::TurnUpdate;
     use hanafubuki_agent::{

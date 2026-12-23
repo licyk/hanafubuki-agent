@@ -165,9 +165,12 @@ pub(super) fn summary(
             }
         }
     }
+    // The newest subject, so the line follows the call that ran last; a
+    // call without one (a stdin poll, an unnamed tool) keeps the one before.
     if let Some(subject) = calls
-        .first()
-        .and_then(|c| c.subject.as_deref())
+        .iter()
+        .rev()
+        .find_map(|c| c.subject.as_deref())
         .and_then(|s| s.lines().next())
     {
         spans.push(format!(" · {subject}").dim());

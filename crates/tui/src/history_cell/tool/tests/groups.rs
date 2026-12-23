@@ -141,6 +141,12 @@ fn compact_groups_keep_commands_readable_and_mutations_independent() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(full.contains("echo first") && full.contains("echo second"));
+    // The summary line names the newest call, not the first one.
+    assert!(
+        summary[0].to_string().ends_with("echo second"),
+        "{:?}",
+        summary[0].to_string()
+    );
     for standalone in [
         "apply_patch",
         "delete_path",
@@ -150,6 +156,19 @@ fn compact_groups_keep_commands_readable_and_mutations_independent() {
     ] {
         assert_eq!(ToolGroup::compact_category(standalone), None);
     }
+}
+
+#[test]
+fn the_collapsed_summary_names_the_latest_call_that_has_a_subject() {
+    let mut group = new_tool_call("1".into(), "write_stdin".into(), Some("session 7".into()))
+        .with_grouping(true);
+    group.join(
+        new_tool_call("2".into(), "write_stdin".into(), Some("session 9".into()))
+            .with_grouping(true),
+    );
+    group.join(new_tool_call("3".into(), "write_stdin".into(), None).with_grouping(true));
+    let line = group.display_lines(80)[0].to_string();
+    assert!(line.ends_with("session 9"), "{line}");
 }
 
 #[test]
