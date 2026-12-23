@@ -274,6 +274,10 @@ impl App {
             AppEvent::Key(key, at) => return self.handle_key_event(tui, key, at),
             AppEvent::Paste(text) => self.handle_paste(text),
             AppEvent::Mouse(mouse) => self.handle_mouse(tui, mouse),
+            AppEvent::CursorReported(x, y) => {
+                tui.cursor_reported(x, y);
+                self.schedule_frame(Instant::now());
+            }
             AppEvent::Redraw => self.schedule_frame(Instant::now()),
             AppEvent::ScheduleFrame(at) => self.schedule_frame(at),
             AppEvent::Agent(event) => {

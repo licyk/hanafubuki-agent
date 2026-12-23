@@ -59,6 +59,8 @@ pub(crate) enum AppEvent {
     Paste(String),
     /// The pointer, reported while a transcript view captures it.
     Mouse(MouseEvent),
+    /// The terminal answered its cursor-position query, in cells.
+    CursorReported(u16, u16),
     /// The terminal changed size, or must be drawn again.
     Redraw,
     /// Draw no later than this.
