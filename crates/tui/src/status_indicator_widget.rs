@@ -201,6 +201,12 @@ impl StatusIndicatorWidget {
         self.thinking = ThinkingClock::from_snapshot(reasoning, Instant::now(), epoch_millis);
     }
 
+    /// How long the turn has thought at `now`.
+    #[cfg(test)]
+    pub(crate) fn thinking_duration_at(&self, now: Instant) -> Option<Duration> {
+        self.thinking.total_at(now)
+    }
+
     /// How long the turn has thought, once it has.
     pub(crate) fn thinking_duration(&self) -> Option<Duration> {
         self.thinking.total_at(Instant::now())

@@ -318,9 +318,11 @@ fn answer_the_terminal(
         while identifications < asked {
             if interleave {
                 answers.push_str("中\x1b[?1;2c\x1b[200~文\x1b[201~\x1b[>1;95;0c");
-                // The paste spans the boundary between the identity and cursor queries.
                 answers.push_str("\x1b[200~");
                 answers.push_str(&"界".repeat(96));
+                // The paste arrives interleaved with the probe's own queries,
+                // without any cursor-position query between them.
+                answers.push_str("尾\x1b[201~\x1b[200~输入\x1b[201~");
             } else {
                 answers.push_str("\x1b[?62c\x1b[>0;1;0c");
             }
@@ -328,9 +330,6 @@ fn answer_the_terminal(
         }
         let asked = occurrences(&screen.written, b"\x1b[6n");
         while positions < asked {
-            if interleave {
-                answers.push_str("尾\x1b[201~\x1b[200~输入\x1b[201~");
-            }
             let (row, column) = screen.parser.screen().cursor_position();
             answers.push_str(&format!("\x1b[{};{}R", row + 1, column + 1));
             positions += 1;

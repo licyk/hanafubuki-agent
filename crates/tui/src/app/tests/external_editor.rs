@@ -4,8 +4,6 @@
 //! its modes. An unset, missing or failing editor leaves the draft and
 //! says why.
 
-use std::time::Duration;
-
 use hanafubuki_agent::test_support::assistant_events;
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use vt100::MouseProtocolMode;
@@ -61,7 +59,9 @@ fn the_draft_is_edited_and_sent(mode: TranscriptMode) {
         assert_eq!(terminal.mouse_protocol_mode(), MouseProtocolMode::AnyMotion);
     }
 
-    std::thread::sleep(Duration::from_millis(100));
+    // The editor's return leaves the draft settled; a moment passes on the
+    // key's own timestamp instead of the wall clock.
+    harness.app.draw(&mut harness.tui).unwrap();
     harness.key(KeyCode::Enter);
     harness.pump_until_screen_shows("Read it.");
     let requests = harness.server.requests();

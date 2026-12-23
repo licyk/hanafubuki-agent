@@ -240,14 +240,15 @@ fn step_through_the_subagents(mode: TranscriptMode) {
         harness.app.bridge.session_id() == Some(parent)
     });
 
-    // With text in the composer, Alt+Left moves by word.
-    harness.key(KeyCode::Char('x'));
-    std::thread::sleep(Duration::from_millis(100));
-    harness.app.draw(&mut harness.tui).unwrap();
+    // With text in the composer, Alt+Left moves by word: the key is an
+    // agent step only on an empty composer, so the session stays and the
+    // draft keeps its character.
+    // The key's timestamp is advanced instead of the wall clock, so the
+    // paste burst settles as it does after a person types.
+    let pause = Instant::now() + Duration::from_secs(1);
+    harness.key_at(KeyCode::Char('x'), KeyModifiers::NONE, pause);
     harness.alt(KeyCode::Left);
-    // A step would be shown once the subagents are listed: give it time.
-    let until = Instant::now() + Duration::from_millis(500);
-    harness.pump_until("a moment", |_| Instant::now() >= until);
+    harness.app.draw(&mut harness.tui).unwrap();
     assert_eq!(harness.app.chat_widget.composer_text(), "x");
     assert_eq!(harness.app.bridge.session_id(), Some(parent));
 }

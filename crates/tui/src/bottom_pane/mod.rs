@@ -658,6 +658,12 @@ impl BottomPane {
         self.composer.flush_paste_burst_if_due()
     }
 
+    /// The same, evaluated at the caller's time instead of the wall clock.
+    #[cfg(test)]
+    pub(crate) fn flush_paste_burst_if_due_at(&mut self, now: std::time::Instant) -> bool {
+        self.composer.handle_paste_burst_flush(now)
+    }
+
     pub(crate) fn is_in_paste_burst(&self) -> bool {
         self.composer.is_in_paste_burst()
     }

@@ -1,6 +1,7 @@
 // Modified from OpenAI Codex rust-v0.93.0 (Apache-2.0).
 
 use std::sync::mpsc::{channel, Receiver};
+use std::time::Instant;
 
 use super::*;
 use crate::app_event::{AppEvent, Op};
@@ -371,9 +372,10 @@ fn tabs_within_a_paste_burst_are_the_pastes_and_send_nothing() {
                 "{code:?} while running: {running}"
             );
         }
-        // Buffering is active, so its idle timeout applies (longer on Windows).
-        std::thread::sleep(PasteBurst::recommended_active_flush_delay());
-        assert!(pane.flush_paste_burst_if_due());
+        // Buffering is active, so its idle timeout applies (longer on
+        // Windows); the clock is advanced past it instead of slept through.
+        let flush_time = Instant::now() + PasteBurst::recommended_active_flush_delay();
+        assert!(pane.flush_paste_burst_if_due_at(flush_time));
         assert_eq!(pane.composer_text(), "abc\n\t\td");
         assert!(ops(&rx).is_empty());
     }

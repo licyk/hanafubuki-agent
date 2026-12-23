@@ -159,7 +159,7 @@ impl ChatComposer {
         true
     }
 
-    pub(super) fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
+    pub(crate) fn handle_paste_burst_flush(&mut self, now: Instant) -> bool {
         match self.paste_burst.flush_if_due(now) {
             FlushResult::Paste(pasted) => self.apply_paste(pasted),
             FlushResult::Typed(ch) => self.insert_typed(ch, now),

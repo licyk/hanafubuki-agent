@@ -76,9 +76,10 @@ fn a_new_turn_does_not_measure_from_an_unfinished_steps_token() {
 #[test]
 fn a_finished_response_puts_its_speed_on_the_status_line_when_configured() {
     let (mut chat, _events) = chat();
-    chat.observe_output_token("g");
-    std::thread::sleep(Duration::from_millis(20));
-    chat.message_completed(MESSAGE_ID);
+    // The clock is the event times the turn delivers, not the wall clock.
+    let start = Instant::now();
+    chat.observe_output_token_at("g", start);
+    chat.message_completed_at(MESSAGE_ID, start + Duration::from_millis(20));
     chat.update_token_speed(Some((1_000, 100)));
     let speed = chat
         .appearance

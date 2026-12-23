@@ -77,11 +77,22 @@ impl ChatWidget {
         self.speed.output_token(delta, Instant::now());
     }
 
+    /// The same, for a token whose arrival time the caller already knows.
+    #[cfg(test)]
+    pub(crate) fn observe_output_token_at(&mut self, delta: &str, at: Instant) {
+        self.speed.output_token(delta, at);
+    }
+
     /// The step's message ended: how long it generated is recorded for the
     /// speed its usage computes, and the live stream goes on to the
     /// message's own cell.
     pub(super) fn message_completed(&mut self, id: AgentMessageId) {
-        self.speed.message_completed(Instant::now());
+        self.message_completed_at(id, Instant::now());
+    }
+
+    /// The same, for a completion whose time the caller already knows.
+    pub(crate) fn message_completed_at(&mut self, id: AgentMessageId, at: Instant) {
+        self.speed.message_completed(at);
         if self.assistant_message == Some(id) {
             self.finish_message();
         }
@@ -92,6 +103,17 @@ impl ChatWidget {
         self.speed.message_completed(Instant::now());
         self.completed_plan = Some(id);
         self.finish_plan();
+    }
+
+    /// The status line's thinking time, at the wall clock or at a test's
+    /// own `now`.
+    #[cfg(test)]
+    pub(crate) fn thinking_duration_at(&self, now: Option<Instant>) -> Option<std::time::Duration> {
+        let status = self.bottom_pane.status_widget()?;
+        now.map_or_else(
+            || status.thinking_duration(),
+            |now| status.thinking_duration_at(now),
+        )
     }
 
     /// A new turn begins: what an unfinished step left is not its clock.

@@ -85,7 +85,40 @@ impl PatchPreviewCell {
         self.call = Some(call);
     }
 
-    fn header(&self) -> Vec<Span<'static>> {
+    /// The lines as they stand at `now`: a test can move the clock ahead
+    /// of the wall clock and see the running clock has not moved once the
+    /// preview ended.
+    pub(crate) fn display_lines_at(&self, width: u16, now: Instant) -> Vec<Line<'static>> {
+        if let Some(call) = &self.call {
+            return call.cell().display_lines(width);
+        }
+        if self.preview.is_none() {
+            return Vec::new();
+        }
+        let columns = usize::from(width).saturating_sub(4).max(1);
+        let header = word_wrap_line(
+            &Line::from(self.header(now)),
+            RtOptions::new(usize::from(width).max(1)).subsequent_indent("    ".into()),
+        )
+        .iter()
+        .map(crate::render::line_utils::line_to_static)
+        .collect::<Vec<_>>();
+        let mut lines = header;
+        lines.extend(prefix_lines(
+            self.rows(columns),
+            "  └ ".dim(),
+            "    ".into(),
+        ));
+        lines
+    }
+
+    /// The time the header prints: `ended` once it ended, the caller's
+    /// clock while it runs.
+    fn display_now(&self, now: Instant) -> Instant {
+        self.ended.unwrap_or(now)
+    }
+
+    fn header(&self, now: Instant) -> Vec<Span<'static>> {
         let Some(preview) = &self.preview else {
             return Vec::new();
         };
@@ -114,7 +147,7 @@ impl PatchPreviewCell {
         if self.file_count > 1 {
             spans.push(format!(" and {} more", self.file_count - 1).dim());
         }
-        let elapsed = self.ended.unwrap_or_else(Instant::now) - self.started;
+        let elapsed = self.display_now(now) - self.started;
         spans.push(format!(" · {}", fmt_elapsed_tenths(elapsed)).dim());
         spans
     }
@@ -155,27 +188,7 @@ impl HistoryCell for PatchPreviewCell {
         Some(self.turn.clone())
     }
     fn display_lines(&self, width: u16) -> Vec<Line<'static>> {
-        if let Some(call) = &self.call {
-            return call.cell().display_lines(width);
-        }
-        if self.preview.is_none() {
-            return Vec::new();
-        }
-        let columns = usize::from(width).saturating_sub(4).max(1);
-        let header = word_wrap_line(
-            &Line::from(self.header()),
-            RtOptions::new(usize::from(width).max(1)).subsequent_indent("    ".into()),
-        )
-        .iter()
-        .map(crate::render::line_utils::line_to_static)
-        .collect::<Vec<_>>();
-        let mut lines = header;
-        lines.extend(prefix_lines(
-            self.rows(columns),
-            "  └ ".dim(),
-            "    ".into(),
-        ));
-        lines
+        self.display_lines_at(width, Instant::now())
     }
 
     fn raw_lines(&self) -> Vec<Line<'static>> {

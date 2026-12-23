@@ -284,6 +284,8 @@ fn an_ended_patch_preview_stops_its_clock() {
         ended[0].starts_with("• Previewing src/lib.rs (+1 -1) · "),
         "{ended:#?}"
     );
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    assert_eq!(render_lines(&cell.display_lines(80)), ended);
+    // A quarter of a second later, measured on the caller's clock, the
+    // ended preview prints the same lines.
+    let later = std::time::Instant::now() + std::time::Duration::from_millis(250);
+    assert_eq!(render_lines(&cell.display_lines_at(80, later)), ended);
 }

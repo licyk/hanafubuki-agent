@@ -142,7 +142,6 @@ fn the_thought_ends_when_the_answer_starts_before_its_late_completion() {
         );
         harness.type_and_submit("What is the answer?");
         harness.pump_until_screen_shows("• Thinking");
-        std::thread::sleep(Duration::from_millis(300));
         harness.server.hold.notify_one();
 
         let screen = harness.pump_until_screen_shows("The answer is 42.");
@@ -151,19 +150,31 @@ fn the_thought_ends_when_the_answer_starts_before_its_late_completion() {
             "{mode:?}:\n{screen}"
         );
         assert!(!screen.contains("• Thinking"), "{mode:?}:\n{screen}");
-        let thought = thinking_total(&screen);
         let transcript = harness.transcript();
         assert!(!transcript.contains(" at "), "{mode:?}:\n{transcript}");
-        std::thread::sleep(Duration::from_millis(300));
-        harness.app.draw(&mut harness.tui).unwrap();
-        assert_eq!(thinking_total(&harness.screen()), thought, "{mode:?}");
+        let thought = harness
+            .app
+            .chat_widget
+            .thinking_duration_at(None)
+            .expect("the turn thought");
+        // Thinking has stopped once the answer streams: the status line's
+        // total no longer grows, checked against a clock moved 300 ms ahead
+        // instead of waiting for it.
+        let later = Instant::now() + Duration::from_millis(300);
+        let grown = harness.app.chat_widget.thinking_duration_at(Some(later));
+        assert_eq!(grown, Some(thought), "{mode:?}");
+        let screen = harness.screen();
+        assert!(
+            screen.contains(&format!("(Thinking {}", first_tenths(&thought))),
+            "{mode:?}:\n{screen}"
+        );
 
         harness.server.hold.notify_one();
         harness.pump_until_turn_ends();
         let transcript = harness.transcript();
         assert!(
             transcript.contains(" • Thought for "),
-            "{mode:?}: {thought}\n{transcript}"
+            "{mode:?}: {thought:?}\n{transcript}"
         );
         assert_eq!(
             transcript.matches("Worked for").count(),
@@ -178,9 +189,8 @@ fn the_thought_ends_when_the_answer_starts_before_its_late_completion() {
     }
 }
 
-/// The time of the status line's `(Thinking 0.3s)`.
-fn thinking_total(screen: &str) -> String {
-    let start = screen.find("(Thinking ").expect(screen) + "(Thinking ".len();
-    let length = screen[start..].find(')').expect(screen);
-    screen[start..start + length].to_string()
+/// The tenths text of `duration`, as the status line prints it.
+fn first_tenths(duration: &Duration) -> String {
+    let millis = duration.as_millis();
+    format!("{}.{}s", millis / 1000, millis % 1000 / 100)
 }

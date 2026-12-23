@@ -70,8 +70,8 @@ fn cold_start_reaches_the_model_once_and_diagnostics_contain_only_timings() {
 }
 
 #[test]
-fn only_inline_mode_queries_the_cursor_and_neither_waits_on_keyboard_support() {
-    for (mode, inline) in [("always", false), ("never", true)] {
+fn neither_mode_queries_the_cursor_and_neither_waits_on_keyboard_support() {
+    for mode in ["always", "never"] {
         let installed = Installed::new();
         let mut term = installed.launch(
             Path::new(BINARY),
@@ -82,7 +82,10 @@ fn only_inline_mode_queries_the_cursor_and_neither_waits_on_keyboard_support() {
         term.submit("/quit");
         assert_eq!(term.exit_code(), 0);
         let bytes = term.written();
-        assert_eq!(bytes.contains("\x1b[6n"), inline);
+        assert!(
+            !bytes.contains("\x1b[6n"),
+            "{mode}: no cursor query is sent"
+        );
         assert!(!bytes.contains("\x1b[?u"));
         assert!(bytes.contains("\x1b[>7u"));
         assert!(bytes.contains("\x1b[<1u"));
@@ -99,7 +102,7 @@ fn ssh_and_inline_position_replies_keep_the_interleaved_draft() {
     );
     term.wait_for(INTERFACE);
     let bytes = term.written();
-    assert!(bytes.contains("\x1b[>c") && bytes.contains("\x1b[6n"));
+    assert!(bytes.contains("\x1b[>c") && !bytes.contains("\x1b[6n"));
     term.wait_for("尾输入");
     // An empty bracketed paste requests a clipboard image. The draft
     // already arrived with paste delimiters, so press just Enter here.
