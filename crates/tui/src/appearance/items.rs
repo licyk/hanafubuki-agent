@@ -65,6 +65,7 @@ pub(crate) enum StatusLineItem {
     SessionTitle,
     TaskProgress,
     PermissionMode,
+    Plan,
     Goal,
     Compression,
     Role,
@@ -97,6 +98,7 @@ impl SurfaceItem for StatusLineItem {
         Self::SessionTitle,
         Self::TaskProgress,
         Self::PermissionMode,
+        Self::Plan,
         Self::Goal,
         Self::Compression,
         Self::Role,
@@ -129,6 +131,7 @@ impl SurfaceItem for StatusLineItem {
             Self::SessionTitle => "session-title",
             Self::TaskProgress => "task-progress",
             Self::PermissionMode => "permission-mode",
+            Self::Plan => "plan",
             Self::Goal => "goal",
             Self::Compression => "compression",
             Self::Role => "role",
@@ -180,6 +183,7 @@ impl SurfaceItem for StatusLineItem {
             Self::SessionTitle => "Session title (omitted until it has one)",
             Self::TaskProgress => "Latest task plan's progress (omitted until there is one)",
             Self::PermissionMode => "Permission mode of the session",
+            Self::Plan => "Plan mode of the session (omitted outside plan mode)",
             Self::Goal => "Goal and its status (omitted when none is set)",
             Self::Compression => {
                 "Hierarchical compression's active blocks and tokens saved (omitted without it)"
@@ -219,6 +223,7 @@ impl StatusLineItem {
             Self::SessionTitle => "Fix the build",
             Self::TaskProgress => "Tasks 2/5",
             Self::PermissionMode => "manual",
+            Self::Plan => "plan",
             Self::Goal => "Goal: Ship the release (active)",
             Self::Compression => "3 blocks, 42K saved",
             Self::Advisor => "Advisor 2/5",
@@ -268,7 +273,7 @@ impl StatusLineItem {
             Self::SessionTitle => (&[], crate::style::session_title_color()),
             Self::Goal => (&["markup.heading", "entity.name.section"], Color::Magenta),
             Self::TaskProgress => (&["markup.inserted", "constant.numeric"], Color::Green),
-            Self::PermissionMode | Self::Role | Self::Advisor => {
+            Self::PermissionMode | Self::Plan | Self::Role | Self::Advisor => {
                 (&["storage.modifier", "keyword.operator"], Color::Cyan)
             }
         }

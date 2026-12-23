@@ -180,3 +180,57 @@ fn the_colour_stage_is_a_breadcrumb_page_and_the_list_takes_the_wheel() {
         assert!(!harness.screen().contains("Status line colour"));
     }
 }
+
+#[test]
+fn plan_mode_shows_the_plan_status_line_item_only_when_enabled() {
+    let mut harness = Harness::start(Vec::new());
+    harness.pump_until_screen_shows("fixture-model");
+    harness.type_and_submit("/statusline model plan --no-colors");
+    harness.pump_until_screen_shows("Updated for this session; it is not saved.");
+    harness.key(KeyCode::Esc);
+    let line = harness
+        .app
+        .chat_widget
+        .appearance()
+        .status_line()
+        .map(|line| line.to_string())
+        .unwrap_or_default();
+    assert!(
+        line.contains("fixture-model") && !line.contains("plan"),
+        "{line}"
+    );
+
+    harness.type_and_submit("/plan");
+    harness.pump_until_screen_shows("Plan mode enabled");
+    harness.pump_until("the status line to show plan", |harness| {
+        harness
+            .app
+            .chat_widget
+            .appearance()
+            .status_line()
+            .is_some_and(|line| line.to_string().contains("plan"))
+    });
+
+    // `/mode` back to default hides the item again.
+    harness.type_and_submit("/mode");
+    harness.pump_until_screen_shows("Select Mode");
+    harness.key(KeyCode::Up);
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Mode set to default");
+    harness.pump_until("the plan item to go", |harness| {
+        !harness
+            .app
+            .chat_widget
+            .appearance()
+            .status_line()
+            .is_some_and(|line| line.to_string().contains("plan"))
+    });
+    let line = harness
+        .app
+        .chat_widget
+        .appearance()
+        .status_line()
+        .map(|line| line.to_string())
+        .unwrap_or_default();
+    assert!(line.contains("fixture-model"), "{line}");
+}

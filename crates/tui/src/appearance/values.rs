@@ -105,6 +105,7 @@ impl SurfaceValues {
             StatusLineItem::PermissionMode => status
                 .and_then(|status| status.permission_mode)
                 .map(|mode: AgentPermissionMode| permission_mode_name(mode).to_string()),
+            StatusLineItem::Plan => self.plan_mode.then(|| "plan".to_string()),
             StatusLineItem::Goal => status.and_then(|status| status.goal.as_ref()).map(|goal| {
                 let objective: String = goal.objective.chars().take(GOAL_CHARS).collect();
                 let ellipsis = if goal.objective.chars().count() > GOAL_CHARS {

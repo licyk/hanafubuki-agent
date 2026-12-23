@@ -256,6 +256,7 @@ fn every_status_line_item_shows_the_sessions_value_snapshot() {
     let all: Vec<&str> = StatusLineItem::ALL.iter().map(|item| item.id()).collect();
     let mut appearance = appearance(&all, &[]);
     appearance.values_mut().status = Some(status());
+    appearance.values_mut().plan_mode = true;
     let line = appearance.status_line().unwrap();
     assert_snapshot!(plain(&line).replace(" · ", "\n"));
 }
@@ -282,7 +283,7 @@ fn the_status_line_takes_the_themes_colours_or_is_dimmed() {
 
 #[test]
 fn items_with_no_value_yet_are_left_out() {
-    let appearance = appearance(
+    let mut appearance = appearance(
         &[
             "session-title",
             "model",
@@ -290,12 +291,18 @@ fn items_with_no_value_yet_are_left_out() {
             "current-dir",
             "goal",
             "compression",
+            "plan",
         ],
         &[],
     );
     assert_eq!(
         plain(&appearance.status_line().unwrap()),
         "gpt-5 · /work/project"
+    );
+    appearance.values_mut().plan_mode = true;
+    assert_eq!(
+        plain(&appearance.status_line().unwrap()),
+        "gpt-5 · /work/project · plan"
     );
     let empty = Appearance::new(&preferences(&[], &[]), String::new()).0;
     assert_eq!(empty.status_line(), None);

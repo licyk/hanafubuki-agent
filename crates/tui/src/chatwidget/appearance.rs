@@ -50,6 +50,8 @@ impl ChatWidget {
 
     /// The status line as the settings and the session have it now.
     pub(super) fn sync_status_line(&mut self) {
+        self.appearance.values_mut().plan_mode =
+            self.mode == hanafubuki_agent_session_types::AgentSessionMode::Plan;
         self.bottom_pane.set_goal(
             self.appearance
                 .values_mut()

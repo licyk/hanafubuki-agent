@@ -45,6 +45,7 @@ const STATUS_LINE_ITEMS: &[&str] = &[
     "session-title",
     "task-progress",
     "permission-mode",
+    "plan",
     "goal",
     "compression",
     "role",

@@ -69,6 +69,14 @@ impl App {
                 let enabled = !self.chat_widget.vim_enabled();
                 self.chat_widget.set_vim_enabled(enabled);
                 self.workspace.set_vim_enabled(enabled);
+                self.chat_widget.add_info_message(
+                    if enabled {
+                        "Vim editing enabled"
+                    } else {
+                        "Vim editing disabled"
+                    }
+                    .to_string(),
+                );
                 self.schedule_frame(Instant::now());
             }
             AppCommand::ToggleThinking => {

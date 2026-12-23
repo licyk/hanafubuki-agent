@@ -434,7 +434,8 @@ impl ChatWidget {
             TurnUpdate::SessionStatus(status) => self.set_session_status(*status),
             TurnUpdate::ModeChanged(mode) => {
                 self.mode = mode;
-                self.show_result("mode",history_cell::new_info_event(
+                self.sync_status_line();
+                self.show_result("mode", history_cell::new_info_event(
                     format!("Mode set to {}", commands::mode_name(mode)),
                     None,
                 ));

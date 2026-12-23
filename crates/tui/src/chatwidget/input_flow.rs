@@ -130,6 +130,8 @@ impl ChatWidget {
             return;
         }
         self.mode = hanafubuki_agent_session_types::AgentSessionMode::Plan;
+        self.add_info_message("Plan mode enabled".to_string());
+        self.sync_status_line();
         if !message.is_empty() {
             self.send_user_message(message, true);
         }

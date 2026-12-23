@@ -89,3 +89,16 @@ fn vim_uses_a_bar_only_in_the_active_insert_editor() {
         assert!(!draw(Some(KeyCode::Char('R')), false).contains("\x1b[6 q"));
     }
 }
+
+#[test]
+fn vim_toggling_says_whether_editing_is_enabled() {
+    let mut h = Harness::start(Vec::new());
+    h.type_and_submit("/vim");
+    assert!(h
+        .pump_until_screen_shows("Vim editing enabled")
+        .contains("Vim editing enabled"));
+    h.type_and_submit("/vim");
+    assert!(h
+        .pump_until_screen_shows("Vim editing disabled")
+        .contains("Vim editing disabled"));
+}

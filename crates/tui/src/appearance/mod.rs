@@ -231,6 +231,8 @@ pub(crate) struct SurfaceValues {
     pub(crate) model: String,
     pub(crate) status: Option<SessionStatus>,
     pub(crate) task_running: bool,
+    /// Whether the session is in Plan mode; the `plan` item shows only then.
+    pub(crate) plan_mode: bool,
     /// The warnings `/warnings` would list, those dismissed left out. The
     /// Agent's own are known only when it is asked, so this is as fresh as
     /// the last listing.
