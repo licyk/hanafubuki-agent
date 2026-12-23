@@ -118,11 +118,11 @@ The Agent had to repair the file but could not keep its original in `.recovery/`
 
 ### The terminal interface [#interface]
 
-| Symptom                                   | Cause, and what to do                                                                           |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `the terminal interface needs a terminal` | Standard input or output is not a terminal. Use `exec` in scripts                               |
-| Esc does not interrupt the turn           | Once the answer streams, the status line is hidden and Esc no longer interrupts; use Ctrl-C     |
-| Shift+Enter sends the message             | The terminal lacks the enhanced keyboard protocol; use Ctrl+J for a new line                    |
+| Symptom                                   | Cause, and what to do                                                                       |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `the terminal interface needs a terminal` | Standard input or output is not a terminal. Use `exec` in scripts                           |
+| Esc does not interrupt the turn           | Once the answer streams, the status line is hidden and Esc no longer interrupts; use Ctrl-C |
+| Shift+Enter sends the message             | The terminal lacks the enhanced keyboard protocol; use Ctrl+J for a new line                |
 | `the terminal: …` at the start            | The terminal could not be set up or read its size; try another terminal emulator, or `exec` |
 
 ## Logs [#logs]

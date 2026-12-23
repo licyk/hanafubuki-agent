@@ -53,12 +53,12 @@ icon: ListTree
 
 ### 应用服务端 [#app-server]
 
-| 键                                    | 类型与取值 | 默认值 | 含义                                                                |
-| ------------------------------------- | ---------- | ------ | ------------------------------------------------------------------- |
-| `appServer.idleExitMinutes`           | 整数 ≥ 0   | `0`    | [守护进程](/docs/app-server#daemon)闲置多久后退出；`0` 表示一直运行 |
-| `appServer.idleExitWhenNoConnections` | 布尔值     | `true` | 仅凭一条连接是否足以让守护进程继续运行；有回合在跑时永远继续        |
-| `appServer.remoteListen`              | 字符串列表 | `[]`   | [守护进程](/docs/app-server#daemon)额外以 WebSocket 提供服务的 `address:port` 地址（供跨机器对端使用）；为空时只服务本机 |
-| `appServer.remoteToken`               | 字符串或 null | 未设置 | 远端监听校验的 bearer token；未设置时首次使用自动生成并保存在数据目录 |
+| 键                                    | 类型与取值    | 默认值 | 含义                                                                                                                     |
+| ------------------------------------- | ------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `appServer.idleExitMinutes`           | 整数 ≥ 0      | `0`    | [守护进程](/docs/app-server#daemon)闲置多久后退出；`0` 表示一直运行                                                      |
+| `appServer.idleExitWhenNoConnections` | 布尔值        | `true` | 仅凭一条连接是否足以让守护进程继续运行；有回合在跑时永远继续                                                             |
+| `appServer.remoteListen`              | 字符串列表    | `[]`   | [守护进程](/docs/app-server#daemon)额外以 WebSocket 提供服务的 `address:port` 地址（供跨机器对端使用）；为空时只服务本机 |
+| `appServer.remoteToken`               | 字符串或 null | 未设置 | 远端监听校验的 bearer token；未设置时首次使用自动生成并保存在数据目录                                                    |
 
 ### 沙箱 [#sandbox]
 
@@ -275,7 +275,7 @@ icon: ListTree
 | `pluginOptions.subagents.minimumWaitSeconds`               | 整数，10 到 300                      | `10`          | `wait_agent` 接受的最短超时；高于最长超时时取为最长超时                                                                                                                                                                                        |
 | `pluginOptions.subagents.maximumWaitSeconds`               | 整数，10 到 300                      | `300`         | `wait_agent` 接受的最长超时                                                                                                                                                                                                                    |
 | pluginOptions.remote.mode                                  | `direct`、`tunnel`、`relay`          | `"direct"`    | 如何到达对端：`direct` 直连该地址，`tunnel` 自起一个到它的 SSH 转发（`url` 为路径时转发到该 socket），`relay` 连那里只转发帧的中继                                                                                                             |
-| pluginOptions.remote.servers.<name>                       | 表，键与 endpoint 相同               | 无            | 具名服务器，`/remote <名字>` 与 `--connect <名字>` 可切换；每个名字自带 `mode`、`url`、`token` 与 `tunnel*`，不继承该行本身的值 |
+| `pluginOptions.remote.servers.<name>`                      | 表，键与 endpoint 相同               | 无            | 具名服务器，`/remote <名字>` 与 `--connect <名字>` 可切换；每个名字自带 `mode`、`url`、`token` 与 `tunnel*`，不继承该行本身的值                                                                                                                |
 | pluginOptions.remote.url                                   | 字符串                               | 无            | 对端的 WebSocket 地址；`mode = "tunnel"` 时为对端的 socket 路径                                                                                                                                                                                |
 | pluginOptions.remote.token                                 | 字符串或未设置                       | 未设置        | 打开该地址所用的 token；未设置时读 `HANAFUBUKI_REMOTE_TOKEN`                                                                                                                                                                                   |
 | pluginOptions.remote.provider                              | 提供商标识                           | 无            | 对端运行时使用的提供商；设置中心列出各提供商                                                                                                                                                                                                   |
