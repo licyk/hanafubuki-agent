@@ -999,6 +999,7 @@ mod math;
 mod mermaid;
 mod model_list;
 mod paste_image;
+mod phase0;
 mod plugins;
 mod preferences;
 mod queue;
