@@ -75,6 +75,7 @@ impl App {
             );
             let inserted = at..at + cells.len();
             self.transcript_cells.splice(at..at, cells);
+            self.stream_tails.invalidate();
             let view = &mut self.transcript_view;
             view.history_loaded(&self.transcript_cells, inserted);
             view.history = match (&next, beginning) {

@@ -110,6 +110,30 @@ pub(crate) enum InputResult {
     None,
 }
 
+/// What a handled key means for the next frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct KeyRedraw {
+    /// Visible composer content or state changed: draw now.
+    pub(crate) repaint: bool,
+    /// A paste burst is pending: keep a frame at its flush deadline.
+    pub(crate) deadline: bool,
+}
+
+impl KeyRedraw {
+    pub(crate) const NONE: Self = Self {
+        repaint: false,
+        deadline: false,
+    };
+    pub(crate) const REPAINT: Self = Self {
+        repaint: true,
+        deadline: false,
+    };
+
+    pub(crate) const fn new(repaint: bool, deadline: bool) -> Self {
+        Self { repaint, deadline }
+    }
+}
+
 /// The result of offering a cancellation key to a bottom-pane surface.
 ///
 /// This is primarily used for Ctrl+C routing: active views can consume the key to dismiss
@@ -230,13 +254,13 @@ impl BottomPane {
     pub(crate) fn handle_key_event(&mut self, key_event: KeyEvent) -> InputResult {
         let at = std::time::Instant::now();
         self.composer.prepare_key(key_event, at);
-        self.handle_key_event_at(key_event, at)
+        self.handle_key_event_at(key_event, at).0
     }
     pub(crate) fn handle_key_event_at(
         &mut self,
         key_event: KeyEvent,
         at: std::time::Instant,
-    ) -> InputResult {
+    ) -> (InputResult, KeyRedraw) {
         // If a modal/view is active, handle it here; otherwise forward to composer.
         if let Some(view) = self.view_stack.last_mut() {
             view.handle_key_event(key_event);
@@ -245,7 +269,7 @@ impl BottomPane {
                 self.on_active_view_complete();
             }
             self.request_redraw();
-            return InputResult::None;
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         // While a task runs Esc interrupts it, even while the answer streams
         // and the status line is hidden; with a popup open, Esc closes the
@@ -260,16 +284,23 @@ impl BottomPane {
                 None => self.app_event_tx.send(AppEvent::Op(Op::Interrupt)),
             }
             self.request_redraw();
-            return InputResult::None;
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
-        let (input_result, needs_redraw) = self.composer.handle_prepared_key(key_event, at);
-        if needs_redraw {
+        let (input_result, mut redraw) = self.composer.handle_prepared_key(key_event, at);
+        if self.composer.is_in_paste_burst() {
+            redraw.deadline = true;
+        }
+        if redraw.repaint {
             self.request_redraw();
         }
-        if self.composer.is_in_paste_burst() {
-            self.request_redraw_in(PasteBurst::recommended_flush_delay());
+        if redraw.deadline {
+            self.request_redraw_in(
+                self.composer
+                    .paste_burst_deadline(at)
+                    .unwrap_or_else(PasteBurst::recommended_flush_delay),
+            );
         }
-        input_result
+        (input_result, redraw)
     }
 
     pub(crate) fn on_ctrl_c(&mut self) -> CancellationEvent {
@@ -435,8 +466,9 @@ impl BottomPane {
     }
 
     pub(crate) fn clear_quit_shortcut_hint(&mut self) {
-        self.composer.clear_quit_shortcut_hint(self.has_input_focus);
-        self.request_redraw();
+        if self.composer.clear_quit_shortcut_hint(self.has_input_focus) {
+            self.request_redraw();
+        }
     }
 
     pub(crate) fn restore_elapsed(&mut self, started: u128) {
@@ -654,14 +686,14 @@ impl BottomPane {
         self.frame_requester.schedule_frame_in(dur);
     }
 
-    pub(crate) fn flush_paste_burst_if_due(&mut self) -> bool {
-        self.composer.flush_paste_burst_if_due()
+    pub(crate) fn on_paste_burst_deadline(&mut self, now: std::time::Instant) -> bool {
+        self.composer.handle_paste_burst_flush(now)
     }
 
     /// The same, evaluated at the caller's time instead of the wall clock.
     #[cfg(test)]
     pub(crate) fn flush_paste_burst_if_due_at(&mut self, now: std::time::Instant) -> bool {
-        self.composer.handle_paste_burst_flush(now)
+        self.on_paste_burst_deadline(now)
     }
 
     pub(crate) fn is_in_paste_burst(&self) -> bool {

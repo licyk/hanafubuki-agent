@@ -1,23 +1,41 @@
 //! The app loop's two-level receive side. Terminal input and interactive
 //! control events wake the loop first while ordinary Agent and frame work
 //! stays in the original FIFO.
+//!
+//! Both queues lead to one blocking wait, so input queued while the loop
+//! sleeps ends that wait at once: the sender follows every priority event
+//! with an [`AppEvent::InputQueued`] marker on the ordinary queue, which the
+//! loop consumes and ignores. One marker covers a whole run of input, and a
+//! stale one costs a single wake that finds nothing.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError};
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use crate::app_event::AppEvent;
 
-pub(crate) enum Dequeued {
-    Event(AppEvent),
-    Timeout,
-    Disconnected,
-    Empty,
-}
+/// The longest the loop sleeps without a frame due.
+pub(crate) const IDLE_WAIT: Duration = Duration::from_secs(3600);
 
+/// Events taken off the loop's two queues, in that order.
 pub(crate) struct InputReceiver {
     input: Receiver<AppEvent>,
     normal: Receiver<AppEvent>,
-    commit_tick_pending: Option<std::sync::Arc<parking_lot::Mutex<bool>>>,
+    /// The sender's flag for "input was queued and not woken yet": the loop
+    /// clears it when it takes the marker, so the next input wakes it again.
+    input_wake: Option<Arc<AtomicBool>>,
+}
+
+impl Default for InputReceiver {
+    fn default() -> Self {
+        let empty = || std::sync::mpsc::channel().1;
+        Self {
+            input: empty(),
+            normal: empty(),
+            input_wake: None,
+        }
+    }
 }
 
 impl InputReceiver {
@@ -25,74 +43,65 @@ impl InputReceiver {
         Self {
             input,
             normal,
-            commit_tick_pending: None,
+            input_wake: None,
         }
     }
 
-    pub(crate) fn with_commit_tick_pending(
-        mut self,
-        pending: std::sync::Arc<parking_lot::Mutex<bool>>,
-    ) -> Self {
-        self.commit_tick_pending = Some(pending);
+    pub(crate) fn with_input_wake(mut self, input_wake: Arc<AtomicBool>) -> Self {
+        self.input_wake = Some(input_wake);
         self
     }
 
-    pub(crate) fn recv_dequeued(&self, wait: Duration) -> Dequeued {
-        match self.input.try_recv() {
-            Ok(event) => return Dequeued::Event(event),
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => return Dequeued::Disconnected,
-        }
-        match self.normal.recv_timeout(wait) {
-            Ok(event) => Dequeued::Event(event),
-            Err(RecvTimeoutError::Timeout) => Dequeued::Timeout,
-            Err(RecvTimeoutError::Disconnected) => Dequeued::Disconnected,
-        }
-    }
-
-    pub(crate) fn try_dequeued(&self) -> Dequeued {
-        match self.input.try_recv() {
-            Ok(event) => return Dequeued::Event(event),
-            Err(TryRecvError::Empty) => {}
-            Err(TryRecvError::Disconnected) => return Dequeued::Disconnected,
-        }
-        match self.normal.try_recv() {
-            Ok(event) => Dequeued::Event(event),
-            Err(TryRecvError::Empty) => Dequeued::Empty,
-            Err(TryRecvError::Disconnected) => Dequeued::Disconnected,
-        }
-    }
-
+    /// The first event, in the order the loop handles them: everything the
+    /// input queue holds, then one ordinary event.
     pub(crate) fn try_recv(&self) -> Result<AppEvent, TryRecvError> {
-        match self.try_dequeued() {
-            Dequeued::Event(event) => Ok(event),
-            Dequeued::Empty => Err(TryRecvError::Empty),
-            Dequeued::Disconnected => Err(TryRecvError::Disconnected),
-            Dequeued::Timeout => Err(TryRecvError::Empty),
+        loop {
+            match self.input.try_recv() {
+                Ok(event) => return Ok(event),
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => return Err(TryRecvError::Disconnected),
+            }
+            match self.normal.try_recv() {
+                Ok(AppEvent::InputQueued) => self.clear_wake(),
+                Ok(event) => return Ok(event),
+                Err(error) => return Err(error),
+            }
         }
     }
 
+    /// [`Self::try_recv`], waiting up to `wait` for the first event when
+    /// neither queue has one. Input queued meanwhile ends the wait at once,
+    /// whether it was queued before the wait began or during it.
     pub(crate) fn recv_timeout(&self, wait: Duration) -> Result<AppEvent, RecvTimeoutError> {
-        match self.recv_dequeued(wait) {
-            Dequeued::Event(event) => Ok(event),
-            Dequeued::Timeout => Err(RecvTimeoutError::Timeout),
-            Dequeued::Disconnected => Err(RecvTimeoutError::Disconnected),
-            Dequeued::Empty => Err(RecvTimeoutError::Timeout),
+        match self.try_recv() {
+            Ok(event) => return Ok(event),
+            Err(TryRecvError::Disconnected) => return Err(RecvTimeoutError::Disconnected),
+            Err(TryRecvError::Empty) => {}
+        }
+        let deadline = Instant::now() + wait;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            match self.normal.recv_timeout(left) {
+                Ok(AppEvent::InputQueued) => self.clear_wake(),
+                Ok(event) => return Ok(event),
+                Err(RecvTimeoutError::Timeout) => match self.try_recv() {
+                    Ok(event) => return Ok(event),
+                    Err(TryRecvError::Disconnected) => return Err(RecvTimeoutError::Disconnected),
+                    Err(TryRecvError::Empty) => return Err(RecvTimeoutError::Timeout),
+                },
+                Err(RecvTimeoutError::Disconnected) => return Err(RecvTimeoutError::Disconnected),
+            }
+            match self.try_recv() {
+                Ok(event) => return Ok(event),
+                Err(TryRecvError::Disconnected) => return Err(RecvTimeoutError::Disconnected),
+                Err(TryRecvError::Empty) => {}
+            }
         }
     }
 
-    pub(crate) fn release_pending_commit_tick_if_input_waiting(&self) {
-        let Some(pending) = &self.commit_tick_pending else {
-            return;
-        };
-        // Input is handled before the ordinary queue, so the commit tick has
-        // not run when another input is already waiting.
-        let has_input = matches!(
-            self.input.try_recv(),
-            Ok(_) | Err(TryRecvError::Disconnected)
-        );
-        if has_input {
-            *pending.lock() = false;
+    fn clear_wake(&self) {
+        if let Some(input_wake) = &self.input_wake {
+            input_wake.store(false, Ordering::SeqCst);
         }
     }
 }

@@ -10,7 +10,7 @@ use ratatui::crossterm::event::KeyModifiers;
 use super::ActivePopup;
 use super::ChatComposer;
 use super::CommandPopup;
-use super::InputResult;
+use super::{InputResult, KeyRedraw};
 use crate::app_event::AppEvent;
 use crate::bottom_pane::footer::reset_mode_after_activity;
 use crate::commands;
@@ -125,13 +125,13 @@ impl ChatComposer {
         &mut self,
         key_event: KeyEvent,
         now: std::time::Instant,
-    ) -> (InputResult, bool) {
+    ) -> (InputResult, KeyRedraw) {
         use crate::keymap::{self, Action};
         self.footer_mode = reset_mode_after_activity(self.footer_mode);
         let ActivePopup::Command(popup) = &mut self.active_popup else {
             unreachable!();
         };
-        let done = (InputResult::None, true);
+        let done = (InputResult::None, KeyRedraw::REPAINT);
         match (key_event.code, key_event.modifiers) {
             (KeyCode::Up, _) | (KeyCode::Char('p'), KeyModifiers::CONTROL) => {
                 popup.move_up();
@@ -165,7 +165,7 @@ impl ChatComposer {
             return done;
         }
         match self.activate_command(tab, slash) {
-            Some(input) => (input, true),
+            Some(input) => (input, KeyRedraw::REPAINT),
             None => self.handle_key_event_without_popup(key_event, now),
         }
     }

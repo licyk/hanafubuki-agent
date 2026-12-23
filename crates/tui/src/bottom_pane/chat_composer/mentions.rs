@@ -4,7 +4,7 @@
 use super::{
     completion_target::{self, DollarQueryKind},
     dismissed::DismissedToken,
-    ActivePopup, ChatComposer, InputResult, MentionPopup, SkillPopup,
+    ActivePopup, ChatComposer, InputResult, KeyRedraw, MentionPopup, SkillPopup,
 };
 use crate::app_event::{AgentCommand, AppEvent, Op};
 use crate::bottom_pane::{
@@ -209,9 +209,9 @@ impl ChatComposer {
         &mut self,
         key: KeyEvent,
         now: std::time::Instant,
-    ) -> (InputResult, bool) {
+    ) -> (InputResult, KeyRedraw) {
         if key.kind == ratatui::crossterm::event::KeyEventKind::Release {
-            return (InputResult::None, false);
+            return (InputResult::None, KeyRedraw::NONE);
         }
         self.footer_mode = reset_mode_after_activity(self.footer_mode);
         let unified = matches!(self.active_popup, ActivePopup::Mention(_));
@@ -268,7 +268,7 @@ impl ChatComposer {
                 || crate::keymap::matches(crate::keymap::Action::Submit, &key) =>
             {
                 if key.kind != ratatui::crossterm::event::KeyEventKind::Press {
-                    return (InputResult::None, true);
+                    return (InputResult::None, KeyRedraw::REPAINT);
                 }
                 if !self.activate_mention()
                     && crate::keymap::matches(crate::keymap::Action::Submit, &key)
@@ -278,7 +278,7 @@ impl ChatComposer {
             }
             input => return self.handle_input_basic_with_time(input, now),
         }
-        (InputResult::None, true)
+        (InputResult::None, KeyRedraw::REPAINT)
     }
 
     pub(super) fn activate_mention(&mut self) -> bool {

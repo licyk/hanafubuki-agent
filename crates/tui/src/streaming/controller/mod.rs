@@ -43,11 +43,15 @@ pub(crate) struct Consolidation {
 }
 
 /// What a stream changed, applied by the app at once: `committed` goes
-/// before the tail entry, which shows `shown` from then on.
+/// before the tail entry, in this order, and the tail shows `shown` from
+/// then on.
 #[derive(Debug)]
 pub(crate) struct StreamUpdate {
     pub(crate) tail: Arc<LiveCell<StreamTailCell>>,
-    pub(crate) committed: Option<Box<dyn HistoryCell>>,
+    /// The rows committed since the last update, oldest first. An update
+    /// that merged several keeps them all: only `shown` and `ended` take the
+    /// latest.
+    pub(crate) committed: Vec<Box<dyn HistoryCell>>,
     /// What the tail shows now, when it changed: the cell its rows would be
     /// committed in, or nothing.
     pub(crate) shown: Option<TailRows>,
@@ -98,7 +102,7 @@ impl Tail {
         });
         Some(StreamUpdate {
             tail: Arc::clone(&self.cell),
-            committed,
+            committed: committed.into_iter().collect(),
             shown: rows,
             ended: false,
         })
@@ -108,7 +112,7 @@ impl Tail {
     fn end(&self, committed: Option<Box<dyn HistoryCell>>) -> StreamUpdate {
         StreamUpdate {
             tail: Arc::clone(&self.cell),
-            committed,
+            committed: committed.into_iter().collect(),
             shown: Some(TailRows(None)),
             ended: true,
         }

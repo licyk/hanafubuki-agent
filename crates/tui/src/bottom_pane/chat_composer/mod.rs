@@ -79,7 +79,7 @@ use super::paste_burst::PasteBurst;
 use super::skill_popup::SkillPopup;
 use super::textarea::TextArea;
 use super::textarea::TextAreaState;
-use super::InputResult;
+use super::{InputResult, KeyRedraw};
 use crate::app_event::AppEventSender;
 use crate::key_hint;
 use crate::key_hint::KeyBinding;
@@ -293,10 +293,6 @@ impl ChatComposer {
         self.expanded_message().text
     }
 
-    pub(crate) fn flush_paste_burst_if_due(&mut self) -> bool {
-        self.handle_paste_burst_flush(Instant::now())
-    }
-
     /// Returns whether the composer is currently in any paste-burst related transient state.
     ///
     /// This includes actively buffering, having a non-empty burst buffer, or holding the first
@@ -309,6 +305,11 @@ impl ChatComposer {
 
     pub(crate) fn is_in_paste_burst(&self) -> bool {
         self.paste_burst.is_active()
+    }
+
+    /// Time until a pending burst needs its flush frame.
+    pub(crate) fn paste_burst_deadline(&self, now: Instant) -> Option<std::time::Duration> {
+        self.paste_burst.next_flush_delay(now)
     }
 
     /// Show the transient "press again to quit" hint for `key`.
@@ -333,10 +334,13 @@ impl ChatComposer {
     }
 
     /// Clear the "press again to quit" hint immediately.
-    pub fn clear_quit_shortcut_hint(&mut self, has_focus: bool) {
+    pub fn clear_quit_shortcut_hint(&mut self, has_focus: bool) -> bool {
+        let had_hint = self.quit_shortcut_expires_at.is_some()
+            || self.footer_mode == FooterMode::QuitShortcutReminder;
         self.quit_shortcut_expires_at = None;
         self.footer_mode = reset_mode_after_activity(self.footer_mode);
         self.has_focus = has_focus;
+        had_hint
     }
 
     /// Shows that a second Esc browses the prompts to edit one.
@@ -373,7 +377,7 @@ impl ChatComposer {
 
     /// Handle a key event coming from the main UI.
     #[cfg(test)]
-    pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, bool) {
+    pub fn handle_key_event(&mut self, key_event: KeyEvent) -> (InputResult, KeyRedraw) {
         self.handle_key_event_at(key_event, Instant::now())
     }
 
@@ -382,9 +386,9 @@ impl ChatComposer {
         &mut self,
         key_event: KeyEvent,
         now: Instant,
-    ) -> (InputResult, bool) {
+    ) -> (InputResult, KeyRedraw) {
         if keymap::ignore_key(&key_event) {
-            return (InputResult::None, false);
+            return (InputResult::None, KeyRedraw::NONE);
         }
         self.prepare_key(key_event, now);
         self.handle_prepared_key(key_event, now)
@@ -394,9 +398,9 @@ impl ChatComposer {
         &mut self,
         key_event: KeyEvent,
         now: Instant,
-    ) -> (InputResult, bool) {
+    ) -> (InputResult, KeyRedraw) {
         if self.capture_separator(key_event, now) {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::new(false, true));
         }
         if !matches!(key_event.code, KeyCode::Char(_)) && key_event.kind != KeyEventKind::Release {
             self.skill_completion_space = None;
@@ -419,7 +423,7 @@ impl ChatComposer {
             } else if key_event.kind == KeyEventKind::Press {
                 self.scroll_shortcut_guide(key_event.code);
             }
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.history_search_active() {
             let result = self.handle_history_search_key(key_event);
@@ -429,26 +433,26 @@ impl ChatComposer {
             return result;
         }
         if key_event.code == KeyCode::Esc && self.textarea.clear_selection() {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.paste_pending()
             && (keymap::matches(Action::Submit, &key_event)
                 || keymap::matches(Action::Queue, &key_event)
                 || keymap::matches(Action::ExternalEditor, &key_event))
         {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if key_event.code == KeyCode::Esc && self.cancel_paste() {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.attachment_key(&key_event) {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.vim_key(key_event, now) {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.handle_edit_history_key(key_event) {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if key_event.kind != KeyEventKind::Release
             && !keymap::matches(Action::HistoryPrevious, &key_event)
@@ -457,7 +461,7 @@ impl ChatComposer {
             self.history.cancel_pending_navigation();
         }
         if self.handle_external_editor_key(&key_event) || self.handle_paste_image_key(&key_event) {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         let completion = self.popup_active()
             && (keymap::matches(Action::Queue, &key_event)
@@ -472,7 +476,11 @@ impl ChatComposer {
         result
     }
 
-    fn dispatch_input_key(&mut self, key_event: KeyEvent, now: Instant) -> (InputResult, bool) {
+    fn dispatch_input_key(
+        &mut self,
+        key_event: KeyEvent,
+        now: Instant,
+    ) -> (InputResult, KeyRedraw) {
         match &self.active_popup {
             _ if self.takes_history_search_key(&key_event) => {
                 self.handle_history_search_key(key_event)
@@ -490,20 +498,20 @@ impl ChatComposer {
         &mut self,
         key_event: KeyEvent,
         now: Instant,
-    ) -> (InputResult, bool) {
+    ) -> (InputResult, KeyRedraw) {
         if self.prefix == Prefix::Shell
             && key_event.code == KeyCode::Esc
             && self.textarea.is_empty()
             && !self.is_in_paste_burst()
         {
             self.direct_edit(|composer| composer.prefix = Prefix::Normal);
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.handle_shortcut_overlay_key(&key_event) {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if self.handle_agents_navigation(&key_event) {
-            return (InputResult::None, false);
+            return (InputResult::None, KeyRedraw::NONE);
         }
         self.footer_mode = reset_mode_after_activity(self.footer_mode);
         match key_event {
@@ -512,7 +520,7 @@ impl ChatComposer {
                 modifiers: KeyModifiers::CONTROL,
                 kind: KeyEventKind::Press,
                 ..
-            } if self.is_empty() => (InputResult::None, false),
+            } if self.is_empty() => (InputResult::None, KeyRedraw::NONE),
             // History navigation – only when the composer is not empty or
             // the cursor is at the correct position, to avoid interfering
             // with normal cursor movement.
@@ -520,7 +528,7 @@ impl ChatComposer {
                 || keymap::matches(Action::HistoryNext, &key) =>
             {
                 if self.navigate_history(&key) {
-                    return (InputResult::None, true);
+                    return (InputResult::None, KeyRedraw::REPAINT);
                 }
                 self.handle_input_basic_with_time(key_event, now)
             }

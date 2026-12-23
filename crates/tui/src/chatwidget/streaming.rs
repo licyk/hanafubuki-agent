@@ -191,7 +191,7 @@ impl ChatWidget {
         let Some(update) = update else {
             return;
         };
-        if update.committed.is_some() {
+        if !update.committed.is_empty() {
             self.close_tool_group();
         }
         self.app_event_tx.send(AppEvent::StreamUpdate(update));

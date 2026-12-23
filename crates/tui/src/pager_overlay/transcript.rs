@@ -20,7 +20,7 @@ use ratatui::crossterm::event::{KeyEventKind, MouseEvent};
 
 use super::*;
 use crate::history_cell::{
-    insert_before, splice_stream, stream_span, HistoryCell, HistoryRenderMode, StreamId,
+    splice_stream, stream_span, HistoryCell, HistoryRenderMode, StreamId, TailIndex,
 };
 use crate::transcript_view::{TranscriptView, ViewAction};
 
@@ -29,6 +29,7 @@ const TITLE: &str = "/ T R A N S C R I P T";
 pub(crate) struct TranscriptOverlay {
     view: Box<TranscriptView>,
     cells: Vec<Arc<dyn HistoryCell>>,
+    tails: TailIndex,
     content_area: Rect,
     controls: Vec<(Rect, KeyBinding)>,
     pub(crate) press: Press<KeyBinding>,
@@ -45,6 +46,7 @@ impl TranscriptOverlay {
         Self {
             view,
             cells,
+            tails: TailIndex::default(),
             content_area: Rect::default(),
             controls: vec![],
             press: Press::default(),
@@ -55,6 +57,7 @@ impl TranscriptOverlay {
 
     pub(crate) fn regroup(&mut self, compact: bool) {
         self.cells = crate::history_cell::regroup_tools(&self.cells, compact);
+        self.tails.invalidate();
     }
 
     pub(crate) fn insert_cell(&mut self, cell: Arc<dyn HistoryCell>) {
@@ -67,7 +70,7 @@ impl TranscriptOverlay {
         cell: Arc<dyn HistoryCell>,
         tail: &Arc<dyn HistoryCell>,
     ) {
-        insert_before(&mut self.cells, cell, tail);
+        self.tails.insert_before(&mut self.cells, cell, tail);
     }
 
     /// `stream`'s cells give way to `cell`, the one of its Markdown.
@@ -75,6 +78,7 @@ impl TranscriptOverlay {
         if let Some(span) = stream_span(&self.cells, stream) {
             self.view.replace_entries(&self.cells, span.clone(), &cell);
             splice_stream(&mut self.cells, span, stream, cell);
+            self.tails.invalidate();
         }
     }
 

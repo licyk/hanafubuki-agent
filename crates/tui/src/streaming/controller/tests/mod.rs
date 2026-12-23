@@ -42,7 +42,7 @@ fn finalized_cell(finalized: &Finalized) -> Option<&dyn HistoryCell> {
     finalized
         .update
         .as_ref()
-        .and_then(|update| update.committed.as_deref())
+        .and_then(|update| update.committed.first().map(|cell| cell.as_ref()))
 }
 
 /// The answer's rows, a tick after each delta until the queue is empty,

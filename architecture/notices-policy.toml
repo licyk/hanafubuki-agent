@@ -899,6 +899,42 @@ path = "crates/tui/src/app/tests/resize.rs"
 reason = "A resize on an emulated terminal in both presentations, compared with the same conversation at the new width, written for the reflow."
 
 [[original]]
+path = "crates/tui/src/app/event_loop.rs"
+reason = "The app's event loop as this project runs it: input leads every other event, a stream's rows are held in one merged update, and the app's one frame deadline is what wakes it. Codex's loop takes one event per wait from one FIFO."
+
+[[original]]
+path = "crates/tui/src/app/stream_merge.rs"
+reason = "Stream updates merged between the queue and the transcript, keeping every committed row in order, written for this project's two-queue loop."
+
+[[original]]
+path = "crates/tui/src/app/stream_merge/tests.rs"
+reason = "Tests the merge above: the rows it keeps, the order it keeps them in, and the tail it takes the latest of."
+
+[[original]]
+path = "crates/tui/src/app/input_rx.rs"
+reason = "The app loop's two queues: terminal input and interactive control events lead the ordinary Agent and frame work, and one wake ends the loop's blocking wait for both. Codex reads one FIFO."
+
+[[original]]
+path = "crates/tui/src/app/tests/phase0.rs"
+reason = "The observability baseline: input, streaming, long-transcript and server-notification checks recorded before the event loop was changed."
+
+[[original]]
+path = "crates/tui/src/app/tests/phase1.rs"
+reason = "The event loop's own checks: input ahead of a stream backlog, one wake and one frame deadline for the whole app, and the rows a merge keeps."
+
+[[original]]
+path = "crates/tui/src/app/tests/phase2.rs"
+reason = "Paste-burst checks: the first char is visible on the first frame and pending bursts never skip modal, settings, overlay or find-bar frames."
+
+[[original]]
+path = "crates/tui/src/chatwidget/tests/paste_burst.rs"
+reason = "Paste-burst checks on the chat widget: first-char preview, one coalesced immediate frame, and deadline flushes."
+
+[[original]]
+path = "crates/tui/src/app/tests/session.rs"
+reason = "Starting, resuming and replaying a session end to end over the standalone Agent: the first message, approvals, /status, /mode, the picker's replay and the owned transcript's earlier pages."
+
+[[original]]
 path = "crates/tui/src/app/tests/streaming.rs"
 reason = "A streamed answer frame by frame on an emulated terminal in both presentations, written for the streaming port's tail entry and updates."
 

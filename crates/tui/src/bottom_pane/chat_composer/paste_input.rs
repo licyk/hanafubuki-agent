@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use super::{ChatComposer, InputKind, InputResult, Prefix, LARGE_PASTE_CHAR_THRESHOLD};
+use super::{ChatComposer, InputKind, InputResult, KeyRedraw, Prefix, LARGE_PASTE_CHAR_THRESHOLD};
 use crate::bottom_pane::paste_burst::{CharDecision, FlushResult};
 use crate::keymap::editor_char;
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
@@ -189,7 +189,8 @@ impl ChatComposer {
         &mut self,
         key: KeyEvent,
         now: Instant,
-    ) -> (InputResult, bool) {
+    ) -> (InputResult, KeyRedraw) {
+        let preview_before = self.typing_preview().is_some();
         if let Some(ch) = editor_char(&key) {
             if !self.vim.enabled() && !self.disable_paste_burst {
                 let decision = if ch.is_ascii() || self.completion_punctuation(ch) {
@@ -197,20 +198,28 @@ impl ChatComposer {
                 } else {
                     // Short IME commits must be visible immediately.
                     if self.paste_burst.try_append_char_if_active(ch, now) {
-                        return (InputResult::None, true);
+                        return (InputResult::None, KeyRedraw::new(false, true));
                     }
                     if self.paste_burst.is_active() {
                         self.flush_pending_paste();
                     }
                     self.paste_burst.on_plain_char_no_hold(now)
                 };
+                let retains_first = matches!(decision, Some(CharDecision::RetainFirstChar));
                 if self.buffer_char(decision, ch, now) {
-                    return (InputResult::None, true);
+                    // Retaining the first char reveals it through the typing
+                    // preview; buffering keeps the previous frame steady.
+                    let repaint =
+                        retains_first && preview_before != self.typing_preview().is_some();
+                    return (InputResult::None, KeyRedraw::new(repaint, true));
                 }
             }
         }
         self.edit_key(key, now);
-        (InputResult::None, true)
+        (
+            InputResult::None,
+            KeyRedraw::new(true, self.is_in_paste_burst()),
+        )
     }
 
     fn buffer_char(&mut self, decision: Option<CharDecision>, ch: char, now: Instant) -> bool {

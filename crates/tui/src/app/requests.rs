@@ -97,6 +97,7 @@ impl App {
     /// screen, or the owned transcript.
     fn clear_screen<B: Backend<Error = io::Error> + Write>(&mut self, tui: &mut Tui<B>) {
         self.transcript_cells.clear();
+        self.stream_tails.invalidate();
         self.deferred_history_lines.clear();
         self.tail.clear();
         if self.mode.is_owned() {

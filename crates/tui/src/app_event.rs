@@ -3,6 +3,7 @@
 //! What the app loop is told: the terminal's input, what the Agent said,
 //! and the actions the widgets ask of the app or of the Agent.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Instant;
@@ -65,6 +66,9 @@ pub(crate) enum AppEvent {
     Redraw,
     /// Draw no later than this.
     ScheduleFrame(Instant),
+    /// Input was queued: it wakes the loop's blocking wait, which the input
+    /// queue leads. The loop never handles it.
+    InputQueued,
     /// An event of the session's turns, as the Agent emitted it.
     Agent(Box<AgentEvent>),
     /// The Agent's slot changed state (stopped, faulted, restarted).
@@ -309,6 +313,11 @@ impl Drop for QueuedCommand {
 pub(crate) struct AppEventSender {
     app_event_tx: Sender<AppEvent>,
     input_tx: Option<Sender<AppEvent>>,
+    /// Whether input has been queued without a wake behind it yet.
+    input_wake: Arc<AtomicBool>,
+    /// The frame the whole app has asked for but not drawn: one deadline,
+    /// however many requests reached it.
+    frame_at: Arc<Mutex<Option<Instant>>>,
     commit_tick_pending: Arc<Mutex<bool>>,
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
@@ -331,6 +340,8 @@ impl AppEventSender {
         Self {
             app_event_tx,
             input_tx,
+            input_wake: Arc::new(AtomicBool::new(false)),
+            frame_at: Arc::new(Mutex::new(None)),
             commit_tick_pending: Arc::new(Mutex::new(false)),
             peer: None,
             from_selection: false,
@@ -338,10 +349,6 @@ impl AppEventSender {
             report: None,
             second: None,
         }
-    }
-
-    pub(crate) fn normal_tx(&self) -> Sender<AppEvent> {
-        self.app_event_tx.clone()
     }
 
     pub(crate) fn for_peer(
@@ -412,6 +419,8 @@ impl AppEventSender {
         Self {
             app_event_tx: self.app_event_tx.clone(),
             input_tx: self.input_tx.clone(),
+            input_wake: Arc::clone(&self.input_wake),
+            frame_at: Arc::clone(&self.frame_at),
             commit_tick_pending: Arc::clone(&self.commit_tick_pending),
             from_selection: self.from_selection,
             queued: None,
@@ -426,6 +435,8 @@ impl AppEventSender {
         Self {
             app_event_tx: self.app_event_tx.clone(),
             input_tx: self.input_tx.clone(),
+            input_wake: Arc::clone(&self.input_wake),
+            frame_at: Arc::clone(&self.frame_at),
             commit_tick_pending: Arc::clone(&self.commit_tick_pending),
             from_selection: self.from_selection,
             queued: None,
@@ -486,6 +497,11 @@ impl AppEventSender {
         if let Some(input_tx) = &self.input_tx {
             if is_priority_input(&event) {
                 let _ = input_tx.send(event);
+                // The loop may be asleep on the ordinary queue: wake it, once
+                // per run of input that no wake covers yet.
+                if !self.input_wake.swap(true, Ordering::SeqCst) {
+                    let _ = self.app_event_tx.send(AppEvent::InputQueued);
+                }
                 return;
             }
         }
@@ -500,8 +516,44 @@ impl AppEventSender {
         let _ = self.app_event_tx.send(event);
     }
 
-    pub(crate) fn commit_tick_pending(&self) -> Arc<Mutex<bool>> {
-        Arc::clone(&self.commit_tick_pending)
+    /// The app's one pending frame deadline, shared by every sender the app
+    /// derives, so requests from different widgets coalesce.
+    #[cfg(test)]
+    pub(crate) fn frame_deadline(&self) -> Arc<Mutex<Option<Instant>>> {
+        Arc::clone(&self.frame_at)
+    }
+
+    /// The flag [`InputReceiver`](crate::app::InputReceiver) clears when it
+    /// takes the wake behind queued input, as the app's loop needs it.
+    pub(crate) fn input_wake(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.input_wake)
+    }
+
+    /// Takes the deadline the loop has not scheduled yet; the wake that
+    /// created it is the loop's to handle.
+    pub(crate) fn take_frame_deadline(&self) -> Option<Instant> {
+        self.frame_at.lock().take()
+    }
+
+    /// Draws no later than `at`: the pending deadline keeps the earliest,
+    /// and only the request that creates it wakes the loop.
+    pub(crate) fn schedule_frame_at(&self, at: Instant) {
+        let mut pending = self.frame_at.lock();
+        let wake = match *pending {
+            Some(previous) if previous <= at => false,
+            Some(_) => {
+                *pending = Some(at);
+                false
+            }
+            None => {
+                *pending = Some(at);
+                true
+            }
+        };
+        drop(pending);
+        if wake {
+            self.send_schedule_frame(at);
+        }
     }
 
     pub(crate) fn send_schedule_frame(&self, at: Instant) {

@@ -175,6 +175,6 @@ fn the_tail_starts_the_stream_until_a_row_is_queued() {
     ctrl.push("|---|---|\n| 1 | 2 |\n\nAfter\n");
     let (cell, _) = ctrl.on_commit_tick_batch(usize::MAX);
     let update = ctrl.update(cell).expect("rows committed");
-    assert!(update.committed.is_some());
+    assert!(!update.committed.is_empty());
     assert!(update.shown.is_some_and(|rows| rows.0.is_none()));
 }

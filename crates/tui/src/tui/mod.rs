@@ -18,10 +18,13 @@ mod input;
 
 use std::io::{self, stdout, Result, Stdout, Write};
 use std::panic;
-use std::sync::{Arc, Once};
+use std::sync::Once;
 use std::time::{Duration, Instant};
 
+#[cfg(test)]
 use parking_lot::Mutex;
+#[cfg(test)]
+use std::sync::Arc;
 
 use crate::terminal_hyperlinks::HyperlinkLine;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -317,23 +320,27 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
     }
 }
 
-/// A handle the widgets hold to have a frame drawn, now or later.
+/// A handle the widgets hold to have a frame drawn, now or later. The
+/// deadline is the app's one, held by the sender: every requester made from
+/// a sender derives the same deadline, so the whole app keeps one.
 #[derive(Clone, Debug)]
 pub(crate) struct FrameRequester {
     app_event_tx: AppEventSender,
-    pending: Arc<Mutex<Option<Instant>>>,
 }
 
 impl FrameRequester {
     pub(crate) fn new(app_event_tx: AppEventSender) -> Self {
-        Self {
-            app_event_tx,
-            pending: Arc::new(Mutex::new(None)),
-        }
+        Self { app_event_tx }
     }
 
+    #[cfg(test)]
     pub(crate) fn pending_handle(&self) -> Arc<Mutex<Option<Instant>>> {
-        Arc::clone(&self.pending)
+        self.app_event_tx.frame_deadline()
+    }
+
+    /// Takes the app's pending deadline, for the loop to schedule its frame.
+    pub(crate) fn take_pending(&self) -> Option<Instant> {
+        self.app_event_tx.take_frame_deadline()
     }
 
     pub(crate) fn schedule_frame(&self) {
@@ -345,22 +352,7 @@ impl FrameRequester {
     }
 
     pub(crate) fn schedule_at(&self, at: Instant) {
-        let mut pending = self.pending.lock();
-        let wake = match *pending {
-            Some(previous) if previous <= at => false,
-            Some(_) => {
-                *pending = Some(at);
-                false
-            }
-            None => {
-                *pending = Some(at);
-                true
-            }
-        };
-        drop(pending);
-        if wake {
-            AppEventSender::send_schedule_frame(&self.app_event_tx, at);
-        }
+        self.app_event_tx.schedule_frame_at(at);
     }
 
     #[cfg(test)]

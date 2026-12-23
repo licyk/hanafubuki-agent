@@ -27,7 +27,7 @@ use ratatui::style::Stylize;
 use ratatui::text::Line;
 
 use super::draft::SavedDraft;
-use super::{ChatComposer, InputResult};
+use super::{ChatComposer, InputResult, KeyRedraw};
 use crate::app_event::AppEvent;
 use crate::bottom_pane::chat_composer_history::{HistorySearchDirection, HistorySearchResult};
 use crate::bottom_pane::footer::reset_mode_after_activity;
@@ -69,13 +69,13 @@ impl ChatComposer {
     /// Opens the search, or takes a key of the open one: plain characters
     /// edit the query, the steps move between the matches, Enter takes the
     /// one shown and Esc puts the draft back.
-    pub(super) fn handle_history_search_key(&mut self, key: KeyEvent) -> (InputResult, bool) {
+    pub(super) fn handle_history_search_key(&mut self, key: KeyEvent) -> (InputResult, KeyRedraw) {
         if self.history_search.is_none() {
             self.begin_history_search();
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         if key.kind == KeyEventKind::Release {
-            return (InputResult::None, false);
+            return (InputResult::None, KeyRedraw::NONE);
         }
         let ctrl = |c: char| key.modifiers == KeyModifiers::CONTROL && key.code == KeyCode::Char(c);
         if keymap::matches(Action::HistorySearch, &key) || key.code == KeyCode::Up {
@@ -97,7 +97,7 @@ impl ChatComposer {
                 self.update_history_search_query(|query| query.push(c));
             }
         }
-        (InputResult::None, true)
+        (InputResult::None, KeyRedraw::REPAINT)
     }
 
     /// Puts the draft back and closes the search; `false` when none was

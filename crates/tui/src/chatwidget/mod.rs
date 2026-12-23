@@ -434,13 +434,13 @@ impl ChatWidget {
         }
         let question_open = self.async_questions.expanded();
         self.bottom_pane.composer.has_pending_input = self.has_pending_input();
-        let input = self.bottom_pane.handle_key_event_at(key_event, at);
+        let (input, _) = self.bottom_pane.handle_key_event_at(key_event, at);
         self.apply_composer_input(input);
         if question_open {
             self.take_async_answer();
+            self.request_redraw();
         }
         self.reap_failed_views();
-        self.request_redraw();
     }
 
     fn apply_composer_input(&mut self, input: InputResult) {
@@ -461,19 +461,20 @@ impl ChatWidget {
         self.request_redraw();
     }
 
-    /// Flushes a paste burst that is due; `true` when this frame should be
-    /// skipped (a burst flushed, or one is still being captured).
-    pub(crate) fn handle_paste_burst_tick(&mut self) -> bool {
-        if self.bottom_pane.flush_paste_burst_if_due() {
-            self.request_redraw();
-            true
-        } else if self.bottom_pane.is_in_paste_burst() {
-            self.frame_requester
-                .schedule_frame_in(BottomPane::paste_burst_flush_delay());
-            self.bottom_pane.composer.typing_preview().is_none()
-        } else {
-            false
+    /// Advances the paste-burst state machine at `now`; `true` when a
+    /// flush produced visible content. A still-pending burst schedules
+    /// its own flush frame, and the current frame is never skipped.
+    pub(crate) fn on_paste_burst_deadline(&mut self, now: Instant) -> bool {
+        let flushed = self.bottom_pane.on_paste_burst_deadline(now);
+        if self.bottom_pane.is_in_paste_burst() {
+            let delay = self
+                .bottom_pane
+                .composer
+                .paste_burst_deadline(now)
+                .unwrap_or_else(BottomPane::paste_burst_flush_delay);
+            self.frame_requester.schedule_frame_in(delay);
         }
+        flushed
     }
 
     pub(crate) fn can_show_shortcuts(&self) -> bool {
@@ -684,10 +685,6 @@ impl ChatWidget {
 
     pub(super) fn request_redraw(&self) {
         self.frame_requester.schedule_frame();
-    }
-
-    pub(crate) fn frame_requester(&self) -> FrameRequester {
-        self.frame_requester.clone()
     }
 
     fn as_renderable(&self) -> RenderableItem<'_> {

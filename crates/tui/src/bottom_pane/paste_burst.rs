@@ -206,6 +206,23 @@ impl PasteBurst {
         PASTE_BURST_CHAR_INTERVAL + Duration::from_millis(1)
     }
 
+    /// How long until the pending char or active burst becomes due, with
+    /// the same 1 ms margin `flush_if_due` needs to cross its threshold.
+    pub(super) fn next_flush_delay(&self, now: Instant) -> Option<Duration> {
+        let active = self.is_active_internal();
+        if !active && self.pending_first_char.is_none() {
+            return None;
+        }
+        let timeout = if active {
+            PASTE_BURST_ACTIVE_IDLE_TIMEOUT
+        } else {
+            PASTE_BURST_CHAR_INTERVAL
+        };
+        let last = self.last_plain_char_time?;
+        let due = last + timeout + Duration::from_millis(1);
+        Some(due.saturating_duration_since(now))
+    }
+
     #[cfg(test)]
     pub(crate) fn recommended_active_flush_delay() -> Duration {
         PASTE_BURST_ACTIVE_IDLE_TIMEOUT + Duration::from_millis(1)
@@ -355,6 +372,7 @@ impl PasteBurst {
             self.buffer.push_str(&grabbed);
         }
         self.active = true;
+        self.last_plain_char_time = Some(now);
         self.burst_window_until = Some(now + PASTE_ENTER_SUPPRESS_WINDOW);
     }
 

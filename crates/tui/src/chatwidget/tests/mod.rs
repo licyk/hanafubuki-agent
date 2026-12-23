@@ -24,6 +24,7 @@ mod daemon;
 mod entries;
 mod footer;
 mod images;
+mod paste_burst;
 mod patch_preview;
 mod reconnect;
 mod speed;
@@ -72,7 +73,7 @@ fn drain(events: &Receiver<AppEvent>) -> (Vec<String>, Vec<Op>) {
             AppEvent::LiveEntryCompleted(cell) => cells.push(cell_text(cell.as_ref())),
             // A stream's committed rows; its tail is not complete.
             AppEvent::StreamUpdate(update) => {
-                cells.extend(update.committed.map(|cell| cell_text(cell.as_ref())))
+                cells.extend(update.committed.iter().map(|cell| cell_text(cell.as_ref())))
             }
             AppEvent::Op(op) => ops.push(op),
             _ => {}

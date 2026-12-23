@@ -257,7 +257,7 @@ where
         };
         start.prepare(runtime, launch, connected).await.map(Some)
     });
-    let ready = screen.wait(&ui, &events.receiver);
+    let ready = screen.wait(&ui, events.input());
     if !matches!(ready, Ok(true)) {
         preparing.abort();
         screen.close();

@@ -6,7 +6,7 @@
 //! restored around the app loop.
 
 use std::io::IsTerminal;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::channel;
 use std::sync::Arc;
 
 use hanafubuki_agent_session_types::AgentSessionId;
@@ -39,8 +39,9 @@ pub(crate) struct RestartLocalDaemon {
 pub struct TuiEvents {
     restart_local_daemon: Option<RestartLocalDaemon>,
     sender: AppEventSender,
-    input_receiver: Receiver<AppEvent>,
-    receiver: Receiver<AppEvent>,
+    /// The app loop's queues, from the first frame of the startup screen to
+    /// the app's last; the screen and the app take the same one in turn.
+    receive: crate::app::InputReceiver,
     approvals: Arc<crate::agent_bridge::approvals::PeerApprovals>,
     questions: Arc<crate::agent_bridge::approvals::PeerQuestions>,
 }
@@ -82,15 +83,23 @@ impl TuiEvents {
         self.sender.clone()
     }
 
+    /// The startup screen's receive side: the same two queues and the same
+    /// priority order as the app loop's. The screen hands the same one to
+    /// the app, so nothing queued during startup is left behind.
+    pub(crate) fn input(&self) -> &crate::app::InputReceiver {
+        &self.receive
+    }
+
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         let (sender, receiver) = channel();
         let (input_sender, input_receiver) = channel();
+        let sender = AppEventSender::with_input(sender, Some(input_sender));
         Self {
             restart_local_daemon: None,
-            sender: AppEventSender::with_input(sender, Some(input_sender)),
-            input_receiver,
-            receiver,
+            receive: crate::app::InputReceiver::from_receivers(input_receiver, receiver)
+                .with_input_wake(sender.input_wake()),
+            sender,
             approvals: Default::default(),
             questions: Default::default(),
         }
@@ -323,15 +332,7 @@ fn run_app(
             .submit_user_message(UserMessage::interactive(prompt));
     }
     app.chat_widget.take_startup_draft(draft, ordinary);
-    let empty_receiver = || channel().1;
-    let input_receiver = std::mem::replace(&mut events.input_receiver, empty_receiver());
-    let receiver = std::mem::replace(&mut events.receiver, empty_receiver());
-    let result = app.run(
-        tui,
-        &crate::app::InputReceiver::from_receivers(input_receiver, receiver)
-            .with_commit_tick_pending(events.sender.commit_tick_pending()),
-        Some(&frame_requester),
-    );
+    let result = app.run(tui, events.input(), Some(&frame_requester));
     app.save_state_on_exit();
     app.restore_terminal_title(tui);
     result.map_err(|error| format!("the terminal: {error}"))?;

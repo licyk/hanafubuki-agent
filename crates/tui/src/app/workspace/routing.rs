@@ -262,6 +262,7 @@ impl App {
         std::mem::swap(&mut self.bridge, &mut parked.bridge);
         std::mem::swap(&mut self.app_event_tx, &mut parked.app_event_tx);
         std::mem::swap(&mut self.transcript_cells, &mut parked.transcript_cells);
+        self.stream_tails.invalidate();
         std::mem::swap(&mut self.transcript_view, &mut parked.transcript_view);
         std::mem::swap(&mut self.tail, &mut parked.tail);
         std::mem::swap(&mut self.older_transcript, &mut parked.older_transcript);

@@ -201,6 +201,79 @@ fn pending_first_ascii_char_flushes_as_typed() {
     assert!(!composer.is_in_paste_burst());
 }
 
+#[test]
+fn two_fast_ascii_chars_enter_buffer_from_pending_and_flush_as_paste() {
+    let mut composer = ChatComposer::new(
+        true,
+        sender(),
+        false,
+        "Ask Codex to do anything".to_string(),
+    );
+    let now = Instant::now();
+    let (_, first) = composer.handle_key_event_at(key(KeyCode::Char('a')), now);
+    assert!(first.repaint, "the first char repaints to show its preview");
+    assert!(first.deadline, "a held first char needs a flush deadline");
+    assert!(composer.is_in_paste_burst());
+    assert!(composer.typing_preview().is_some());
+
+    let (_, second) = composer.handle_key_event_at(key(KeyCode::Char('b')), now);
+    assert!(
+        !second.repaint,
+        "buffering keeps the visible frame steady until flush"
+    );
+    assert!(second.deadline, "an active burst keeps its flush deadline");
+    assert!(composer.is_in_paste_burst());
+    assert!(composer.typing_preview().is_none());
+    assert!(composer.textarea.text().is_empty());
+
+    assert!(composer.handle_paste_burst_flush(
+        now + PasteBurst::recommended_active_flush_delay() + Duration::from_millis(1)
+    ));
+    assert_eq!(composer.textarea.text(), "ab");
+    assert!(!composer.is_in_paste_burst());
+}
+
+#[test]
+fn pending_first_char_flushes_before_non_char_esc_paste_and_ime() {
+    let mut composer = ChatComposer::new(true, sender(), false, "Placeholder".into());
+    let now = Instant::now();
+    composer.handle_key_event_at(key(KeyCode::Char('a')), now);
+    composer.handle_key_event_at(key(KeyCode::Esc), now + Duration::from_secs(1));
+    assert_eq!(composer.textarea.text(), "a");
+    assert!(!composer.is_in_paste_burst());
+
+    composer.handle_key_event_at(key(KeyCode::Char('b')), now + Duration::from_secs(2));
+    composer.handle_key_event_at(key(KeyCode::Left), now + Duration::from_secs(3));
+    assert_eq!(composer.textarea.text(), "ab");
+    assert!(!composer.is_in_paste_burst());
+    composer.handle_key_event_at(key(KeyCode::End), now + Duration::from_secs(3));
+
+    composer.handle_key_event_at(key(KeyCode::Char('c')), now + Duration::from_secs(4));
+    assert!(composer.handle_paste("!".into()));
+    assert_eq!(
+        composer.textarea.text(),
+        "abc!",
+        "a pending first char stays ahead of the explicit paste"
+    );
+    assert!(!composer.is_in_paste_burst());
+
+    composer.handle_key_event_at(key(KeyCode::Char('d')), now + Duration::from_secs(5));
+    composer.handle_key_event_at(key(KeyCode::Char('中')), now + Duration::from_secs(6));
+    assert_eq!(composer.textarea.text(), "abc!d中");
+    assert!(!composer.is_in_paste_burst());
+}
+
+#[test]
+fn pending_first_char_flushes_when_vim_is_enabled() {
+    let mut composer = ChatComposer::new(true, sender(), false, "Placeholder".into());
+    let now = Instant::now();
+    composer.handle_key_event_at(key(KeyCode::Char('a')), now);
+    assert!(composer.is_in_paste_burst());
+    composer.set_vim_enabled(true);
+    assert_eq!(composer.textarea.text(), "a");
+    assert!(!composer.is_in_paste_burst());
+}
+
 /// Behavior: fast "paste-like" ASCII input should buffer and then flush as a single paste. If
 /// the payload is small, it should insert directly (no placeholder).
 

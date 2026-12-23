@@ -25,7 +25,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use super::App;
-use crate::history_cell::{insert_before, splice_stream, stream_span, HistoryCell};
+use crate::history_cell::{splice_stream, stream_span, HistoryCell};
 use crate::pager_overlay::Overlay;
 use crate::streaming::controller::{Consolidation, StreamUpdate, TailRows};
 
@@ -39,11 +39,10 @@ impl App {
         } = update;
         let entry: Arc<dyn HistoryCell> = tail.clone();
         let present = self
-            .transcript_cells
-            .iter()
-            .rev()
-            .any(|cell| Arc::ptr_eq(cell, &entry));
-        if let Some(cell) = committed {
+            .stream_tails
+            .find(&self.transcript_cells, &entry)
+            .is_some();
+        for cell in committed {
             let cell: Arc<dyn HistoryCell> = cell.into();
             if present {
                 self.insert_stream_cell(cell, &entry);
@@ -72,7 +71,8 @@ impl App {
         if !self.mode.is_owned() {
             self.tail.insert_before(cell.clone(), tail);
         }
-        insert_before(&mut self.transcript_cells, cell, tail);
+        self.stream_tails
+            .insert_before(&mut self.transcript_cells, cell, tail);
     }
 
     pub(super) fn consolidate_stream(&mut self, consolidation: Consolidation) {
@@ -94,6 +94,7 @@ impl App {
                 .replace_entries(&self.transcript_cells, span.clone(), &cell);
         }
         splice_stream(&mut self.transcript_cells, span, stream, cell);
+        self.stream_tails.invalidate();
         if !self.mode.is_owned() && !parked && (self.reflow.take_stream_repair() || repair) {
             self.reflow.schedule_immediate(Instant::now());
         }

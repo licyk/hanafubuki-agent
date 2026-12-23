@@ -332,6 +332,7 @@ impl App {
         if self.chat_widget.preferences().group_tool_calls != preferences.group_tool_calls {
             self.tail
                 .regroup(&mut self.transcript_cells, preferences.group_tool_calls);
+            self.stream_tails.invalidate();
             if let Some(crate::pager_overlay::Overlay::Transcript(overlay)) = self.overlay.as_mut()
             {
                 overlay.regroup(preferences.group_tool_calls);

@@ -397,16 +397,63 @@ pub(crate) fn stream_span(
     Some(first..last + 1)
 }
 
-/// `cell` before `before` (a stream's tail entry), or last when `cells` no
-/// longer holds it.
-pub(crate) fn insert_before(
-    cells: &mut Vec<Arc<dyn HistoryCell>>,
-    cell: Arc<dyn HistoryCell>,
-    before: &Arc<dyn HistoryCell>,
-) {
-    match cells.iter().rposition(|other| Arc::ptr_eq(other, before)) {
-        Some(index) => cells.insert(index, cell),
-        None => cells.push(cell),
+/// The last index of each stream's tail entry in a transcript's cells.
+/// An entry is used only while `cells` still holds the same cell there;
+/// after a change that moved it without telling the index, the index is
+/// found again by scanning, once.
+#[derive(Default)]
+pub(crate) struct TailIndex {
+    tails: Vec<(Arc<dyn HistoryCell>, usize)>,
+}
+
+impl TailIndex {
+    /// Drops what is cached: `cells` was rebuilt, spliced or cleared.
+    pub(crate) fn invalidate(&mut self) {
+        self.tails.clear();
+    }
+
+    /// The last index of `tail` in `cells`; a cached index counts only
+    /// while `cells` still holds `tail` there.
+    pub(crate) fn find(
+        &mut self,
+        cells: &[Arc<dyn HistoryCell>],
+        tail: &Arc<dyn HistoryCell>,
+    ) -> Option<usize> {
+        self.tails.retain(|(cached, index)| {
+            cells
+                .get(*index)
+                .is_some_and(|cell| Arc::ptr_eq(cell, cached))
+        });
+        if let Some((_, index)) = self
+            .tails
+            .iter()
+            .find(|(cached, _)| Arc::ptr_eq(cached, tail))
+        {
+            return Some(*index);
+        }
+        let index = cells.iter().rposition(|cell| Arc::ptr_eq(cell, tail))?;
+        self.tails.push((Arc::clone(tail), index));
+        Some(index)
+    }
+
+    /// `cell` before `tail`, whose last entry `cells` holds; last when it
+    /// no longer holds it.
+    pub(crate) fn insert_before(
+        &mut self,
+        cells: &mut Vec<Arc<dyn HistoryCell>>,
+        cell: Arc<dyn HistoryCell>,
+        tail: &Arc<dyn HistoryCell>,
+    ) {
+        let Some(index) = self.find(cells, tail) else {
+            cells.push(cell);
+            return;
+        };
+        cells.insert(index, cell);
+        for (_, at) in &mut self.tails {
+            if *at >= index {
+                *at += 1;
+            }
+        }
     }
 }
 

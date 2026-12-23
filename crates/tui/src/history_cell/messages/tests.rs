@@ -4,9 +4,11 @@
 //! cell laid out for each width it is shown at.
 
 use ratatui::text::Line;
+use std::sync::Arc;
 
 use super::*;
 use crate::history_cell::HistoryRenderMode;
+use crate::history_cell::LiveCell;
 
 fn text(lines: &[Line<'static>]) -> Vec<String> {
     lines
@@ -160,6 +162,43 @@ fn a_stream_span_takes_in_what_was_inserted_among_its_cells() {
     assert!(Arc::ptr_eq(&cells[2], &note));
     assert_eq!(cells[0].stream_id(), Some(other));
     assert_eq!(stream_span(&cells, stream), None);
+}
+
+/// The tail index answers the same after the cells moved without telling
+/// it: an entry is reused only while the same cell is still there.
+#[test]
+fn the_tail_index_finds_a_moved_tail_again() {
+    let mut index = TailIndex::default();
+    let tail: Arc<dyn HistoryCell> = LiveCell::new(StreamTailCell::new(StreamId::next()));
+    let other_tail: Arc<dyn HistoryCell> = LiveCell::new(StreamTailCell::new(StreamId::next()));
+    let note = |text: &str| -> Arc<dyn HistoryCell> {
+        Arc::new(crate::history_cell::new_info_event(text.to_string(), None))
+    };
+    let mut cells = vec![note("before"), Arc::clone(&tail), Arc::clone(&other_tail)];
+    assert_eq!(index.find(&cells, &tail), Some(1));
+    index.insert_before(&mut cells, note("row"), &tail);
+    assert_eq!(index.find(&cells, &tail), Some(2));
+
+    // A cell spliced in at the front without an invalidation: the cached
+    // index does not hold `tail` any more, so it is found again.
+    cells.insert(0, note("spliced"));
+    assert_eq!(index.find(&cells, &tail), Some(3));
+    index.insert_before(&mut cells, note("next"), &tail);
+    assert_eq!(cells.len(), 6);
+    assert!(Arc::ptr_eq(&cells[4], &tail));
+    assert_eq!(index.find(&cells, &other_tail), Some(5));
+
+    // Cleared and rebuilt: a cached entry is pruned rather than reused.
+    cells.clear();
+    assert_eq!(index.find(&cells, &tail), None);
+    cells.push(Arc::clone(&tail));
+    assert_eq!(index.find(&cells, &tail), Some(0));
+
+    // `insert_before` on a tail the cells no longer hold appends.
+    cells.clear();
+    index.insert_before(&mut cells, note("orphan"), &tail);
+    assert_eq!(cells.len(), 1);
+    assert_eq!(index.find(&cells, &tail), None);
 }
 
 /// A display formula of several rows is laid out again for each width:

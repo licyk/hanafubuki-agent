@@ -19,6 +19,7 @@
 
 mod backtrack;
 mod copy;
+mod event_loop;
 mod extensions;
 mod external_editor;
 mod history_pages;
@@ -33,10 +34,12 @@ mod preferences;
 mod requests;
 mod resize_reflow;
 mod scrollback;
+mod stream_merge;
 mod trajectory;
 mod workspace;
 
 pub(crate) use input_rx::InputReceiver;
+pub(crate) use input_rx::IDLE_WAIT;
 pub(crate) use workspace::{SettingsPageAction, WorkspaceEvent};
 
 use keys::is_transcript_key;
@@ -55,17 +58,15 @@ use crate::appearance::terminal_title::{TerminalTitle, TitleEncoding};
 use crate::chatwidget::ChatWidget;
 use crate::clipboard::Clipboard;
 use crate::external_editor::EditorVariables;
-use crate::history_cell::{HistoryCell, HistoryRenderMode};
+use crate::history_cell::{HistoryCell, HistoryRenderMode, TailIndex};
 use crate::keymap::ChordState;
 use crate::pager_overlay::Overlay;
 use crate::resume_picker::ResumePicker;
 use crate::transcript_mode::TranscriptMode;
 use crate::transcript_view::{TranscriptHistoryState, TranscriptView, ViewAction};
-use crate::tui::{FrameRequester, Tui};
+use crate::tui::Tui;
 use crate::tui_state::TuiState;
 
-/// The longest the loop sleeps without a frame due.
-const IDLE_WAIT: Duration = Duration::from_secs(3600);
 /// At most one frame per this, however often frames are asked for.
 const MIN_FRAME_INTERVAL: Duration = Duration::from_millis(8);
 /// The commit animation's step, a frame's (Codex's): one streamed row per
@@ -105,6 +106,11 @@ pub(crate) struct App {
     /// scrollback when it closes.
     deferred_history_lines: Vec<crate::terminal_hyperlinks::HyperlinkLine>,
     commit_anim_running: Arc<AtomicBool>,
+    /// The stream updates the loop has not applied yet, merged
+    /// (`stream_merge`).
+    incoming: stream_merge::Incoming,
+    /// Where each stream's tail entry sits in `transcript_cells`.
+    stream_tails: TailIndex,
     next_frame: Option<Instant>,
     last_frame: Option<Instant>,
     backtrack: backtrack::Backtrack,
@@ -155,6 +161,8 @@ impl App {
             resume_picker: None,
             deferred_history_lines: Vec::new(),
             commit_anim_running: Arc::new(AtomicBool::new(false)),
+            incoming: stream_merge::Incoming::default(),
+            stream_tails: TailIndex::default(),
             next_frame: Some(Instant::now()),
             last_frame: None,
             backtrack: backtrack::Backtrack::default(),
@@ -164,68 +172,6 @@ impl App {
             tui_state,
             editor: EditorVariables::from_env(),
             image_paste: Default::default(),
-        }
-    }
-
-    /// Runs until the person quits.
-    pub(crate) fn run<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        events: &InputReceiver,
-        frames: Option<&FrameRequester>,
-    ) -> io::Result<()> {
-        self.run_with_events(tui, events, frames)
-    }
-
-    fn run_with_events<B: Backend<Error = io::Error> + Write>(
-        &mut self,
-        tui: &mut Tui<B>,
-        events: &InputReceiver,
-        frames: Option<&FrameRequester>,
-    ) -> io::Result<()> {
-        'app: loop {
-            events.release_pending_commit_tick_if_input_waiting();
-            self.consume_scheduled_frame(frames);
-            let wait = self
-                .next_frame
-                .map(|at| at.saturating_duration_since(Instant::now()))
-                .unwrap_or(IDLE_WAIT);
-            match events.recv_dequeued(wait) {
-                input_rx::Dequeued::Event(event) => {
-                    if !self.handle_event(tui, event) {
-                        break;
-                    }
-                }
-                input_rx::Dequeued::Timeout | input_rx::Dequeued::Empty => {}
-                input_rx::Dequeued::Disconnected => break,
-            }
-            self.consume_scheduled_frame(frames);
-            if self.next_frame.is_some_and(|at| at <= Instant::now()) {
-                // A slow frame may have queued the rest of a paste. Process
-                // those timestamps before consulting the wall clock.
-                while self.chat_widget.buffering_paste() {
-                    let input_rx::Dequeued::Event(event) = events.try_dequeued() else {
-                        break;
-                    };
-                    if !self.handle_event(tui, event) {
-                        break 'app;
-                    }
-                }
-                self.chat_widget.tick_active_view();
-                self.draw(tui)?;
-            }
-        }
-        self.commit_anim_running.store(false, Ordering::Release);
-        self.write_tail_at_exit(tui)
-    }
-
-    fn consume_scheduled_frame(&mut self, frames: Option<&FrameRequester>) {
-        let Some(pending) = frames.map(FrameRequester::pending_handle) else {
-            return;
-        };
-        let scheduled = pending.lock().take();
-        if let Some(at) = scheduled {
-            self.schedule_frame(at);
         }
     }
 
@@ -240,6 +186,7 @@ impl App {
             AppEvent::Peer(..) => return true,
             other => other,
         };
+        self.flush_incoming();
         self.workspace.sidebar.note_event(&event);
         let keep_running = match self.route_event(event) {
             workspace::Route::Here(event) => self.handle_here(tui, event),
@@ -272,6 +219,9 @@ impl App {
                 self.bridge.restart_daemon(pid, mode);
             }
             AppEvent::Startup(_) => {}
+            // The sender's wake that input is waiting behind; the loop's
+            // receive side already took its meaning.
+            AppEvent::InputQueued => {}
             AppEvent::UiCommandsChanged => {
                 crate::commands::directory::refresh();
                 self.refresh_extension_views();
@@ -495,6 +445,7 @@ impl App {
             self.deferred_history_lines.clear();
             self.chat_widget.reset_mention_search();
             self.transcript_cells.clear();
+            self.stream_tails.invalidate();
             self.older_transcript = opened.older.clone().filter(|_| self.using_owned_view());
             let history = if self.older_transcript.is_some() {
                 TranscriptHistoryState::Partial
@@ -611,9 +562,7 @@ impl App {
         tui: &mut Tui<B>,
     ) -> io::Result<()> {
         self.next_frame = None;
-        if self.chat_widget.handle_paste_burst_tick() {
-            return Ok(());
-        }
+        self.chat_widget.on_paste_burst_deadline(Instant::now());
         self.sync_terminal_title(tui);
         self.last_frame = Some(Instant::now());
         self.expire_copy_feedback(Instant::now());

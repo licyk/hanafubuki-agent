@@ -9,7 +9,7 @@ use hanafubuki_agent::{AgentReasoningSnapshot, AgentToolCallDisplay, AgentToolDi
 
 use super::*;
 use crate::app_event::AppCommand;
-use crate::history_cell::insert_before;
+use crate::history_cell::TailIndex;
 use crate::streaming::controller::{StreamUpdate, TailRows};
 
 /// A cell's lines, collapsed or expanded, as text.
@@ -57,10 +57,11 @@ pub(super) fn transcript(
 /// tail entry, which the first update inserts; the last empties it, and
 /// the consolidation that follows takes it away.
 fn apply_stream_update(entries: &mut Vec<Arc<dyn HistoryCell>>, update: StreamUpdate) {
+    let mut tails = TailIndex::default();
     let tail: Arc<dyn HistoryCell> = update.tail.clone();
     let present = entries.iter().any(|entry| Arc::ptr_eq(entry, &tail));
-    if let Some(cell) = update.committed {
-        insert_before(entries, cell.into(), &tail);
+    for cell in update.committed {
+        tails.insert_before(entries, cell.into(), &tail);
     }
     if let Some(TailRows(rows)) = update.shown {
         update.tail.update(|cell| cell.show(rows));

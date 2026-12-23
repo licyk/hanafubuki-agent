@@ -2,6 +2,7 @@
 use super::line::Line;
 use super::{Change, TuiEvents, TuiExit, TuiOptions, TuiResume, TuiStartup};
 use crate::agent_bridge::Prepared;
+use crate::app::InputReceiver;
 use crate::app_event::AppEvent;
 use crate::bottom_pane::{BottomPaneView, StartupDraft};
 use crate::cwd_prompt::{CwdChoice, CwdPrompt};
@@ -14,7 +15,6 @@ use hanafubuki_agent_foundation::startup_timings;
 use hanafubuki_agent_settings_types::{AgentAlternateScreen, AgentResumeCwd};
 use ratatui::crossterm::event::{KeyCode, KeyModifiers};
 use std::io;
-use std::sync::mpsc::Receiver;
 use tokio::sync::oneshot;
 
 enum Prompt {
@@ -71,14 +71,19 @@ impl Screen {
         Ok(screen)
     }
 
-    pub(super) fn wait(
-        &mut self,
-        ui: &TuiStartup,
-        events: &Receiver<AppEvent>,
-    ) -> Result<bool, String> {
+    pub(super) fn wait(&mut self, ui: &TuiStartup, events: &InputReceiver) -> Result<bool, String> {
         let mut finished = 0;
         loop {
-            let event = events.recv().map_err(|_| "the terminal input was closed")?;
+            // The startup screen reads the same two queues as the app loop,
+            // and leads with input, so a key typed before the handoff is
+            // handled here instead of waiting in the input queue.
+            let event = match events.recv_timeout(crate::app::IDLE_WAIT) {
+                Ok(event) => event,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    return Err("the terminal input was closed".to_owned())
+                }
+            };
             let draft = self.draft.as_mut().expect("startup draft");
             let event = match event {
                 AppEvent::Mouse(mouse) if self.focused && self.prompt.is_none() => {

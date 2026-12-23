@@ -51,7 +51,7 @@ impl Harness {
         for character in text.chars() {
             self.key_at(KeyCode::Char(character), KeyModifiers::NONE, at);
         }
-        self.app.chat_widget.handle_paste_burst_tick();
+        self.app.chat_widget.on_paste_burst_deadline(Instant::now());
         self.app.draw(&mut self.tui).unwrap();
     }
 

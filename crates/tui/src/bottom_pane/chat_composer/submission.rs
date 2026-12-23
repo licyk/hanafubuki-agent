@@ -1,6 +1,6 @@
 // Modified from OpenAI Codex e03a040551 (Apache-2.0).
 
-use super::{ChatComposer, InputKind, InputResult};
+use super::{ChatComposer, InputKind, InputResult, KeyRedraw};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(super) enum Prefix {
@@ -121,15 +121,15 @@ impl ChatComposer {
         }
     }
 
-    pub(super) fn submit_key(&mut self, tab: bool) -> (InputResult, bool) {
+    pub(super) fn submit_key(&mut self, tab: bool) -> (InputResult, KeyRedraw) {
         self.flush_pending_paste();
         if self.paste_pending() {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
         let busy = self.is_task_running || self.is_compacting;
         if tab && !busy && self.prefix == Prefix::Shell {
-            return (InputResult::None, true);
+            return (InputResult::None, KeyRedraw::REPAINT);
         }
-        (self.take_input(busy && tab, busy), true)
+        (self.take_input(busy && tab, busy), KeyRedraw::REPAINT)
     }
 }

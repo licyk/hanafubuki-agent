@@ -178,10 +178,10 @@ fn question_mark_only_toggles_on_first_char() {
         "Ask Codex to do anything".to_string(),
     );
 
-    let (result, needs_redraw) =
+    let (result, redraw) =
         composer.handle_key_event(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
     assert_eq!(result, InputResult::None);
-    assert!(needs_redraw, "toggling overlay should request redraw");
+    assert!(redraw.repaint, "toggling overlay should request redraw");
     assert_eq!(composer.footer_mode, FooterMode::ShortcutOverlay);
 
     // Toggle back to prompt mode so subsequent typing captures characters.
@@ -192,10 +192,10 @@ fn question_mark_only_toggles_on_first_char() {
     assert_eq!(composer.textarea.text(), "h");
     assert_eq!(composer.footer_mode(), FooterMode::ComposerHasDraft);
 
-    let (result, needs_redraw) =
+    let (result, redraw) =
         composer.handle_key_event(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
     assert_eq!(result, InputResult::None);
-    assert!(needs_redraw, "typing should still mark the view dirty");
+    assert!(redraw.repaint, "typing should still mark the view dirty");
     let _ = flush_after_paste_burst(&mut composer);
     assert_eq!(composer.textarea.text(), "h?");
     assert_eq!(composer.footer_mode, FooterMode::ComposerEmpty);
