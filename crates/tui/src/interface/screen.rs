@@ -305,7 +305,7 @@ impl Screen {
 
     pub(super) fn run(
         &mut self,
-        events: &TuiEvents,
+        events: &mut TuiEvents,
         options: TuiOptions,
         prepared: Prepared,
     ) -> Result<TuiExit, String> {

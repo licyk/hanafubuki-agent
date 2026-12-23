@@ -39,6 +39,7 @@ pub(crate) struct RestartLocalDaemon {
 pub struct TuiEvents {
     restart_local_daemon: Option<RestartLocalDaemon>,
     sender: AppEventSender,
+    input_receiver: Receiver<AppEvent>,
     receiver: Receiver<AppEvent>,
     approvals: Arc<crate::agent_bridge::approvals::PeerApprovals>,
     questions: Arc<crate::agent_bridge::approvals::PeerQuestions>,
@@ -84,9 +85,11 @@ impl TuiEvents {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
         let (sender, receiver) = channel();
+        let (input_sender, input_receiver) = channel();
         Self {
             restart_local_daemon: None,
-            sender: AppEventSender::new(sender),
+            sender: AppEventSender::with_input(sender, Some(input_sender)),
+            input_receiver,
             receiver,
             approvals: Default::default(),
             questions: Default::default(),
@@ -232,7 +235,7 @@ impl TuiExit {
 }
 
 fn run_app(
-    events: &TuiEvents,
+    events: &mut TuiEvents,
     options: TuiOptions,
     prepared: crate::agent_bridge::Prepared,
     mode: TranscriptMode,
@@ -273,9 +276,10 @@ fn run_app(
     } else {
         HistoryRenderMode::Rich
     };
+    let frame_requester = FrameRequester::new(events.sender.clone());
     let chat_widget = ChatWidget::new(ChatWidgetInit {
         app_event_tx: events.sender.clone(),
-        frame_requester: FrameRequester::new(events.sender.clone()),
+        frame_requester: frame_requester.clone(),
         enhanced_keys_supported: false,
         directory,
         owned_transcript: mode.is_owned(),
@@ -319,7 +323,15 @@ fn run_app(
             .submit_user_message(UserMessage::interactive(prompt));
     }
     app.chat_widget.take_startup_draft(draft, ordinary);
-    let result = app.run(tui, &events.receiver);
+    let empty_receiver = || channel().1;
+    let input_receiver = std::mem::replace(&mut events.input_receiver, empty_receiver());
+    let receiver = std::mem::replace(&mut events.receiver, empty_receiver());
+    let result = app.run(
+        tui,
+        &crate::app::InputReceiver::from_receivers(input_receiver, receiver)
+            .with_commit_tick_pending(events.sender.commit_tick_pending()),
+        Some(&frame_requester),
+    );
     app.save_state_on_exit();
     app.restore_terminal_title(tui);
     result.map_err(|error| format!("the terminal: {error}"))?;

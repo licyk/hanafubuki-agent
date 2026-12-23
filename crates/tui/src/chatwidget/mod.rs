@@ -686,6 +686,10 @@ impl ChatWidget {
         self.frame_requester.schedule_frame();
     }
 
+    pub(crate) fn frame_requester(&self) -> FrameRequester {
+        self.frame_requester.clone()
+    }
+
     fn as_renderable(&self) -> RenderableItem<'_> {
         self.bottom_pane
             .composer

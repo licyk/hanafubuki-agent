@@ -5,7 +5,6 @@
 use super::{ChatWidget, ChatWidgetInit};
 use crate::app_event::AppEventSender;
 use crate::commands::SECOND_CONVERSATION_COMMANDS;
-use crate::tui::FrameRequester;
 
 impl ChatWidget {
     pub(crate) fn confirm_side_close(
@@ -107,7 +106,7 @@ impl ChatWidget {
     /// A chat like this one, sending through `app_event_tx`.
     pub(crate) fn second(&self, app_event_tx: AppEventSender) -> ChatWidget {
         let mut chat = ChatWidget::new(ChatWidgetInit {
-            frame_requester: FrameRequester::new(app_event_tx.clone()),
+            frame_requester: self.frame_requester.clone(),
             app_event_tx,
             enhanced_keys_supported: self.bottom_pane.enhanced_keys_supported(),
             directory: self.directory.clone(),

@@ -22,6 +22,7 @@ mod copy;
 mod extensions;
 mod external_editor;
 mod history_pages;
+mod input_rx;
 mod keys;
 mod maintenance;
 mod message_consolidation;
@@ -35,12 +36,12 @@ mod scrollback;
 mod trajectory;
 mod workspace;
 
+pub(crate) use input_rx::InputReceiver;
 pub(crate) use workspace::{SettingsPageAction, WorkspaceEvent};
 
 use keys::is_transcript_key;
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -60,7 +61,7 @@ use crate::pager_overlay::Overlay;
 use crate::resume_picker::ResumePicker;
 use crate::transcript_mode::TranscriptMode;
 use crate::transcript_view::{TranscriptHistoryState, TranscriptView, ViewAction};
-use crate::tui::Tui;
+use crate::tui::{FrameRequester, Tui};
 use crate::tui_state::TuiState;
 
 /// The longest the loop sleeps without a frame due.
@@ -170,27 +171,40 @@ impl App {
     pub(crate) fn run<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
-        events: &Receiver<AppEvent>,
+        events: &InputReceiver,
+        frames: Option<&FrameRequester>,
+    ) -> io::Result<()> {
+        self.run_with_events(tui, events, frames)
+    }
+
+    fn run_with_events<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        events: &InputReceiver,
+        frames: Option<&FrameRequester>,
     ) -> io::Result<()> {
         'app: loop {
+            events.release_pending_commit_tick_if_input_waiting();
+            self.consume_scheduled_frame(frames);
             let wait = self
                 .next_frame
                 .map(|at| at.saturating_duration_since(Instant::now()))
                 .unwrap_or(IDLE_WAIT);
-            match events.recv_timeout(wait) {
-                Ok(event) => {
+            match events.recv_dequeued(wait) {
+                input_rx::Dequeued::Event(event) => {
                     if !self.handle_event(tui, event) {
                         break;
                     }
                 }
-                Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
+                input_rx::Dequeued::Timeout | input_rx::Dequeued::Empty => {}
+                input_rx::Dequeued::Disconnected => break,
             }
+            self.consume_scheduled_frame(frames);
             if self.next_frame.is_some_and(|at| at <= Instant::now()) {
                 // A slow frame may have queued the rest of a paste. Process
                 // those timestamps before consulting the wall clock.
                 while self.chat_widget.buffering_paste() {
-                    let Ok(event) = events.try_recv() else {
+                    let input_rx::Dequeued::Event(event) = events.try_dequeued() else {
                         break;
                     };
                     if !self.handle_event(tui, event) {
@@ -203,6 +217,16 @@ impl App {
         }
         self.commit_anim_running.store(false, Ordering::Release);
         self.write_tail_at_exit(tui)
+    }
+
+    fn consume_scheduled_frame(&mut self, frames: Option<&FrameRequester>) {
+        let Some(pending) = frames.map(FrameRequester::pending_handle) else {
+            return;
+        };
+        let scheduled = pending.lock().take();
+        if let Some(at) = scheduled {
+            self.schedule_frame(at);
+        }
     }
 
     /// `false` when the app should exit.
@@ -390,6 +414,7 @@ impl App {
             }
             AppEvent::StartCommitAnimation => self.start_commit_animation(),
             AppEvent::CommitTick => {
+                self.app_event_tx.commit_tick_handled();
                 self.chat_widget.on_commit_tick();
                 // One thread ticks both conversations: it stops once
                 // neither has a row to commit.
@@ -573,7 +598,7 @@ impl App {
         });
     }
 
-    fn schedule_frame(&mut self, at: Instant) {
+    pub(crate) fn schedule_frame(&mut self, at: Instant) {
         let at = match self.last_frame {
             Some(last) => at.max(last + MIN_FRAME_INTERVAL),
             None => at,

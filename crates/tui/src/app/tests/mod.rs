@@ -4,7 +4,7 @@
 
 use crate::appearance::Appearance;
 use hanafubuki_agent::AgentTuiPreferences;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::channel;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -43,7 +43,8 @@ struct Harness {
     runtime: Arc<AgentRuntime>,
     app: App,
     tui: Tui<VT100Backend>,
-    events: Receiver<AppEvent>,
+    events: crate::app::InputReceiver,
+    text_sender: AppEventSender,
 }
 
 impl Harness {
@@ -178,7 +179,9 @@ impl Harness {
         configure(&config);
 
         let (sender, events) = channel();
+        let (input_sender, input_events) = channel();
         let sender = AppEventSender::new(sender);
+        let sender = AppEventSender::with_input(sender.normal_tx(), Some(input_sender));
         let runtime = AgentRuntime::standalone(
             AgentRuntimeOptions {
                 dirs: AgentDirs {
@@ -219,7 +222,7 @@ impl Harness {
         let mut app = App::new(
             chat_widget,
             bridge,
-            sender,
+            sender.clone(),
             mode,
             HistoryRenderMode::Rich,
             state,
@@ -244,7 +247,8 @@ impl Harness {
             runtime,
             app,
             tui,
-            events,
+            events: crate::app::InputReceiver::from_receivers(input_events, events),
+            text_sender: sender,
         }
     }
 
@@ -1000,6 +1004,7 @@ mod mermaid;
 mod model_list;
 mod paste_image;
 mod phase0;
+mod phase1;
 mod plugins;
 mod preferences;
 mod queue;

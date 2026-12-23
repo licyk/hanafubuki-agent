@@ -18,8 +18,10 @@ mod input;
 
 use std::io::{self, stdout, Result, Stdout, Write};
 use std::panic;
-use std::sync::Once;
+use std::sync::{Arc, Once};
 use std::time::{Duration, Instant};
+
+use parking_lot::Mutex;
 
 use crate::terminal_hyperlinks::HyperlinkLine;
 use ratatui::backend::{Backend, CrosstermBackend};
@@ -32,7 +34,7 @@ use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdat
 use ratatui::crossterm::{execute, queue};
 use ratatui::layout::Rect;
 
-use crate::app_event::{AppEvent, AppEventSender};
+use crate::app_event::AppEventSender;
 use crate::custom_terminal;
 use crate::custom_terminal::Terminal as CustomTerminal;
 use alternate_screen::ALTERNATE_SCREEN;
@@ -319,21 +321,46 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
 #[derive(Clone, Debug)]
 pub(crate) struct FrameRequester {
     app_event_tx: AppEventSender,
+    pending: Arc<Mutex<Option<Instant>>>,
 }
 
 impl FrameRequester {
     pub(crate) fn new(app_event_tx: AppEventSender) -> Self {
-        Self { app_event_tx }
+        Self {
+            app_event_tx,
+            pending: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    pub(crate) fn pending_handle(&self) -> Arc<Mutex<Option<Instant>>> {
+        Arc::clone(&self.pending)
     }
 
     pub(crate) fn schedule_frame(&self) {
-        self.app_event_tx
-            .send(AppEvent::ScheduleFrame(Instant::now()));
+        self.schedule_at(Instant::now());
     }
 
     pub(crate) fn schedule_frame_in(&self, dur: Duration) {
-        self.app_event_tx
-            .send(AppEvent::ScheduleFrame(Instant::now() + dur));
+        self.schedule_at(Instant::now() + dur);
+    }
+
+    pub(crate) fn schedule_at(&self, at: Instant) {
+        let mut pending = self.pending.lock();
+        let wake = match *pending {
+            Some(previous) if previous <= at => false,
+            Some(_) => {
+                *pending = Some(at);
+                false
+            }
+            None => {
+                *pending = Some(at);
+                true
+            }
+        };
+        drop(pending);
+        if wake {
+            AppEventSender::send_schedule_frame(&self.app_event_tx, at);
+        }
     }
 
     #[cfg(test)]

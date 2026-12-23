@@ -211,7 +211,7 @@ impl Drop for Notify {
 }
 
 pub(super) fn run<F, Fut>(
-    events: TuiEvents,
+    mut events: TuiEvents,
     io: &ContainedRuntime,
     options: TuiOptions,
     plugins: Vec<PluginDef>,
@@ -280,7 +280,7 @@ where
                 sender.send(AppEvent::UiCommandsChanged);
             }
         });
-        let result = screen.run(&events, options, prepared);
+        let result = screen.run(&mut events, options, prepared);
         watch.abort();
         result
     })();

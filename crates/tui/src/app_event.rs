@@ -7,6 +7,8 @@ use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Instant;
 
+use parking_lot::Mutex;
+
 use hanafubuki_agent_approval::{ApprovalRequestId, ApprovalUserDecision};
 use hanafubuki_agent_client_types::AgentBackgroundEvent;
 use hanafubuki_agent_session_types::{
@@ -306,6 +308,8 @@ impl Drop for QueuedCommand {
 #[derive(Clone, Debug)]
 pub(crate) struct AppEventSender {
     app_event_tx: Sender<AppEvent>,
+    input_tx: Option<Sender<AppEvent>>,
+    commit_tick_pending: Arc<Mutex<bool>>,
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
     second: Option<u64>,
@@ -317,14 +321,27 @@ pub(crate) struct AppEventSender {
 
 impl AppEventSender {
     pub(crate) fn new(app_event_tx: Sender<AppEvent>) -> Self {
+        Self::with_input(app_event_tx, None)
+    }
+
+    pub(crate) fn with_input(
+        app_event_tx: Sender<AppEvent>,
+        input_tx: Option<Sender<AppEvent>>,
+    ) -> Self {
         Self {
             app_event_tx,
+            input_tx,
+            commit_tick_pending: Arc::new(Mutex::new(false)),
             peer: None,
             from_selection: false,
             queued: None,
             report: None,
             second: None,
         }
+    }
+
+    pub(crate) fn normal_tx(&self) -> Sender<AppEvent> {
+        self.app_event_tx.clone()
     }
 
     pub(crate) fn for_peer(
@@ -394,6 +411,8 @@ impl AppEventSender {
     pub(crate) fn for_second(&self, id: u64) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            input_tx: self.input_tx.clone(),
+            commit_tick_pending: Arc::clone(&self.commit_tick_pending),
             from_selection: self.from_selection,
             queued: None,
             report: self.report,
@@ -406,6 +425,8 @@ impl AppEventSender {
     pub(crate) fn untagged(&self) -> Self {
         Self {
             app_event_tx: self.app_event_tx.clone(),
+            input_tx: self.input_tx.clone(),
+            commit_tick_pending: Arc::clone(&self.commit_tick_pending),
             from_selection: self.from_selection,
             queued: None,
             report: self.report,
@@ -462,6 +483,73 @@ impl AppEventSender {
             }
             None => event,
         };
+        if let Some(input_tx) = &self.input_tx {
+            if is_priority_input(&event) {
+                let _ = input_tx.send(event);
+                return;
+            }
+        }
+        if matches!(event, AppEvent::CommitTick) {
+            let mut pending = self.commit_tick_pending.lock();
+            if *pending {
+                return;
+            }
+            *pending = true;
+            drop(pending);
+        }
         let _ = self.app_event_tx.send(event);
     }
+
+    pub(crate) fn commit_tick_pending(&self) -> Arc<Mutex<bool>> {
+        Arc::clone(&self.commit_tick_pending)
+    }
+
+    pub(crate) fn send_schedule_frame(&self, at: Instant) {
+        let mut event = AppEvent::ScheduleFrame(at);
+        if let Some(id) = self.second {
+            event = AppEvent::Second(id, Box::new(event));
+        }
+        if let Some(peer) = &self.peer {
+            let Some(peer) = peer.upgrade() else { return };
+            event = AppEvent::Peer(peer, Box::new(event));
+        }
+        let _ = self.app_event_tx.send(event);
+    }
+
+    pub(crate) fn commit_tick_handled(&self) {
+        Self::commit_tick_handled_handle(&self.commit_tick_pending);
+    }
+
+    pub(crate) fn commit_tick_handled_handle(pending: &Arc<Mutex<bool>>) {
+        *pending.lock() = false;
+    }
+}
+
+fn is_priority_input(event: &AppEvent) -> bool {
+    match event {
+        AppEvent::Key(..)
+        | AppEvent::Paste(_)
+        | AppEvent::Mouse(_)
+        | AppEvent::Redraw
+        | AppEvent::Op(Op::Interrupt | Op::InterruptTurn(_))
+        | AppEvent::AgentReply(
+            AgentReply::Input(_)
+            | AgentReply::PeerApproval { .. }
+            | AgentReply::PeerQuestion { .. },
+        ) => true,
+        AppEvent::Agent(report) if is_control_agent_event(report) => true,
+        AppEvent::Peer(_, inner)
+        | AppEvent::SelectionAction(inner)
+        | AppEvent::QueuedAction(_, inner)
+        | AppEvent::Second(_, inner) => is_priority_input(inner),
+        _ => false,
+    }
+}
+
+fn is_control_agent_event(event: &AgentEvent) -> bool {
+    matches!(
+        event.kind,
+        hanafubuki_agent_session_types::AgentEventKind::ApprovalRequested { .. }
+            | hanafubuki_agent_session_types::AgentEventKind::UserInputRequested { .. }
+    )
 }

@@ -178,7 +178,9 @@ impl App {
             && self.chat_widget.selected_text(None).is_some()
         {
             if crate::text_selection::is_copy_key(key) {
-                return self.copy_composer_selection(None);
+                let kept = self.copy_composer_selection(None);
+                self.collect_copy_feedback();
+                return kept;
             }
             if key.code == ratatui::crossterm::event::KeyCode::Esc {
                 self.chat_widget.clear_selection();
