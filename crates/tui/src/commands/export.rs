@@ -71,11 +71,9 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
                     let destination = ExportDestination::File(PathBuf::from(path));
                     send_session_call(app_event_tx, SessionCall::Export(destination))
                 }),
-            );
+            )
+            .with_subtitle("A relative path is read against the first workspace root");
             view.set_text(&path.display().to_string());
-            view.set_note(Some(
-                "A relative path is read against the first workspace root".to_string(),
-            ));
             context.show_view(Box::new(view));
         }
         SessionReply::ExportedText(markdown) => {

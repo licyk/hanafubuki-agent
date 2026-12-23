@@ -135,6 +135,7 @@ fn show_custom(context: &mut CommandContext<'_>, current: Option<String>) {
             }
         }),
     )
+    .with_subtitle("An effort the list does not name, sent as typed.")
     .with_check(|effort| ModelReasoningEffort::parse(effort).map(|_| ()));
     view.set_text(current.as_deref().unwrap_or_default());
     view.set_note(Some(

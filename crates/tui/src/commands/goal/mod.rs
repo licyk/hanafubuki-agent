@@ -157,7 +157,8 @@ fn edit(context: &mut CommandContext<'_>, goal: AgentGoal) {
         "Type the objective and press Enter",
         context.app_event_tx(),
         Box::new(move |tx, objective| set(tx, objective, budgets)),
-    );
+    )
+    .with_subtitle("The goal the Agent works toward in this session.");
     view.set_text(&goal.objective);
     view.set_note(Some(
         "This replaces the goal: its usage starts again.".to_string(),
@@ -189,7 +190,8 @@ fn budget(context: &mut CommandContext<'_>, goal: AgentGoal) {
                 ))),
             )),
         }),
-    );
+    )
+    .with_subtitle("A number of tokens, such as 200000 or 200k");
     if let Some(tokens) = goal.token_budget {
         view.set_text(&tokens.to_string());
     }

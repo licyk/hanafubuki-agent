@@ -290,3 +290,46 @@ fn command_spellings_and_settings_pages_keep_their_dispatch_owner() {
     }
     insta::assert_snapshot!("command_owners", inventory.join("\n"));
 }
+
+#[test]
+fn a_prompt_is_a_titled_page_with_the_keys_at_the_bottom() {
+    use crate::commands::prompt::PromptView;
+    use crate::render::renderable::Renderable;
+    use ratatui::buffer::Buffer;
+    let (sender, _events) = std::sync::mpsc::channel();
+    let tx = crate::app_event::AppEventSender::new(sender);
+    let mut view = PromptView::new(
+        "Rename session",
+        "Type a name",
+        tx,
+        Box::new(|_tx, _name| {}),
+    )
+    .with_subtitle("The title the session is listed under.");
+    view.set_text("Old title");
+    view.set_suggestion(Some("Fix the login timeout".to_string()));
+    let width = 80;
+    let area = ratatui::layout::Rect::new(0, 0, width, view.desired_height(width));
+    let mut buf = Buffer::empty(area);
+    view.render(area, &mut buf);
+    let screen = (0..area.height)
+        .map(|y| {
+            (0..area.width)
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(screen.contains("Rename session"), "{screen}");
+    assert!(
+        screen.contains("The title the session is listed under."),
+        "{screen}"
+    );
+    assert!(screen.contains("Old title"), "{screen}");
+    assert!(
+        screen.contains("Suggested: Fix the login timeout"),
+        "{screen}"
+    );
+    assert!(screen.contains("esc back"), "{screen}");
+    assert!(screen.contains("tab use suggestion"), "{screen}");
+    assert!(screen.contains("enter confirm"), "{screen}");
+}

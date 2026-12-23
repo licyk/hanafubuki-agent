@@ -125,6 +125,7 @@ impl ReviewPicker {
             self.tx.clone(),
             Box::new(|tx, instructions| start(tx, AgentReviewTarget::Custom { instructions })),
         )
+        .with_subtitle("What the review looks for, in your words.")
     }
 
     /// The page a preset opens; `None` when it started the review.

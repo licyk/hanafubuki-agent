@@ -1,22 +1,28 @@
 // Modified from OpenAI Codex 57a808a392 (Apache-2.0).
 
-//! A one-line prompt over the composer (Codex's `CustomPromptView`, one
-//! line instead of several): a title, the field, a note under it, and a
-//! suggestion Tab takes. Enter submits what is typed, unless the command's
-//! check refuses it (then the reason replaces the note), Esc cancels. The
-//! command that shows it may hand it its replies (`/rename`'s title and
-//! suggestion).
+//! A one-line prompt in `/effort`'s manner: the title and a subtitle that
+//! says what to type, the field under them, what is suggested or needs
+//! saying under the field, and the keys at the bottom. Enter submits what
+//! is typed, unless the command's check refuses it (then the reason
+//! replaces the note), and Esc cancels. A suggestion Tab takes is shown
+//! under the field, and clicking the field focuses it. The command that
+//! shows it may hand it its replies (`/rename`'s title and suggestion).
+
+use std::cell::Cell;
 
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseEvent};
 use ratatui::layout::Rect;
 use ratatui::style::Stylize;
 use ratatui::text::Line;
-use ratatui::widgets::{Paragraph, Widget};
+use ratatui::widgets::Paragraph;
 
 use super::CommandReply;
 use crate::app_event::AppEventSender;
-use crate::bottom_pane::{BottomPaneView, CancellationEvent, TextField};
+use crate::bottom_pane::{ActionButtons, BottomPaneView, CancellationEvent, TextField};
+use crate::footer_hint::{Footer, Hint, KeyHint};
+use crate::key_hint::{plain, KeyBinding};
+use crate::line_truncation::truncate_line_with_ellipsis_if_overflow;
 use crate::render::renderable::Renderable;
 
 /// What Enter does with the trimmed text, which is not empty.
@@ -33,8 +39,9 @@ pub(crate) type PromptCheck = fn(&str) -> Result<(), String>;
 const INDENT: u16 = 2;
 
 pub(crate) struct PromptView {
-    buttons: crate::bottom_pane::ActionButtons,
+    buttons: ActionButtons<KeyBinding>,
     title: String,
+    subtitle: String,
     placeholder: String,
     field: TextField,
     note: Option<String>,
@@ -45,6 +52,8 @@ pub(crate) struct PromptView {
     check: Option<PromptCheck>,
     /// Why Enter did not submit what is typed; the next edit clears it.
     error: Option<String>,
+    /// The field's row in the last painted frame, for the pointer.
+    field_area: Cell<Rect>,
     done: bool,
 }
 
@@ -57,6 +66,7 @@ impl PromptView {
     ) -> Self {
         Self {
             title: title.into(),
+            subtitle: String::new(),
             placeholder: placeholder.into(),
             buttons: Default::default(),
             field: TextField::new("", false),
@@ -67,6 +77,7 @@ impl PromptView {
             on_reply: None,
             check: None,
             error: None,
+            field_area: Cell::new(Rect::default()),
             done: false,
         }
     }
@@ -80,6 +91,12 @@ impl PromptView {
     /// with its reason.
     pub(crate) fn with_check(mut self, check: PromptCheck) -> Self {
         self.check = Some(check);
+        self
+    }
+
+    /// A line under the title, before the field, as `/effort`'s list has.
+    pub(crate) fn with_subtitle(mut self, subtitle: impl Into<String>) -> Self {
+        self.subtitle = subtitle.into();
         self
     }
 
@@ -102,53 +119,80 @@ impl PromptView {
         self.suggestion = suggestion;
     }
 
-    fn lines(&self, width: u16) -> (Vec<Line<'static>>, Option<u16>) {
+    /// The page's body at `width`: the title, the subtitle, a gap, the
+    /// field, and the line under it.
+    fn body_lines(&self, width: u16) -> (Vec<Line<'static>>, Option<u16>) {
         let mut lines = vec![Line::from(self.title.clone().bold())];
+        if !self.subtitle.is_empty() {
+            lines.push(Line::from(self.subtitle.clone().dim()));
+        }
+        lines.push(Line::default());
         let (field, cursor) = self.field.line(
             &self.placeholder,
             self.field.display(true),
             width.saturating_sub(INDENT),
         );
-        let mut field_line = Line::from("  ");
+        let mut field_line = Line::from(" ".repeat(INDENT as usize));
         field_line.spans.extend(field.spans);
         lines.push(field_line);
+        let indent = " ".repeat(INDENT as usize);
         match (&self.error, &self.suggestion, &self.note) {
-            (Some(error), _, _) => lines.push(Line::from(format!("  {error}").red())),
-            (None, Some(suggestion), _) => lines.push(Line::from(vec![
-                "  Suggested: ".dim(),
-                suggestion.clone().cyan(),
-            ])),
-            (None, None, Some(note)) => lines.push(Line::from(format!("  {note}").dim())),
+            (Some(error), _, _) => lines.push(Line::from(format!("{indent}{error}")).red()),
+            (None, Some(suggestion), _) => lines.push(truncate_line_with_ellipsis_if_overflow(
+                Line::from(vec![
+                    indent.into(),
+                    "Suggested: ".dim(),
+                    suggestion.clone().cyan(),
+                ]),
+                width.into(),
+            )),
+            (None, None, Some(note)) => lines.push(Line::from(format!("{indent}{note}")).dim()),
             (None, None, None) => {}
         }
         (lines, cursor)
     }
 
-    fn controls(&self, width: u16, height: u16) -> crate::footer_hint::Footer<KeyCode> {
-        use crate::footer_hint::{Footer, Hint};
-        let mut actions = vec![
-            Hint::key(
-                "enter",
-                "confirm",
-                (!self.field.text().trim().is_empty()).then_some(KeyCode::Enter),
-                7,
-            ),
-            Hint::key("esc", "cancel", Some(KeyCode::Esc), 9),
-        ];
+    fn key_hints(&self) -> Vec<KeyHint> {
+        let mut hints = vec![Hint::keys([("esc", plain(KeyCode::Esc))], "back", 9)];
         if self.suggestion.is_some() {
-            actions.push(Hint::key("tab", "use suggestion", Some(KeyCode::Tab), 4));
+            hints.push(Hint::keys(
+                [("tab", plain(KeyCode::Tab))],
+                "use suggestion",
+                4,
+            ));
         }
-        Footer::fit(actions, width.saturating_sub(INDENT), height)
+        if !self.field.text().trim().is_empty() {
+            hints.push(Hint::keys([("enter", plain(KeyCode::Enter))], "confirm", 7));
+        }
+        hints
+    }
+
+    fn controls(&self, width: u16, height: u16) -> Footer<KeyBinding> {
+        Footer::fit_keys(self.key_hints(), width, height)
     }
 }
 
 impl BottomPaneView for PromptView {
-    fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
+    fn hover_targets(&self, out: &mut Vec<Rect>) {
         self.buttons.hover_targets(out);
+        let area = self.field_area.get();
+        if !area.is_empty() {
+            out.push(area);
+        }
     }
 
-    fn pointer_key(&mut self, mouse: ratatui::crossterm::event::MouseEvent) -> Option<KeyCode> {
-        self.buttons.key(mouse)
+    fn pointer_event(&mut self, mouse: MouseEvent) -> Option<KeyEvent> {
+        if let Some(key) = self.buttons.key(mouse) {
+            return Some(key.event());
+        }
+        let area = self.field_area.get();
+        if !area.is_empty()
+            && area.contains((mouse.column, mouse.row).into())
+            && matches!(mouse.kind, ratatui::crossterm::event::MouseEventKind::Up(_))
+        {
+            return Some(KeyEvent::new(KeyCode::Null, KeyModifiers::NONE));
+        }
+        None
     }
 
     fn handle_key_event(&mut self, key: KeyEvent) {
@@ -207,21 +251,36 @@ impl BottomPaneView for PromptView {
 
 impl Renderable for PromptView {
     fn render(&self, area: Rect, buf: &mut Buffer) {
-        let controls = self.controls(area.width, area.height.saturating_sub(1));
-        let body = self.buttons.render(area, buf, INDENT, controls);
-        let (mut lines, _) = self.lines(area.width);
-        if body.height == 1 {
-            lines.remove(0);
+        self.field_area.set(Rect::default());
+        if area.is_empty() {
+            return;
         }
+        let body = self.buttons.render(
+            area,
+            buf,
+            INDENT,
+            self.controls(area.width, area.height.saturating_sub(1)),
+        );
+        let (lines, _) = self.body_lines(body.width);
         Paragraph::new(lines).render(body, buf);
+        let field_row = body.y + 2 + u16::from(!self.subtitle.is_empty());
+        if field_row < body.y + body.height {
+            self.field_area.set(Rect {
+                x: body.x + INDENT,
+                y: field_row,
+                width: body.width.saturating_sub(INDENT),
+                height: 1,
+            });
+        }
     }
 
     fn desired_height(&self, width: u16) -> u16 {
-        self.lines(width).0.len() as u16 + self.controls(width, u16::MAX).height()
+        self.body_lines(width).0.len() as u16 + self.controls(width, u16::MAX).height()
     }
 
     fn cursor_pos(&self, area: Rect) -> Option<(u16, u16)> {
-        let column = self.lines(area.width).1?;
+        let (_, cursor) = self.body_lines(area.width);
+        let column = cursor?;
         let controls = self.controls(area.width, area.height.saturating_sub(1));
         let row = area.y + u16::from(area.height.saturating_sub(controls.height()) > 1);
         (area.height != 0 && area.width > INDENT)

@@ -31,6 +31,7 @@ fn dispatch(context: &mut CommandContext<'_>, args: &str) {
         context.app_event_tx(),
         Box::new(|app_event_tx, name| send_session_call(app_event_tx, SessionCall::Rename(name))),
     )
+    .with_subtitle("The title the session is listed under.")
     .with_replies(take_reply);
     view.set_note(Some("Suggesting a title…".to_string()));
     context.show_view(Box::new(view));

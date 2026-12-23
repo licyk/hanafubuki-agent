@@ -269,7 +269,7 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 
 ## 会话命令 [#session-commands]
 
-- **`/rename`** 打开一行输入框，填有会话的标题。输入框打开时，会请会话的模型根据目前的对话给出一个标题：它显示在输入框下方（`Suggested: …`），按 Tab 填入输入框。Enter 重命名，Esc 取消。`titles` 插件关闭或无从建议时，会显示 `No title suggestion`。`/rename 名字` 直接重命名。没有会话时，`/rename` 会先创建一个。
+- **`/rename`** 打开一个单行输入页面（标题、副标题、输入框、底部按键，与 `/effort` 的 Custom 同款），填有会话的标题。输入框打开时，会请会话的模型根据目前的对话给出一个标题：它显示在输入框下方（`Suggested: …`），按 Tab 填入输入框。Enter 重命名，Esc 取消。`titles` 插件关闭或无从建议时，会显示 `No title suggestion`。`/rename 名字` 直接重命名。没有会话时，`/rename` 会先创建一个。
 - **`/archive`** 和 **`/delete`** 会先确认（默认选中“No”一项）。取消确认会让任务继续。回合中确认归档时，服务端先等该回合停止，再执行归档。之后界面与 `/new` 之后一样没有会话。归档的会话可以在恢复选择器的归档列表（Tab）中找到，在那里按 Ctrl+A 或 Enter 恢复。删除无法撤销，会一并删除会话的子会话。见[会话](/docs/sessions#archive-delete)。
 - **`/fork [名字]`** 在会话最新提交的记录处分叉：副本带有完整的对话，界面之后在副本中继续，原会话保持原样。给了名字时副本使用这个名字。工作目录位于 Git 仓库中且 `worktree` 插件在运行时，会先询问副本在哪里运行：Fork here（在这里），或 Fork into a new worktree（在新的工作树中），后者就是 `/worktree` 的 Continue this conversation（[见下文](#worktrees)）。
 - **`/clear [名字]`** 在 Scrollback 下清空终端的滚动历史和屏幕，在 Fullscreen 下清空对话，然后与 `/new` 一样离开会话。给了名字时，下一条消息创建的会话使用这个名字。
@@ -306,7 +306,7 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 ```
 
 - 档位来自模型自己的 `reasoningEfforts`，否则来自其 Provider 的目录；来自 models.dev 的档位不会提供（[推理强度与思考过程](/docs/providers-models#reasoning)）。没有已知档位时只有 **Default** 和 **Custom**；模型不接受推理参数时，副标题会说明，从 Provider 的拒绝学到时说 `The Provider refused the reasoning parameter`。
-- **Default** 取消设置，使用 Provider 的默认值。**Custom** 打开单行输入框，当前值是自定义值时预先填入；Enter 时先检查，不接受的值（如 `none`）留在输入框中并显示原因。列表中没有的当前值显示为 `Custom: max (current)`。
+- **Default** 取消设置，使用 Provider 的默认值。**Custom** 打开单行输入页面（与 `/effort` 的 Custom 同款），当前值是自定义值时预先填入；Enter 时先检查，不接受的值（如 `none`）留在输入框中并显示原因。列表中没有的当前值显示为 `Custom: max (current)`。
 - **`/effort 档位`** 直接设置任意推理强度（发送时按模型的档位收窄），**`/effort default`** 取消设置。
 - **`/effort plan 档位`** 设置服务器的规划推理偏好，**`/effort plan default`** 清除它。生效顺序见[计划模式](/docs/plan-mode#tools)。
 - 轮次进行中可用，和 `/model` 一样在下一个采样步骤应用。压缩进行中会拒绝。没有会话时，`/effort` 会先创建一个。
@@ -413,7 +413,7 @@ Esc 返回上一页，在标签页上回到设置中心。用 `--safe-mode` 启�
 
 ## 评审 [#review]
 
-`/review` 打开评审目标的选择器：**Review uncommitted changes**（未提交的改动：已暂存、未暂存和未跟踪的文件）、**Review against a base branch**（相对基础分支：仓库的本地分支，当前分支标为 `(current)`，可搜索）、**Review a commit**（一个提交：最近 100 个提交，可按标题或哈希搜索）和 **Custom review instructions**（自定义要求：一行输入框）。在列表中按 Esc 回到预设。不在 Git 仓库中时，基础分支和提交两项不可用，并显示原因。`/review 要求` 直接按你的要求评审。评审如何运行见[会话](/docs/sessions#reviews)。
+`/review` 打开评审目标的选择器：**Review uncommitted changes**（未提交的改动：已暂存、未暂存和未跟踪的文件）、**Review against a base branch**（相对基础分支：仓库的本地分支，当前分支标为 `(current)`，可搜索）、**Review a commit**（一个提交：最近 100 个提交，可按标题或哈希搜索）和 **Custom review instructions**（自定义要求：单行输入页面）。在列表中按 Esc 回到预设。不在 Git 仓库中时，基础分支和提交两项不可用，并显示原因。`/review 要求` 直接按你的要求评审。评审如何运行见[会话](/docs/sessions#reviews)。
 
 - 评审依赖已有对话，通过选择器选定目标后，结果写入发起评审的对话。直接提供评审指令时，结果在报告中打开。发送第一条消息之前，`/review` 会提示 `Send a message first; a review reports back into a conversation.`。回合进行中或另一个评审运行时，不会开始评审。
 - 评审运行时，对话中显示 `>> Code review started: … <<`，状态行显示 `Reviewing …`。按 Esc、Ctrl-C 或输入 `/review cancel` 取消它（`<< Code review cancelled >>`）。这期间你发送的消息显示在输入框上方的 `Messages to be submitted at end of turn` 之下，评审结束后再发送，这样它开始的回合能读到评审的发现。有这样的消息等待时，Esc 不会取消评审（会给出提示）：Ctrl-C 会取消，并把消息放回输入框。
