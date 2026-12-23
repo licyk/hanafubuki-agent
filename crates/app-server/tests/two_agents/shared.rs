@@ -181,3 +181,123 @@ async fn settings_and_interface_changes_reach_every_connection() {
     server.listening.stop();
     shutdown_service(server.service).await;
 }
+
+/// Three connections on one server: back-to-back settings and interface
+/// writes carry strictly increasing revisions to every connection, and the
+/// last notice of each kind is what leaves the final state on each client.
+#[tokio::test(flavor = "multi_thread")]
+async fn three_connections_see_monotone_revisions_and_the_final_state() {
+    use hanafubuki_agent::{
+        AgentInterfacePatch, AgentSessionId, SettingChange, SettingWriteOp, SettingsWrite,
+    };
+    use hanafubuki_agent_app_server_client::RemoteEvent;
+    use hanafubuki_agent_app_server_protocol::method::{
+        METHOD_INTERFACE_PATCH, METHOD_INTERFACE_STATE,
+    };
+    use std::time::Instant;
+
+    let server = served("shared-revisions", &[]).await;
+    let mut clients = Vec::new();
+    for _ in 0..3 {
+        let client = client(server.address);
+        client.connect().await.unwrap();
+        let events = client.subscribe().unwrap();
+        clients.push((client, events));
+    }
+
+    // Three settings writes, one after another, each announced at its own
+    // revision.
+    for raw in [true, false, true] {
+        let _: serde_json::Value = clients[0]
+            .0
+            .settings_write(
+                serde_json::to_value(SettingsWrite {
+                    changes: vec![SettingChange {
+                        key: "tui.rawOutput".into(),
+                        op: SettingWriteOp::Set(serde_json::json!(raw)),
+                    }],
+                })
+                .unwrap(),
+            )
+            .await
+            .unwrap();
+    }
+    for (_, events) in clients.iter_mut() {
+        let mut revisions = Vec::new();
+        while revisions.len() < 3 {
+            wait_for(events, "a settings revision", |event| {
+                if let RemoteEvent::SettingsChanged { revision } = event {
+                    revisions.push(*revision);
+                }
+                matches!(event, RemoteEvent::SettingsChanged { .. })
+            })
+            .await;
+        }
+        assert!(
+            revisions.windows(2).all(|pair| pair[0] < pair[1]),
+            "settings revisions must rise: {revisions:?}"
+        );
+    }
+
+    // Three interface patches, each raising the state's revision.
+    let mut pinned = Vec::new();
+    for id in 50..53u64 {
+        pinned.push(AgentSessionId::new(id));
+        let patch = AgentInterfacePatch {
+            pinned: vec![(AgentSessionId::new(id), true)],
+            ..Default::default()
+        };
+        let _: serde_json::Value = clients[0]
+            .0
+            .request(METHOD_INTERFACE_PATCH, &patch)
+            .await
+            .unwrap();
+    }
+    let state: serde_json::Value = clients[0]
+        .0
+        .request(METHOD_INTERFACE_STATE, &serde_json::json!({}))
+        .await
+        .unwrap();
+    let final_revision = state["revision"].as_u64().unwrap();
+    assert!(final_revision >= 3);
+    let rpc_start = Instant::now();
+    let _: serde_json::Value = clients[0]
+        .0
+        .request(METHOD_INTERFACE_STATE, &serde_json::json!({}))
+        .await
+        .unwrap();
+    let interface_read_ms = rpc_start.elapsed().as_millis();
+    eprintln!(
+        "phase5 metrics: connections=3 interface_read_rpc_ms={interface_read_ms} final_interface_revision={final_revision}"
+    );
+    let ids: Vec<u64> = state["agents"]["pinned"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_u64().unwrap())
+        .collect();
+    for id in &pinned {
+        assert!(ids.contains(&id.value()), "{state}");
+    }
+
+    for (client, events) in clients.iter_mut() {
+        let mut revisions = Vec::new();
+        while revisions.len() < 3 {
+            wait_for(events, "an interface revision", |event| {
+                if let RemoteEvent::InterfaceChanged { revision } = event {
+                    revisions.push(*revision);
+                }
+                matches!(event, RemoteEvent::InterfaceChanged { .. })
+            })
+            .await;
+        }
+        assert!(
+            revisions.windows(2).all(|pair| pair[0] < pair[1]),
+            "interface revisions must rise: {revisions:?}"
+        );
+        assert_eq!(*revisions.last().unwrap(), final_revision);
+        client.disconnect();
+    }
+    server.listening.stop();
+    shutdown_service(server.service).await;
+}

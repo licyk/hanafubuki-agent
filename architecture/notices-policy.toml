@@ -931,6 +931,10 @@ path = "crates/tui/src/app/tests/phase3.rs"
 reason = "Multi-TUI revision checks: consecutive notices coalesce to the newest revision, settings changes skip interface state, and settings notices leave the closed center closed."
 
 [[original]]
+path = "crates/tui/src/app/tests/phase5.rs"
+reason = "Sustained stress and dynamic checks: long-transcript frames do not relayout cells, input leads a stream backlog, a lone first ASCII key previews and flushes, several clients handle shared revisions once, and continuous writes keep the final state."
+
+[[original]]
 path = "crates/tui/src/chatwidget/tests/paste_burst.rs"
 reason = "Paste-burst checks on the chat widget: first-char preview, one coalesced immediate frame, and deadline flushes."
 

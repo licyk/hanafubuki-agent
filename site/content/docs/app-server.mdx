@@ -236,17 +236,17 @@ hanafubuki-agent daemon restart --force
 
 服务还会发送 `background.changed`、`session.inputChanged` 和 `fs.mentionMatches`，分别用于后台任务变化、输入回执及异步提及搜索。
 
-| 通知                     | 载荷                                                               |
-| ------------------------ | ------------------------------------------------------------------ |
-| `fs.changed`             | `watchId`、`changedPaths`                                          |
-| `session.event`          | `sessionId`、`event`                                               |
-| `session.status`         | `sessionId`、`status`（`idle`/`running`）                          |
-| `session.controlLost`    | `sessionId`，另一个连接已取得独占控制                              |
-| `session.controlChanged` | `sessionId`、`mode`（`shared`/`exclusive`）、这条连接的 `canWrite` |
-| `settings.changed`       | —（设置或 TUI 偏好变了，请重读）                                   |
-| `interface.changed`      | —（界面状态变了，请重读）                                          |
-| `trajectory/changed`     | `enabled`，已订阅连接收到的可用状态变化                            |
-| `server.shutdown`        | `reason?`                                                          |
+| 通知                     | 载荷                                                                     |
+| ------------------------ | ------------------------------------------------------------------------ |
+| `fs.changed`             | `watchId`、`changedPaths`                                                |
+| `session.event`          | `sessionId`、`event`                                                     |
+| `session.status`         | `sessionId`、`status`（`idle`/`running`）                                |
+| `session.controlLost`    | `sessionId`，另一个连接已取得独占控制                                    |
+| `session.controlChanged` | `sessionId`、`mode`（`shared`/`exclusive`）、这条连接的 `canWrite`       |
+| `settings.changed`       | `revision`（设置或 TUI 偏好变了，请重读；客户端忽略已处理过的 revision） |
+| `interface.changed`      | `revision`（界面状态变了，请重读；客户端忽略已处理过的 revision）        |
+| `trajectory/changed`     | `enabled`，已订阅连接收到的可用状态变化                                  |
+| `server.shutdown`        | `reason?`                                                                |
 
 `event` 就是 `exec --json` 写出的那个 `AgentEvent`，一字不改：信封（`sessionId`、`turnId`、`generation`、`sequence`、`activity`）加上 `kind`，由 `kind.type` 判别（[JSON 事件](/docs/json-events)）。已经会读那条流的客户端也会读这条。
 

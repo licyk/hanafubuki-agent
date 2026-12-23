@@ -236,17 +236,17 @@ Both methods are read-only and require control of the session. They need no mana
 
 The server also emits `background.changed`, `session.inputChanged` and `fs.mentionMatches` for task updates, input receipts and asynchronous mention searches.
 
-| Notification             | Params                                                                     |
-| ------------------------ | -------------------------------------------------------------------------- |
-| `fs.changed`             | `watchId`, `changedPaths`                                                  |
-| `session.event`          | `sessionId`, `event`                                                       |
-| `session.status`         | `sessionId`, `status` (`idle`/`running`)                                   |
-| `session.controlLost`    | `sessionId` when another connection takes exclusive control                |
-| `session.controlChanged` | `sessionId`, `mode` (`shared`/`exclusive`), `canWrite` for this connection |
-| `settings.changed`       | — (settings or TUI preferences changed: read them again)                   |
-| `interface.changed`      | — (interface state changed: read it again)                                 |
-| `trajectory/changed`     | `enabled` on availability changes for subscribed clients                   |
-| `server.shutdown`        | `reason?`                                                                  |
+| Notification             | Params                                                                                                                |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------- |
+| `fs.changed`             | `watchId`, `changedPaths`                                                                                             |
+| `session.event`          | `sessionId`, `event`                                                                                                  |
+| `session.status`         | `sessionId`, `status` (`idle`/`running`)                                                                              |
+| `session.controlLost`    | `sessionId` when another connection takes exclusive control                                                           |
+| `session.controlChanged` | `sessionId`, `mode` (`shared`/`exclusive`), `canWrite` for this connection                                            |
+| `settings.changed`       | `revision` (settings or TUI preferences changed: read them again; a client ignores a revision it has already handled) |
+| `interface.changed`      | `revision` (interface state changed: read it again; a client ignores a revision it has already handled)               |
+| `trajectory/changed`     | `enabled` on availability changes for subscribed clients                                                              |
+| `server.shutdown`        | `reason?`                                                                                                             |
 
 `event` is the `AgentEvent` `exec --json` writes, unchanged: the envelope (`sessionId`, `turnId`, `generation`, `sequence`, `activity`) and `kind`, whose `type` discriminates it (`/docs/json-events`). A client that already reads that stream reads this one.
 

@@ -725,6 +725,7 @@ mod phase0;
 mod phase1;
 mod phase2;
 mod phase3;
+mod phase5;
 mod plugins;
 mod preferences;
 mod queue;

@@ -121,7 +121,7 @@ async fn serve_with_host(
 pub(crate) async fn wait_for(
     events: &mut tokio::sync::broadcast::Receiver<RemoteEvent>,
     what: &str,
-    done: impl Fn(&RemoteEvent) -> bool,
+    mut done: impl FnMut(&RemoteEvent) -> bool,
 ) {
     tokio::time::timeout(Duration::from_secs(20), async {
         loop {
