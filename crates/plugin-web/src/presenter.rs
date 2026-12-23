@@ -28,7 +28,7 @@ use hanafubuki_agent_contracts::{
 };
 use hanafubuki_agent_tool_contracts::ToolOutput;
 use hanafubuki_agent_web_search::{
-    ResearchReport, SourceResponse, WeatherReport, WebFetchResponse, WebSearchResponse,
+    ResearchReport, SourceResponse, WebFetchResponse, WebSearchResponse,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -39,7 +39,6 @@ impl AgentToolPresenter for WebPresenter {
             "web_search",
             "fetch_web_page",
             "source_search",
-            "weather",
             "research",
             "cache_search",
             "free_search_test",
@@ -48,7 +47,6 @@ impl AgentToolPresenter for WebPresenter {
     fn subject(&self, tool: &str, arguments: &Value) -> Option<String> {
         let key = match tool {
             "fetch_web_page" => "url",
-            "weather" => "location",
             "research" => "question",
             _ if self.tools().contains(&tool) => "query",
             _ => return None,
@@ -92,27 +90,6 @@ impl AgentToolPresenter for WebPresenter {
                 }
                 for note in report.notes {
                     text.push_str(&format!("\n{note}"));
-                }
-                Some(AgentToolDisplay::Text { text })
-            }
-            "weather" => {
-                let report: WeatherReport = serde_json::from_value(value).ok()?;
-                let mut text = format!(
-                    "{} ({})\n{} · {} °C\n",
-                    report.location,
-                    report.timezone,
-                    report.current.text,
-                    number(report.current.temperature)
-                );
-                for day in report.daily {
-                    text.push_str(&format!(
-                        "{}: {} · {}–{} °C · {}%\n",
-                        day.date,
-                        day.text,
-                        number(day.min),
-                        number(day.max),
-                        number(day.precipitation_probability)
-                    ));
                 }
                 Some(AgentToolDisplay::Text { text })
             }
@@ -169,11 +146,6 @@ fn search(
             })
             .collect(),
     }
-}
-fn number(value: Option<f64>) -> String {
-    value
-        .map(|n| format!("{n:.1}"))
-        .unwrap_or_else(|| "—".into())
 }
 #[derive(Deserialize)]
 struct CachePages {

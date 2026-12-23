@@ -335,8 +335,6 @@ use normalize::*;
 mod quality;
 mod ranking;
 pub use quality::{EvidenceLevel, SearchUncertainty};
-mod weather;
-pub use weather::{CurrentWeather, DailyWeather, WeatherReport};
 
 pub(crate) mod research;
 pub use research::{

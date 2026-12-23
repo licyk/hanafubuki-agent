@@ -687,7 +687,6 @@ async fn the_status_lists_what_each_manifest_plugin_contributes_and_its_group() 
         [
             "web_search",
             "source_search",
-            "weather",
             "free_search_test",
             "research",
             "cache_search",
@@ -747,9 +746,9 @@ async fn set_plugin_enabled_persists_the_choice_and_applies_it_to_the_running_pl
             .filter(|entry| entry.owner() == "web")
             .count()
     };
-    // web_search, source_search, weather, free_search_test, research,
-    // cache_search and fetch_web_page.
-    assert_eq!(web_tools(), 7);
+    // web_search, source_search, free_search_test, research, cache_search
+    // and fetch_web_page.
+    assert_eq!(web_tools(), 6);
 
     let settings = service
         .set_plugin_enabled("web".into(), false)
@@ -781,7 +780,7 @@ async fn set_plugin_enabled_persists_the_choice_and_applies_it_to_the_running_pl
         .unwrap();
     assert!(settings.disabled_plugins.is_empty());
     eventually(|| {
-        state_of(&service.plugin_status(), "web") == AgentPluginState::Active && web_tools() == 7
+        state_of(&service.plugin_status(), "web") == AgentPluginState::Active && web_tools() == 6
     })
     .await;
     let _ = std::fs::remove_dir_all(paths.app_data_dir);

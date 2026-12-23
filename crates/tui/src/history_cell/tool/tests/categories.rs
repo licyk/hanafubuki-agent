@@ -199,11 +199,8 @@ fn discovery_aliases_and_web_goal_operations_stay_in_their_categories() {
         (
             &[
                 "web_search",
-                "advanced_search",
-                "multi_search",
                 "fetch_web_page",
                 "source_search",
-                "weather",
                 "research",
                 "cache_search",
                 "free_search_test",

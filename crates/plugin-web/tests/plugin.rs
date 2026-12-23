@@ -91,7 +91,6 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
             "free_search_test",
             "research",
             "source_search",
-            "weather",
             "web_search"
         ]
     );
@@ -138,7 +137,6 @@ async fn registers_web_tools_and_removes_them_when_stopped() {
             "free_search_test",
             "research",
             "source_search",
-            "weather",
             "web_search"
         ]
     );
@@ -189,7 +187,6 @@ async fn an_unusable_searxng_endpoint_costs_only_web_search() {
                 "free_search_test",
                 "research",
                 "source_search",
-                "weather",
                 "web_search"
             ]
         );

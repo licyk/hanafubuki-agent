@@ -38,21 +38,8 @@ use crate::WebPluginConfig;
 pub(crate) fn web_tool_names() -> impl Iterator<Item = &'static str> {
     ["web_search", "fetch_web_page"]
         .into_iter()
-        .chain(SEARCH_ALIASES)
-        .chain(SOURCE_ALIASES)
         .chain(WebToolKind::ALL.map(WebToolKind::name))
 }
-
-/// The search names the plugin once registered on their own; `web_search`
-/// covers them now (`engine: "multi"`, or several `engines`), so they stay
-/// in [`web_tool_names`] for `disabledTools` matching but are not tools.
-const SEARCH_ALIASES: [&str; 2] = ["advanced_search", "multi_search"];
-
-/// The per-source search names the plugin once registered on their own;
-/// `source_search` covers them now (`source: "github"`, `"pypi"`, `"bing"`),
-/// so they stay in [`web_tool_names`] for `disabledTools` matching but are
-/// not tools.
-const SOURCE_ALIASES: [&str; 3] = ["platform_search", "domain_search", "video_search"];
 
 /// Registers search, research, public-data and extraction tools over one `WebSearchService`
 /// built from the plugin's configuration, and their presenter.

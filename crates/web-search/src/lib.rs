@@ -56,7 +56,6 @@ pub use service::{EvidenceLevel, SearchUncertainty};
 
 pub use engines::{EngineConfig, FailureClass, SafeSearch, SearchOptions};
 pub use engines::{EngineDiagnostic, EngineStatistics};
-pub use service::{CurrentWeather, DailyWeather, WeatherReport};
 
 mod sources;
 pub use sources::{SearchSource, SearchSourceEntry, SearchSources, SourceFuture};

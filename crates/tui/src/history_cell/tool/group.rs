@@ -44,10 +44,8 @@ impl ToolGroup {
             "search_tools" | "tool_search" | "list_tools" | "__hanafubuki_native_tool_search" => {
                 Some(Self::Discovery)
             }
-            "web_search" | "advanced_search" | "multi_search" | "fetch_web_page"
-            | "source_search" | "weather" | "research" | "cache_search" | "free_search_test" => {
-                Some(Self::Web)
-            }
+            "web_search" | "fetch_web_page" | "source_search" | "research" | "cache_search"
+            | "free_search_test" => Some(Self::Web),
             "create_goal" | "get_goal" | "update_goal" => Some(Self::Goals),
             "request_user_input" | "request_user_input_async" => Some(Self::Questions),
             "write_stdin" | "resize_execution" => Some(Self::Terminals),
@@ -324,11 +322,8 @@ fn verb(name: &str) -> String {
         "search_tools" | "tool_search" | "__hanafubuki_native_tool_search" => "Search tools",
         "list_tools" => "List tools",
         "web_search" => "Search",
-        "advanced_search" => "Advanced search",
-        "multi_search" => "Multi-engine search",
         "fetch_web_page" => "Fetch page",
         "source_search" => "Search source",
-        "weather" => "Check weather",
         "research" => "Research",
         "cache_search" => "Search cache",
         "free_search_test" => "Test search providers",

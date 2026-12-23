@@ -83,7 +83,7 @@ async fn local_helpers_require_approval_for_the_exact_tool_and_arguments() {
     call.arguments["query"] = serde_json::json!("changed");
     assert!(verify(&service, "web_search", &call, Some(&approved)).is_err());
     assert!(matches!(
-        permission(&service, "weather", &call).await.unwrap(),
+        permission(&service, "cache_search", &call).await.unwrap(),
         PermissionRequirement::NotRequired
     ));
     call.cancellation.cancel();

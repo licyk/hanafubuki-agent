@@ -44,9 +44,7 @@ fn action(
         .get("source")
         .or_else(|| invocation.arguments.get("platform"))
         .and_then(|v| v.as_str());
-    if matches!(tool, "weather" | "cache_search")
-        || (tool == "source_search" && source != Some("x"))
-    {
+    if tool == "cache_search" || (tool == "source_search" && source != Some("x")) {
         return Ok(None);
     }
     let bytes = serde_json::to_vec(&(
