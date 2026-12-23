@@ -42,11 +42,17 @@ pub(crate) enum AppEvent {
     ExtensionsOffline,
     ExtensionsChanged,
     /// The server's settings (settings and TUI preferences) changed on
-    /// another connection: read them again.
-    SettingsChanged,
+    /// another connection: read them again when `revision` is newer than
+    /// the last one handled. A zero revision is handled every time.
+    SettingsChanged {
+        revision: u64,
+    },
     /// The server's interface state changed on another connection: read it
-    /// again.
-    InterfaceChanged,
+    /// again when `revision` is newer than the last one handled. A zero
+    /// revision is handled every time.
+    InterfaceChanged {
+        revision: u64,
+    },
     ExtensionCatalog(
         uuid::Uuid,
         Result<hanafubuki_agent_app_server_protocol::extensions::ActionCatalog, String>,
@@ -319,6 +325,11 @@ pub(crate) struct AppEventSender {
     /// however many requests reached it.
     frame_at: Arc<Mutex<Option<Instant>>>,
     commit_tick_pending: Arc<Mutex<bool>>,
+    /// The newest server settings revision queued but not yet handled: a
+    /// later notice updates it instead of queueing a second read.
+    settings_revision: Arc<Mutex<Option<u64>>>,
+    /// The newest interface state revision queued but not yet handled.
+    interface_revision: Arc<Mutex<Option<u64>>>,
     /// The second conversation's number: what it sends arrives wrapped in
     /// [`AppEvent::Second`].
     second: Option<u64>,
@@ -343,6 +354,8 @@ impl AppEventSender {
             input_wake: Arc::new(AtomicBool::new(false)),
             frame_at: Arc::new(Mutex::new(None)),
             commit_tick_pending: Arc::new(Mutex::new(false)),
+            settings_revision: Arc::new(Mutex::new(None)),
+            interface_revision: Arc::new(Mutex::new(None)),
             peer: None,
             from_selection: false,
             queued: None,
@@ -422,6 +435,8 @@ impl AppEventSender {
             input_wake: Arc::clone(&self.input_wake),
             frame_at: Arc::clone(&self.frame_at),
             commit_tick_pending: Arc::clone(&self.commit_tick_pending),
+            settings_revision: Arc::clone(&self.settings_revision),
+            interface_revision: Arc::clone(&self.interface_revision),
             from_selection: self.from_selection,
             queued: None,
             report: self.report,
@@ -438,6 +453,8 @@ impl AppEventSender {
             input_wake: Arc::clone(&self.input_wake),
             frame_at: Arc::clone(&self.frame_at),
             commit_tick_pending: Arc::clone(&self.commit_tick_pending),
+            settings_revision: Arc::clone(&self.settings_revision),
+            interface_revision: Arc::clone(&self.interface_revision),
             from_selection: self.from_selection,
             queued: None,
             report: self.report,
@@ -449,6 +466,19 @@ impl AppEventSender {
     /// Sends an event to the app loop; once the loop is gone, nothing
     /// listens and the event is dropped.
     pub(crate) fn send(&self, event: AppEvent) {
+        match &event {
+            AppEvent::SettingsChanged { revision }
+                if !queue_revision(&self.settings_revision, *revision) =>
+            {
+                return;
+            }
+            AppEvent::InterfaceChanged { revision }
+                if !queue_revision(&self.interface_revision, *revision) =>
+            {
+                return;
+            }
+            _ => {}
+        }
         let scoped = matches!(
             &event,
             AppEvent::Op(_)
@@ -572,6 +602,17 @@ impl AppEventSender {
         Self::commit_tick_handled_handle(&self.commit_tick_pending);
     }
 
+    /// Takes the newest settings revision a queued notice carries; `None`
+    /// when the event did not come through this sender.
+    pub(crate) fn take_settings_revision(&self) -> Option<u64> {
+        self.settings_revision.lock().take()
+    }
+
+    /// Takes the newest interface state revision a queued notice carries.
+    pub(crate) fn take_interface_revision(&self) -> Option<u64> {
+        self.interface_revision.lock().take()
+    }
+
     pub(crate) fn commit_tick_handled_handle(pending: &Arc<Mutex<bool>>) {
         *pending.lock() = false;
     }
@@ -595,6 +636,25 @@ fn is_priority_input(event: &AppEvent) -> bool {
         | AppEvent::QueuedAction(_, inner)
         | AppEvent::Second(_, inner) => is_priority_input(inner),
         _ => false,
+    }
+}
+
+/// Records `revision` as the one a queued notice stands for. Returns `false`
+/// when a notice is already queued: it will read the newest revision, and
+/// an older one is dropped.
+fn queue_revision(pending: &Mutex<Option<u64>>, revision: u64) -> bool {
+    let mut pending = pending.lock();
+    match *pending {
+        Some(queued) => {
+            if revision > queued {
+                *pending = Some(revision);
+            }
+            false
+        }
+        None => {
+            *pending = Some(revision);
+            true
+        }
     }
 }
 

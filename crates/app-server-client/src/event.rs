@@ -29,11 +29,18 @@ pub enum RemoteEvent {
         can_write: bool,
     },
     /// The server's settings changed (settings, TUI preferences): read them
-    /// again.
-    SettingsChanged,
+    /// again when `revision` is newer than the last one seen. A zero revision
+    /// means the peer did not send one and the notice must always be read.
+    SettingsChanged {
+        revision: u64,
+    },
     /// The interface state changed (pinned/hidden/seen agents, usage): read
-    /// it again.
-    InterfaceChanged,
+    /// it again when `revision` is newer than the last one seen. A zero
+    /// revision means the peer did not send one and the notice must always
+    /// be read.
+    InterfaceChanged {
+        revision: u64,
+    },
     /// `session.event`: the Agent reported something in `session_id`. Every
     /// event of every session this connection drives is reported, so a
     /// subscriber that follows one filters by [`Self::session_id`].
@@ -88,8 +95,8 @@ impl RemoteEvent {
             | Self::SessionStatus { session_id, .. } => Some(session_id),
             Self::TrajectoryChanged { .. }
             | Self::ExtensionsChanged
-            | Self::SettingsChanged
-            | Self::InterfaceChanged
+            | Self::SettingsChanged { .. }
+            | Self::InterfaceChanged { .. }
             | Self::MentionMatches(_)
             | Self::ServerShutdown { .. }
             | Self::FsChanged { .. }
@@ -224,8 +231,12 @@ pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<Remo
                 can_write: parsed.can_write,
             })
         }
-        protocol::method::METHOD_SETTINGS_CHANGED => Some(RemoteEvent::SettingsChanged),
-        protocol::method::METHOD_INTERFACE_CHANGED => Some(RemoteEvent::InterfaceChanged),
+        protocol::method::METHOD_SETTINGS_CHANGED => Some(RemoteEvent::SettingsChanged {
+            revision: params.get("revision").and_then(Value::as_u64).unwrap_or(0),
+        }),
+        protocol::method::METHOD_INTERFACE_CHANGED => Some(RemoteEvent::InterfaceChanged {
+            revision: params.get("revision").and_then(Value::as_u64).unwrap_or(0),
+        }),
         protocol::method::METHOD_SESSION_STATUS => {
             let parsed: protocol::SessionStatusParams = serde_json::from_value(params).ok()?;
             Some(RemoteEvent::SessionStatus {

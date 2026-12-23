@@ -157,9 +157,11 @@ async fn settings_and_interface_changes_reach_every_connection() {
         .await
         .unwrap();
     let _ = ignored;
-    wait_for(&mut second_events, "the settings change", |event| {
-        matches!(event, RemoteEvent::SettingsChanged)
-    })
+    wait_for(
+        &mut second_events,
+        "the settings change",
+        |event| matches!(event, RemoteEvent::SettingsChanged { revision } if *revision > 0),
+    )
     .await;
 
     let patch = AgentInterfacePatch {
@@ -167,9 +169,11 @@ async fn settings_and_interface_changes_reach_every_connection() {
         ..Default::default()
     };
     let _: serde_json::Value = first.request(METHOD_INTERFACE_PATCH, &patch).await.unwrap();
-    wait_for(&mut second_events, "the interface change", |event| {
-        matches!(event, RemoteEvent::InterfaceChanged)
-    })
+    wait_for(
+        &mut second_events,
+        "the interface change",
+        |event| matches!(event, RemoteEvent::InterfaceChanged { revision } if *revision > 0),
+    )
     .await;
 
     first.disconnect();

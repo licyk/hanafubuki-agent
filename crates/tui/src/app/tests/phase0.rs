@@ -176,10 +176,10 @@ fn phase0_repeated_settings_and_interface_changes_do_not_create_interface_usage(
     for _ in 0..6 {
         assert!(harness
             .app
-            .handle_event(&mut harness.tui, AppEvent::SettingsChanged));
+            .handle_event(&mut harness.tui, AppEvent::SettingsChanged { revision: 0 }));
         assert!(harness
             .app
-            .handle_event(&mut harness.tui, AppEvent::InterfaceChanged));
+            .handle_event(&mut harness.tui, AppEvent::InterfaceChanged { revision: 0 }));
         harness.app.draw(&mut harness.tui).unwrap();
     }
 
@@ -207,7 +207,7 @@ fn phase0_settings_changed_does_not_clear_installed_interface_marks() {
         .unwrap();
     assert!(harness
         .app
-        .handle_event(&mut harness.tui, AppEvent::InterfaceChanged));
+        .handle_event(&mut harness.tui, AppEvent::InterfaceChanged { revision: 0 }));
     assert!(harness.app.tui_state.agents.pinned.contains(&pinned));
     assert!(harness
         .app
@@ -218,7 +218,7 @@ fn phase0_settings_changed_does_not_clear_installed_interface_marks() {
 
     assert!(harness
         .app
-        .handle_event(&mut harness.tui, AppEvent::SettingsChanged));
+        .handle_event(&mut harness.tui, AppEvent::SettingsChanged { revision: 0 }));
     assert!(harness.app.tui_state.agents.pinned.contains(&pinned));
     assert!(harness
         .app

@@ -71,6 +71,9 @@ pub(crate) struct SettingsCenter {
     notice: Notice,
     /// The call the Agent is answering, and the page it was made from.
     pending: Option<(u64, Pending)>,
+    /// A refresh arrived while a call was pending: read the catalog once
+    /// when that call is answered.
+    refresh_dirty: bool,
     next_request: u64,
     /// The latest call whose answer came.
     answered: u64,
@@ -196,6 +199,7 @@ impl SettingsCenter {
             pages: vec![Page::Main(MainPage::default())],
             notice: Notice::Ready,
             pending: None,
+            refresh_dirty: false,
             next_request: 0,
             answered: 0,
             requests: Vec::new(),
@@ -214,10 +218,13 @@ impl SettingsCenter {
     }
 
     /// Reads the catalog again, as another connection changed the settings:
-    /// the rows show what the server now has.
+    /// the rows show what the server now has. While a call is pending only a
+    /// dirty flag is set; its answer issues one final read.
     pub(crate) fn refresh(&mut self) {
         if self.pending.is_none() {
             self.call(Pending::Read, CatalogCall::Read);
+        } else {
+            self.refresh_dirty = true;
         }
     }
 
@@ -347,6 +354,10 @@ impl SettingsCenter {
             if let Some((target, record)) = self.target.take() {
                 self.open_target(&target, record);
             }
+        }
+        if self.pending.is_none() && self.refresh_dirty {
+            self.refresh_dirty = false;
+            self.call(Pending::Read, CatalogCall::Read);
         }
     }
 

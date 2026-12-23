@@ -69,23 +69,27 @@ impl AppServer {
     }
 
     /// Tells every connection following the server's settings that they
-    /// changed and are to be read again.
+    /// changed and are to be read again, at the next revision of this
+    /// process's settings changes.
     pub(super) fn settings_changed(&self) {
-        self.broadcast_all(method::METHOD_SETTINGS_CHANGED);
+        let revision = self.routes.next_settings_revision();
+        self.broadcast_all(method::METHOD_SETTINGS_CHANGED, revision);
     }
 
     /// Tells every connection that the interface state changed and is to be
-    /// read again.
+    /// read again, at the interface state's current revision.
     pub(super) fn interface_changed(&self) {
-        self.broadcast_all(method::METHOD_INTERFACE_CHANGED);
+        let revision = self.agent.interface_state_revision();
+        self.broadcast_all(method::METHOD_INTERFACE_CHANGED, revision);
     }
 
-    /// Sends an empty notification `method` to every connection of this
-    /// process: these changes belong to the server, not to one session.
-    pub(super) fn broadcast_all(&self, method: &str) {
+    /// Sends a `method` notification carrying `revision` to every connection
+    /// of this process: these changes belong to the server, not to one
+    /// session.
+    pub(super) fn broadcast_all(&self, method: &str, revision: u64) {
         self.routes.broadcast_all(Frame::notification(
             method,
-            Some(Value::Object(serde_json::Map::new())),
+            Some(serde_json::json!({ "revision": revision })),
         ));
     }
 

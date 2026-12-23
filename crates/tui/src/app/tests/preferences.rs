@@ -599,7 +599,7 @@ fn copying_the_side_answer_only_notifies_the_focused_side() {
 /// one entry (`adopt_tui_preferences` / `install_interface_state`).
 impl Harness {
     /// Applies `write` on the server, as another client would have it.
-    fn write_server_settings(&self, write: SettingsWrite) {
+    pub(super) fn write_server_settings(&self, write: SettingsWrite) {
         let agent = self.runtime.slot().agent().unwrap();
         let call = agent.clone();
         agent
@@ -622,7 +622,7 @@ impl Harness {
     }
 
     /// Delivers `event` to the app and draws one frame.
-    fn deliver(&mut self, event: AppEvent) {
+    pub(super) fn deliver(&mut self, event: AppEvent) {
         assert!(self.app.handle_event(&mut self.tui, event));
         self.app.draw(&mut self.tui).unwrap();
     }
@@ -669,7 +669,7 @@ fn settings_changed_adopts_the_new_preferences_whole() {
             },
         ],
     });
-    harness.deliver(AppEvent::SettingsChanged);
+    harness.deliver(AppEvent::SettingsChanged { revision: 0 });
 
     let preferences = harness.app.chat_widget.preferences().clone();
     assert_eq!(
@@ -726,7 +726,7 @@ fn interface_changed_installs_usage_and_marks_instead_of_clearing_them() {
         command: Some("model".into()),
         ..Default::default()
     });
-    harness.deliver(AppEvent::InterfaceChanged);
+    harness.deliver(AppEvent::InterfaceChanged { revision: 0 });
 
     assert!(harness.app.tui_state.agents.pinned.contains(&pinned));
     assert!(
@@ -742,7 +742,7 @@ fn interface_changed_installs_usage_and_marks_instead_of_clearing_them() {
 
     // A `settings.changed` reload keeps the installed interface state: the
     // usage is not cleared as the old reload_server_preferences did.
-    harness.deliver(AppEvent::SettingsChanged);
+    harness.deliver(AppEvent::SettingsChanged { revision: 0 });
     assert!(
         harness
             .app

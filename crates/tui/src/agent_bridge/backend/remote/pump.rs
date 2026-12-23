@@ -272,8 +272,12 @@ pub(super) fn forward(
                             }));
                         }
                     }
-                    RemoteEvent::SettingsChanged => send(AppEvent::SettingsChanged),
-                    RemoteEvent::InterfaceChanged => send(AppEvent::InterfaceChanged),
+                    RemoteEvent::SettingsChanged { revision } => {
+                        send(AppEvent::SettingsChanged { revision })
+                    }
+                    RemoteEvent::InterfaceChanged { revision } => {
+                        send(AppEvent::InterfaceChanged { revision })
+                    }
                     RemoteEvent::ServerShutdown { reason } => {
                         journal = Journal::default();
                         send(AppEvent::AgentStatusChanged);

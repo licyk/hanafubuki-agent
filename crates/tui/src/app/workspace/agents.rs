@@ -239,6 +239,7 @@ impl App {
         &mut self,
         mut state: hanafubuki_agent_client_types::AgentInterfaceState,
     ) {
+        self.interface_revision = self.interface_revision.max(state.revision);
         let warning = state.warning.take();
         self.tui_state.install(state);
         self.chat_widget

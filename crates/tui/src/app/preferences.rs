@@ -386,7 +386,6 @@ impl App {
         for warning in warnings {
             self.show_update(crate::agent_bridge::TurnUpdate::Notice(warning));
         }
-        self.install_interface_state(self.bridge.read_interface_state());
         self.chat_widget
             .set_windows_setup(self.bridge.windows_setup());
         self.chat_widget.reset_mention_search();

@@ -19,7 +19,7 @@ use hanafubuki_agent_app_server_protocol::payload::{
     ClientCapabilities, SessionControlChangedParams, SessionControlMode, SessionControlState,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 
 #[derive(Clone, Copy, PartialOrd, Ord, PartialEq, Eq)]
 pub(crate) enum Interaction {
@@ -41,6 +41,9 @@ pub struct Routes {
     /// whether or not they follow a session.
     connections: Mutex<BTreeMap<u64, UnboundedSender<Frame>>>,
     next_request: AtomicI64,
+    /// How many times this process announced a settings or an interface
+    /// change; each broadcast carries the next number.
+    settings_changes: AtomicU64,
     children: Mutex<BTreeMap<u64, u64>>,
 }
 
@@ -203,6 +206,11 @@ impl Routes {
         for outbound in outbounds {
             let _ = outbound.send(frame.clone());
         }
+    }
+
+    /// The next settings change revision of this process.
+    pub(crate) fn next_settings_revision(&self) -> u64 {
+        self.settings_changes.fetch_add(1, Ordering::Relaxed) + 1
     }
 
     /// Sends `frame` to one connection of `session_id`'s subscribers.

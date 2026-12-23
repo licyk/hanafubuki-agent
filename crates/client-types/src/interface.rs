@@ -23,6 +23,8 @@ pub struct AgentInterfaceState {
     #[serde(default)]
     pub command_usage: Vec<String>,
     pub warning: Option<String>,
+    #[serde(default)]
+    pub revision: u64,
 }
 
 /// Keep independent frequency windows for confirmed mentions and commands,

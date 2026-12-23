@@ -347,6 +347,40 @@ async fn endpoint_secrets_stay_out_of_connection_status_and_errors() {
     }
 }
 
+/// `settings.changed` and `interface.changed` carry the revision of the
+/// change; a peer that sends no revision reads as revision zero.
+#[tokio::test]
+async fn settings_and_interface_notices_carry_their_revision() {
+    let (address, script) = support::start_peer().await;
+    let client = RemoteAgentService::rejecting(config(address), CancellationToken::default());
+    client.connect().await.expect("the peer is reached");
+    let mut events = client.subscribe().expect("a subscription");
+    for frame in [
+        serde_json::json!({
+            "jsonrpc": "2.0", "method": "settings.changed", "params": {"revision": 42},
+        }),
+        serde_json::json!({
+            "jsonrpc": "2.0", "method": "interface.changed", "params": {"revision": 9},
+        }),
+        serde_json::json!({
+            "jsonrpc": "2.0", "method": "settings.changed", "params": {},
+        }),
+    ] {
+        script.push(frame).await;
+    }
+    for expected in [
+        RemoteEvent::SettingsChanged { revision: 42 },
+        RemoteEvent::InterfaceChanged { revision: 9 },
+        RemoteEvent::SettingsChanged { revision: 0 },
+    ] {
+        let event = tokio::time::timeout(Duration::from_secs(5), events.recv())
+            .await
+            .expect("the notice arrives")
+            .expect("the stream is open");
+        assert_eq!(event, expected);
+    }
+}
+
 #[tokio::test]
 async fn wss_rejects_an_untrusted_peer_before_sending_the_token() {
     use base64::{engine::general_purpose::STANDARD, Engine};

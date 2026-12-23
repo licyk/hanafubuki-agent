@@ -574,6 +574,48 @@ fn an_untouched_center_writes_nothing() {
     );
 }
 
+/// Settings changes while a read is in flight coalesce: the dirty flag
+/// issues exactly one more read when the pending call is answered.
+#[test]
+fn refreshes_while_a_call_is_pending_coalesce_into_one_final_read() {
+    let mut center = SettingsCenter::new(None, None);
+    let initial = calls(&mut center);
+    assert!(matches!(initial.as_slice(), [(_, CatalogCall::Read)]));
+    let first = initial[0].0;
+    center.refresh();
+    let read = calls(&mut center);
+    assert!(read.is_empty(), "the first read is still pending: {read:?}");
+
+    for _ in 0..4 {
+        center.refresh();
+    }
+    assert!(
+        calls(&mut center).is_empty(),
+        "no read while one is pending"
+    );
+
+    reply(&mut center, first, Ok(CatalogOutcome::Read), catalog());
+    let reads = calls(&mut center);
+    assert!(
+        matches!(reads.as_slice(), [(id, CatalogCall::Read)] if *id > first),
+        "one final read after the pending answer: {reads:?}"
+    );
+    let second = reads[0].0;
+    reply(&mut center, second, Ok(CatalogOutcome::Read), catalog());
+    assert!(
+        calls(&mut center).is_empty(),
+        "the coalesced refresh is done"
+    );
+}
+
+#[test]
+fn a_refresh_with_nothing_pending_reads_at_once() {
+    let mut center = center_with(catalog(), None);
+    center.refresh();
+    let read = calls(&mut center);
+    assert!(matches!(read.as_slice(), [(_, CatalogCall::Read)]));
+}
+
 /// Down until the selected row shows `label`.
 fn select(center: &mut SettingsCenter, label: &str) {
     for _ in 0..60 {

@@ -24,12 +24,19 @@ impl App {
     /// Another connection wrote the server's settings (settings or TUI
     /// preferences): this interface takes the new preferences through the
     /// one entry ([`Self::adopt_tui_preferences`]), reads the Provider
-    /// registry and the configuration warnings again, installs the
-    /// interface state, and refreshes the settings center, if it is open.
+    /// registry and the configuration warnings again, and refreshes the
+    /// settings center, if it is open. The interface state is not read here:
+    /// only `interface.changed` reads and installs it. A notice at or below
+    /// the revision already handled is ignored.
     pub(crate) fn server_settings_changed<B: Backend<Error = io::Error> + Write>(
         &mut self,
         tui: &mut Tui<B>,
+        revision: u64,
     ) {
+        if revision != 0 && revision <= self.settings_revision {
+            return;
+        }
+        self.settings_revision = self.settings_revision.max(revision);
         self.reload_server_preferences();
         if let Some(registry) = self.bridge.provider_registry() {
             self.chat_widget.provider_registry_changed(&registry);
@@ -45,9 +52,15 @@ impl App {
 
     /// Another connection changed the interface state (pinned, hidden and
     /// seen agents, usage): this interface reads it again and installs it
-    /// through [`Self::install_interface_state`], as a load at start does.
-    pub(crate) fn server_interface_changed(&mut self) {
-        self.install_interface_state(self.bridge.read_interface_state());
+    /// through [`Self::install_interface_state`], as a load at start does. A
+    /// notice at or below the revision already handled is ignored.
+    pub(crate) fn server_interface_changed(&mut self, revision: u64) {
+        if revision != 0 && revision <= self.interface_revision {
+            return;
+        }
+        self.interface_revision = self.interface_revision.max(revision);
+        let state = self.bridge.read_interface_state();
+        self.install_interface_state(state);
     }
 
     pub(super) fn open_settings_center<B: Backend<Error = io::Error> + Write>(

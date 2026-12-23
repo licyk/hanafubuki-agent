@@ -620,6 +620,51 @@ async fn losing_session_control_notifies_the_local_session_owner() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn settings_and_interface_notifications_carry_their_revision() {
+    let (_remote, peer, events) = connected().await;
+    // A peer that sends no revision is treated as one that must be read.
+    peer.send(json!({
+        "jsonrpc": "2.0",
+        "method": method::METHOD_SETTINGS_CHANGED,
+        "params": {},
+    }));
+    // Note: the pump's AppEventSender coalesces repeated notices until the
+    // loop takes them, so each wait is drained by a fresh `connected` setup
+    // over a single notice below.
+    tokio::task::block_in_place(|| {
+        assert!(matches!(
+            next(&events),
+            AppEvent::SettingsChanged { revision: 0 }
+        ));
+    });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn settings_and_interface_notifications_keep_their_revisions_when_queued_together() {
+    let (_remote, peer, events) = connected().await;
+    peer.send(json!({
+        "jsonrpc": "2.0",
+        "method": method::METHOD_SETTINGS_CHANGED,
+        "params": {"revision": 42},
+    }));
+    peer.send(json!({
+        "jsonrpc": "2.0",
+        "method": method::METHOD_INTERFACE_CHANGED,
+        "params": {"revision": 9},
+    }));
+    tokio::task::block_in_place(|| {
+        assert!(matches!(
+            next(&events),
+            AppEvent::SettingsChanged { revision: 42 }
+        ));
+        assert!(matches!(
+            next(&events),
+            AppEvent::InterfaceChanged { revision: 9 }
+        ));
+    });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_control_change_says_whether_this_connection_may_write() {
     let (remote, peer, events) = connected().await;
     let expected = remote.local_id(17);

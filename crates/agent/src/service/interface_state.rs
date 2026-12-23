@@ -4,7 +4,7 @@ use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use crate::{quarantine_file, write_atomic, AgentSessionId, FileAccess};
+use crate::{quarantine_file, write_atomic, AgentSessionId, FileAccess, FileLock};
 
 use serde_json::{json, Map, Value};
 
@@ -23,6 +23,7 @@ struct StateFile {
     pub(crate) agents: AgentsMarks,
     pub(crate) mention_usage: Vec<String>,
     command_usage: Vec<String>,
+    pub(crate) revision: u64,
     /// An entry was not understood: the file is moved aside first.
     lossy: bool,
     /// Why the file, which exists, was not read; it is then never written.
@@ -39,6 +40,7 @@ impl StateFile {
             agents: AgentsMarks::default(),
             mention_usage: Vec::new(),
             command_usage: Vec::new(),
+            revision: 0,
             lossy: false,
             unreadable: None,
         };
@@ -79,6 +81,8 @@ impl StateFile {
             .insert("mentionUsage".into(), json!(self.mention_usage));
         self.document
             .insert("commandUsage".into(), json!(self.command_usage));
+        self.document
+            .insert("revision".into(), json!(self.revision));
         serde_json::to_vec_pretty(&self.document)
             .map_err(|error| format!("{TUI_STATE_FILE} was not encoded: {error}"))
     }
@@ -127,6 +131,12 @@ impl StateFile {
                 } else {
                     lossy = true;
                 }
+            }
+        }
+        if let Some(revision) = document.get("revision") {
+            match revision.as_u64() {
+                Some(revision) => self.revision = revision,
+                None => lossy = true,
             }
         }
         self.document = document;
@@ -236,33 +246,57 @@ fn encode(marks: &AgentsMarks, agents: &mut Map<String, Value>) {
 
 pub use hanafubuki_agent_client_types::{AgentInterfacePatch, AgentInterfaceState};
 
+struct Cached {
+    file: StateFile,
+    warning: Option<String>,
+}
+
 pub(super) struct InterfaceStorage {
     pub(super) root: PathBuf,
-    gate: parking_lot::Mutex<()>,
+    cache: parking_lot::Mutex<Option<Cached>>,
 }
 impl InterfaceStorage {
     pub(super) fn new(root: PathBuf) -> Self {
         Self {
             root,
-            gate: Default::default(),
-        }
-    }
-}
-impl super::AgentApplicationService {
-    pub fn interface_state(&self) -> AgentInterfaceState {
-        let _guard = self.interface_storage.gate.lock();
-        let (state, warning) = StateFile::load(&self.interface_storage.root);
-        AgentInterfaceState {
-            agents: state.agents,
-            mention_usage: state.mention_usage,
-            command_usage: state.command_usage,
-            warning,
+            cache: Default::default(),
         }
     }
 
-    pub fn patch_interface_state(&self, patch: AgentInterfacePatch) -> Result<(), String> {
-        let _guard = self.interface_storage.gate.lock();
-        let (mut state, _) = StateFile::load(&self.interface_storage.root);
+    fn lock_path(&self) -> PathBuf {
+        self.root.join(TUI_STATE_FILE).with_extension("lock")
+    }
+
+    pub(super) fn state(&self) -> AgentInterfaceState {
+        let mut cache = self.cache.lock();
+        let cached = cache.get_or_insert_with(|| {
+            let (file, warning) = StateFile::load(&self.root);
+            Cached { file, warning }
+        });
+        AgentInterfaceState {
+            agents: cached.file.agents.clone(),
+            mention_usage: cached.file.mention_usage.clone(),
+            command_usage: cached.file.command_usage.clone(),
+            warning: cached.warning.clone(),
+            revision: cached.file.revision,
+        }
+    }
+
+    pub(super) fn revision(&self) -> u64 {
+        self.state().revision
+    }
+
+    pub(super) fn patch(&self, patch: AgentInterfacePatch) -> Result<(), String> {
+        let mut cache = self.cache.lock();
+        let _write = FileLock::exclusive(&self.lock_path()).map_err(|error| error.to_string())?;
+        // Another process sharing the data directory may have written since
+        // this one last looked: merge over what is on disk now.
+        let (mut state, _) = StateFile::load(&self.root);
+        let before = (
+            state.agents.clone(),
+            state.mention_usage.clone(),
+            state.command_usage.clone(),
+        );
         for (changes, set) in [
             (patch.pinned, &mut state.agents.pinned),
             (patch.hidden, &mut state.agents.hidden),
@@ -289,7 +323,34 @@ impl super::AgentApplicationService {
         if let Some(name) = patch.command {
             record_selection(&mut state.command_usage, name);
         }
-        state.save_now()
+        let changed = before.0 != state.agents
+            || before.1 != state.mention_usage
+            || before.2 != state.command_usage;
+        if changed {
+            state.revision = state
+                .revision
+                .checked_add(1)
+                .ok_or_else(|| format!("{TUI_STATE_FILE} revision exhausted"))?;
+        }
+        state.save_now()?;
+        *cache = Some(Cached {
+            file: state,
+            warning: None,
+        });
+        Ok(())
+    }
+}
+impl super::AgentApplicationService {
+    pub fn interface_state(&self) -> AgentInterfaceState {
+        self.interface_storage.state()
+    }
+
+    pub fn interface_state_revision(&self) -> u64 {
+        self.interface_storage.revision()
+    }
+
+    pub fn patch_interface_state(&self, patch: AgentInterfacePatch) -> Result<(), String> {
+        self.interface_storage.patch(patch)
     }
 }
 

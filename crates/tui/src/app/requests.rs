@@ -176,7 +176,12 @@ impl App {
             self.maintenance.snapshot = Default::default();
             crate::commands::directory::reset_peer(true);
             crate::commands::directory::trajectory_available(self.bridge.supports_trajectory());
+            // A peer's process may have started its revisions over: the next
+            // notices are read again from wherever the new connection is.
+            self.settings_revision = 0;
+            self.interface_revision = 0;
             self.reload_server_preferences();
+            self.server_interface_changed(0);
             self.bridge.refresh_extensions(self.tui_state.id);
         }
         if let Some(update) = update {

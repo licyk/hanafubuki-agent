@@ -126,6 +126,11 @@ pub(crate) struct App {
     editor: EditorVariables,
     /// Ctrl+V's clipboard read and the run's clipboard images.
     image_paste: crate::clipboard::reading::Reader,
+    /// The last server settings revision handled: notices at or below it
+    /// are already in the state this interface holds.
+    settings_revision: u64,
+    /// The last interface state revision handled, as `settings_revision`.
+    interface_revision: u64,
 }
 
 impl App {
@@ -172,6 +177,8 @@ impl App {
             tui_state,
             editor: EditorVariables::from_env(),
             image_paste: Default::default(),
+            settings_revision: 0,
+            interface_revision: 0,
         }
     }
 
@@ -183,7 +190,11 @@ impl App {
     ) -> bool {
         let event = match event {
             AppEvent::Peer(source, inner) if self.bridge.drives(&source) => self.peer_event(*inner),
-            AppEvent::Peer(..) => return true,
+            AppEvent::Peer(..) => {
+                let _ = self.app_event_tx.take_settings_revision();
+                let _ = self.app_event_tx.take_interface_revision();
+                return true;
+            }
             other => other,
         };
         self.flush_incoming();
@@ -232,8 +243,22 @@ impl App {
                 self.refresh_extension_views();
             }
             AppEvent::ExtensionsChanged => self.bridge.refresh_extensions(self.tui_state.id),
-            AppEvent::SettingsChanged => self.server_settings_changed(tui),
-            AppEvent::InterfaceChanged => self.server_interface_changed(),
+            AppEvent::SettingsChanged { revision } => {
+                let revision = self
+                    .app_event_tx
+                    .take_settings_revision()
+                    .unwrap_or(revision)
+                    .max(revision);
+                self.server_settings_changed(tui, revision)
+            }
+            AppEvent::InterfaceChanged { revision } => {
+                let revision = self
+                    .app_event_tx
+                    .take_interface_revision()
+                    .unwrap_or(revision)
+                    .max(revision);
+                self.server_interface_changed(revision)
+            }
             AppEvent::ExtensionCatalog(id, catalog) => {
                 if id == self.tui_state.id {
                     self.install_extensions(catalog);
