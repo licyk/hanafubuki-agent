@@ -95,6 +95,155 @@ fn recent_entries_are_reused_and_old_entries_are_evicted() {
 }
 
 #[test]
+fn structured_cache_evicts_least_recently_used_and_tracks_bytes() {
+    let key = |cell: &Arc<Cell>| Arc::as_ptr(cell).cast::<()>() as usize;
+    let cells: Vec<_> = (0..80).map(|_| Arc::new(Cell::default())).collect();
+    let mut cache = LayoutCache::default();
+    cache.begin_frame();
+    for cell in &cells {
+        get(&mut cache, &(cell.clone() as Arc<dyn HistoryCell>), 20);
+    }
+    assert_eq!(cache.entries.len(), MAX_CACHED_ENTRIES);
+    assert!(!cache.entries.contains_key(&key(&cells[0])));
+    assert!(cache.entries.contains_key(&key(&cells[79])));
+    let bytes: usize = cache
+        .entries
+        .values()
+        .map(|entry| entry.layout.text().len())
+        .sum();
+    assert_eq!(cache.bytes, bytes);
+
+    // The oldest entry still kept is used again and survives the next insert,
+    // which evicts the entry after it instead.
+    let oldest = cells[16].clone() as Arc<dyn HistoryCell>;
+    get(&mut cache, &oldest, 20);
+    assert_eq!(cells[16].renders.load(Ordering::Relaxed), 1);
+    let fresh = Arc::new(Cell::default());
+    get(&mut cache, &(fresh.clone() as Arc<dyn HistoryCell>), 20);
+    assert_eq!(cache.entries.len(), MAX_CACHED_ENTRIES);
+    assert!(cache.entries.contains_key(&key(&cells[16])));
+    assert!(!cache.entries.contains_key(&key(&cells[17])));
+    assert!(cache.entries.contains_key(&key(&fresh)));
+    let bytes: usize = cache
+        .entries
+        .values()
+        .map(|entry| entry.layout.text().len())
+        .sum();
+    assert_eq!(cache.bytes, bytes);
+}
+
+#[test]
+fn replacing_one_cells_layout_keeps_its_bytes_and_reuses_the_slot() {
+    let cell = Arc::new(Cell::default());
+    let history = cell.clone() as Arc<dyn HistoryCell>;
+    let mut cache = LayoutCache::default();
+    cache.begin_frame();
+    get(&mut cache, &history, 20);
+    get(&mut cache, &history, 10);
+    assert_eq!(cache.entries.len(), 1);
+    let entry = cache.entries.values().next().expect("an entry");
+    assert_eq!(cache.bytes, entry.layout.text().len());
+    assert_eq!(entry.width, 10);
+    assert_eq!(cell.renders.load(Ordering::Relaxed), 2);
+}
+
+#[derive(Debug)]
+struct LongCell {
+    lines: usize,
+    renders: AtomicUsize,
+}
+
+impl HistoryCell for LongCell {
+    fn display_lines(&self, _width: u16) -> Vec<Line<'static>> {
+        self.renders.fetch_add(1, Ordering::Relaxed);
+        (0..self.lines)
+            .map(|_| Line::from("x".repeat(u16::MAX as usize)))
+            .collect()
+    }
+
+    fn raw_lines(&self) -> Vec<Line<'static>> {
+        Vec::new()
+    }
+}
+
+#[test]
+fn one_oversized_entry_stays_cached_until_another_entry_can_replace_it() {
+    let big = Arc::new(LongCell {
+        lines: 130,
+        renders: AtomicUsize::new(0),
+    });
+    let history = big.clone() as Arc<dyn HistoryCell>;
+    let mut cache = LayoutCache::default();
+    cache.begin_frame();
+    let width = u16::MAX;
+    get(&mut cache, &history, width);
+    assert_eq!(cache.entries.len(), 1);
+    assert!(cache.bytes > MAX_CACHED_LAYOUT_BYTES);
+    get(&mut cache, &history, width);
+    assert_eq!(big.renders.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        cache.entries.values().next().unwrap().layout.text().len(),
+        cache.bytes
+    );
+
+    let small = Arc::new(Cell::default());
+    get(&mut cache, &(small.clone() as Arc<dyn HistoryCell>), 20);
+    assert_eq!(cache.entries.len(), 1);
+    assert!(cache.bytes <= MAX_CACHED_LAYOUT_BYTES);
+    assert_eq!(
+        cache.bytes,
+        cache.entries.values().next().unwrap().layout.text().len()
+    );
+    get(&mut cache, &history, width);
+    assert_eq!(big.renders.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn layouts_refresh_on_theme_and_presentation_changes() {
+    let previous = crate::render::highlight::current_syntax_theme();
+    let cell = Arc::new(Cell::default());
+    let history = cell.clone() as Arc<dyn HistoryCell>;
+    let renders = || cell.renders.load(Ordering::Relaxed);
+    let mut cache = LayoutCache::default();
+    cache.begin_frame();
+    get(&mut cache, &history, 20);
+    cache.begin_frame();
+    get(&mut cache, &history, 20);
+    assert_eq!(renders(), 1);
+    let expanded = CellPresentation {
+        expanded: true,
+        ..PLAIN
+    };
+    cache.get(&history, 20, expanded, || {
+        TextLayout::new(history.transcript_lines(20), 20)
+    });
+    assert_eq!(renders(), 2);
+    crate::render::highlight::set_syntax_theme(
+        crate::render::highlight::resolve_theme_by_name("base16-ocean-dark", None).unwrap(),
+    );
+    get(&mut cache, &history, 20);
+    assert_eq!(renders(), 3);
+    crate::render::highlight::set_syntax_theme(previous);
+}
+
+#[test]
+fn clearing_the_cache_resets_its_bytes_and_generation() {
+    let cell = Arc::new(Cell::default());
+    let history = cell.clone() as Arc<dyn HistoryCell>;
+    let mut cache = LayoutCache::default();
+    cache.begin_frame();
+    get(&mut cache, &history, 20);
+    let generation = cache.generation();
+    cache.clear();
+    assert!(cache.entries.is_empty());
+    assert_eq!(cache.bytes, 0);
+    assert_eq!(cache.generation(), generation.wrapping_add(1));
+    cache.begin_frame();
+    get(&mut cache, &history, 20);
+    assert_eq!(cell.renders.load(Ordering::Relaxed), 2);
+}
+
+#[test]
 fn an_activity_control_names_what_its_details_add() {
     let lines = |disclosure| ActivityTranscriptLines {
         activity: vec![Line::from("• Called shell")],

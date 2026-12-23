@@ -158,7 +158,7 @@ fn phase0_long_transcript_tail_measures_cells_without_layouting_unseen_cells() {
 
     let area = Rect::new(0, 0, WIDTH, 12);
     let mut buffer = Buffer::empty(area);
-    view.render_tail(area, &mut buffer, &cells);
+    view.render_tail(area, &mut buffer, &cells, &entries);
     let after = renders.load(Ordering::Relaxed);
     assert!(
         after >= first && after <= cells.len() + 16,

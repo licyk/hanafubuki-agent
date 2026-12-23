@@ -7,6 +7,7 @@
 //! one that animates (a spinner, a timer) when its tick changes, at most
 //! once a frame, so measuring and painting share it.
 
+use std::collections::HashMap;
 use std::sync::Weak;
 
 use super::*;
@@ -99,8 +100,12 @@ fn cell_content_layout(
 
 #[derive(Default)]
 pub(super) struct LayoutCache {
-    entries: Vec<CachedLayout>,
+    entries: HashMap<usize, CachedLayout>,
+    bytes: usize,
     frame: u64,
+    clock: u64,
+    /// Bumped when everything is cleared, for the tail's own measurement cache.
+    generation: u64,
 }
 
 struct CachedLayout {
@@ -112,6 +117,7 @@ struct CachedLayout {
     layout: Arc<TextLayout>,
     rendered_frame: u64,
     animation_tick: Option<u64>,
+    last_used: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -206,10 +212,34 @@ impl TranscriptView {
         full_content: bool,
     ) -> Option<Arc<TextLayout>> {
         let width = self.area.width.max(1);
+        let (hidden, presentation) = self.layout_presentation(cells, index, full_content)?;
+        if hidden {
+            return Some(Arc::new(TextLayout::new(Vec::new(), width)));
+        }
+        Some(self.layout_for(&cells[index], width, presentation))
+    }
+
+    /// The layout condition of entry `index`: whether it is hidden, and its
+    /// presentation.
+    pub(super) fn layout_presentation(
+        &mut self,
+        cells: &[Arc<dyn HistoryCell>],
+        index: usize,
+        full_content: bool,
+    ) -> Option<(bool, CellPresentation)> {
         let cell = cells.get(index)?;
         let mode = self.mode;
         if !full_content && mode == HistoryRenderMode::Rich && self.tool_hidden(cell.as_ref()) {
-            return Some(Arc::new(TextLayout::new(Vec::new(), width)));
+            return Some((
+                true,
+                CellPresentation {
+                    separated: false,
+                    expanded: false,
+                    disclosure: false,
+                    detailed: full_content,
+                    retained: !self.scrollback_tail,
+                },
+            ));
         }
         let mut presentation = self.content_presentation(cell.as_ref(), full_content, mode);
         let after_header = index.checked_sub(1).is_some_and(|i| {
@@ -223,7 +253,19 @@ impl TranscriptView {
         presentation.separated = (index > 0 || self.leading_separator)
             && !cell.is_stream_continuation()
             && !prompt_padding;
-        Some(self.cache.get(cell, width, presentation, || {
+        Some((false, presentation))
+    }
+
+    /// Lays `cell` out for `presentation` at `width`, reusing its cached
+    /// layout while the condition holds.
+    pub(super) fn layout_for(
+        &mut self,
+        cell: &Arc<dyn HistoryCell>,
+        width: u16,
+        presentation: CellPresentation,
+    ) -> Arc<TextLayout> {
+        let mode = self.mode;
+        self.cache.get(cell, width, presentation, || {
             cell_content_layout(
                 cell.as_ref(),
                 width,
@@ -231,13 +273,17 @@ impl TranscriptView {
                 presentation,
                 &self.disclosure.members,
             )
-        }))
+        })
     }
 }
 
 impl LayoutCache {
     pub(super) fn begin_frame(&mut self) {
         self.frame = self.frame.wrapping_add(1);
+    }
+
+    pub(super) fn generation(&self) -> u64 {
+        self.generation
     }
 
     pub(super) fn get(
@@ -247,26 +293,25 @@ impl LayoutCache {
         presentation: CellPresentation,
         render: impl FnOnce() -> TextLayout,
     ) -> Arc<TextLayout> {
+        let key = Arc::as_ptr(cell).cast::<()>() as usize;
         let source = Arc::downgrade(cell);
         let revision = cell.revision();
         let theme_revision = crate::render::highlight::syntax_theme_revision();
         let animation_tick = cell.transcript_animation_tick();
         let frame = self.frame;
-        let cached = self.entries.iter().position(|entry| {
-            entry.theme_revision == theme_revision
+        self.clock = self.clock.wrapping_add(1);
+        let clock = self.clock;
+        if let Some(entry) = self.entries.get_mut(&key).filter(|entry| {
+            entry.source.strong_count() > 0
+                && entry.source.ptr_eq(&source)
+                && entry.theme_revision == theme_revision
                 && entry.width == width
                 && entry.presentation == presentation
-                && entry.source.ptr_eq(&source)
                 && entry.revision == revision
                 && (entry.rendered_frame == frame || entry.animation_tick == animation_tick)
-        });
-        if let Some(index) = cached {
-            let layout = Arc::clone(&self.entries[index].layout);
-            if index + 1 != self.entries.len() {
-                let entry = self.entries.remove(index);
-                self.entries.push(entry);
-            }
-            return layout;
+        }) {
+            entry.last_used = clock;
+            return Arc::clone(&entry.layout);
         }
         let mut layout = render();
         layout.animated = animation_tick.is_some();
@@ -275,37 +320,49 @@ impl LayoutCache {
         } else {
             layout
         });
-        self.entries.retain(|entry| !entry.source.ptr_eq(&source));
-        self.entries.push(CachedLayout {
-            theme_revision,
-            source,
-            revision,
-            width,
-            presentation,
-            layout: Arc::clone(&layout),
-            rendered_frame: frame,
-            animation_tick,
-        });
+        let bytes = layout.text().len();
+        if let Some(old) = self.entries.insert(
+            key,
+            CachedLayout {
+                theme_revision,
+                source,
+                revision,
+                width,
+                presentation,
+                layout,
+                rendered_frame: frame,
+                animation_tick,
+                last_used: clock,
+            },
+        ) {
+            self.bytes -= old.layout.text().len();
+        }
+        self.bytes += bytes;
+        let layout = Arc::clone(&self.entries[&key].layout);
         self.evict();
         layout
     }
 
     pub(super) fn clear(&mut self) {
         self.entries.clear();
+        self.bytes = 0;
+        self.generation = self.generation.wrapping_add(1);
     }
 
     fn evict(&mut self) {
-        let mut bytes = self
-            .entries
-            .iter()
-            .map(|entry| entry.layout.text().len())
-            .sum::<usize>();
         // A single oversized entry stays rather than be laid out again on
         // every frame it is visible.
         while self.entries.len() > 1
-            && (self.entries.len() > MAX_CACHED_ENTRIES || bytes > MAX_CACHED_LAYOUT_BYTES)
+            && (self.entries.len() > MAX_CACHED_ENTRIES || self.bytes > MAX_CACHED_LAYOUT_BYTES)
         {
-            bytes -= self.entries.remove(0).layout.text().len();
+            let oldest = self
+                .entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.last_used)
+                .map(|(key, _)| *key)
+                .expect("entries is not empty");
+            let entry = self.entries.remove(&oldest).expect("key came from entries");
+            self.bytes -= entry.layout.text().len();
         }
     }
 }

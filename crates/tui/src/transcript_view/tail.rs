@@ -13,7 +13,10 @@
 use ratatui::crossterm::event::KeyEvent;
 use ratatui::style::Stylize;
 use ratatui::text::Span;
+use std::collections::HashMap;
+use std::sync::Weak;
 
+use super::layout::CellPresentation;
 use super::*;
 use crate::keymap::{self, Action};
 use crate::terminal_hyperlinks::HyperlinkLine;
@@ -25,6 +28,50 @@ pub(crate) struct TailEntry {
     /// It has a control that shows or hides its details.
     pub(crate) control: bool,
     pub(crate) has_web_links: bool,
+}
+
+/// Measurements of the tail's entries, reused until a cell or the view
+/// changes. It never keeps a layout: the layout cache owns those under its
+/// own bounds.
+#[derive(Default)]
+pub(super) struct TailCache {
+    slots: Vec<CachedTailEntry>,
+    theme_revision: u64,
+    generation: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TailCondition {
+    revision: u64,
+    width: u16,
+    presentation: CellPresentation,
+    hidden: bool,
+    animation_tick: Option<u64>,
+}
+
+struct CachedTailEntry {
+    key: usize,
+    source: Weak<dyn HistoryCell>,
+    condition: TailCondition,
+    entry: TailEntry,
+}
+
+impl CachedTailEntry {
+    fn matches(
+        &self,
+        key: usize,
+        source: &Weak<dyn HistoryCell>,
+        condition: TailCondition,
+    ) -> bool {
+        self.key == key
+            && self.condition == condition
+            && self.source.strong_count() > 0
+            && self.source.ptr_eq(source)
+    }
+}
+
+fn cell_key(cell: &Arc<dyn HistoryCell>) -> usize {
+    Arc::as_ptr(cell).cast::<()>() as usize
 }
 
 impl TranscriptView {
@@ -45,14 +92,113 @@ impl TranscriptView {
         self.scrollback_tail = true;
         self.prepare_width(width);
         self.leading_separator = separated;
-        (0..cells.len())
-            .filter_map(|index| self.current_layout(cells, index))
-            .map(|layout| TailEntry {
-                rows: layout.row_count(),
-                control: layout.disclosure,
-                has_web_links: layout.has_web_links,
-            })
-            .collect()
+        let generation = self.cache.generation();
+        let theme_revision = crate::render::highlight::syntax_theme_revision();
+        if generation != self.tail_cache.generation
+            || theme_revision != self.tail_cache.theme_revision
+        {
+            self.tail_cache.slots.clear();
+        }
+        self.tail_cache.generation = generation;
+        self.tail_cache.theme_revision = theme_revision;
+        let previous = std::mem::take(&mut self.tail_cache.slots);
+        let aligned = previous.len() == cells.len()
+            && previous
+                .iter()
+                .zip(cells)
+                .all(|(slot, cell)| slot.key == cell_key(cell));
+        let mut entries = Vec::with_capacity(cells.len());
+        if aligned {
+            let mut slots = previous;
+            for (index, cell) in cells.iter().enumerate() {
+                let condition = self.tail_condition(cells, index, cell, width);
+                let key = cell_key(cell);
+                let source = Arc::downgrade(cell);
+                let slot = &mut slots[index];
+                if !slot.matches(key, &source, condition) {
+                    let entry =
+                        self.measure_cell(cell, width, condition.hidden, condition.presentation);
+                    *slot = CachedTailEntry {
+                        key,
+                        source,
+                        condition,
+                        entry,
+                    };
+                }
+                entries.push(slot.entry);
+            }
+            self.tail_cache.slots = slots;
+            return entries;
+        }
+        let mut old = previous
+            .into_iter()
+            .map(|slot| (slot.key, slot))
+            .collect::<HashMap<_, _>>();
+        let mut slots = Vec::with_capacity(cells.len());
+        for (index, cell) in cells.iter().enumerate() {
+            let condition = self.tail_condition(cells, index, cell, width);
+            let key = cell_key(cell);
+            let source = Arc::downgrade(cell);
+            let slot = match old.remove(&key) {
+                Some(slot) if slot.matches(key, &source, condition) => slot,
+                _ => {
+                    let entry =
+                        self.measure_cell(cell, width, condition.hidden, condition.presentation);
+                    CachedTailEntry {
+                        key,
+                        source,
+                        condition,
+                        entry,
+                    }
+                }
+            };
+            entries.push(slot.entry);
+            slots.push(slot);
+        }
+        self.tail_cache.slots = slots;
+        entries
+    }
+
+    fn tail_condition(
+        &mut self,
+        cells: &[Arc<dyn HistoryCell>],
+        index: usize,
+        cell: &Arc<dyn HistoryCell>,
+        width: u16,
+    ) -> TailCondition {
+        let full_content = self.detailed;
+        let (hidden, presentation) = self
+            .layout_presentation(cells, index, full_content)
+            .expect("tail index is in cells");
+        TailCondition {
+            revision: cell.revision(),
+            width,
+            presentation,
+            hidden,
+            animation_tick: cell.transcript_animation_tick(),
+        }
+    }
+
+    fn measure_cell(
+        &mut self,
+        cell: &Arc<dyn HistoryCell>,
+        width: u16,
+        hidden: bool,
+        presentation: CellPresentation,
+    ) -> TailEntry {
+        if hidden {
+            return TailEntry {
+                rows: 0,
+                control: false,
+                has_web_links: false,
+            };
+        }
+        let layout = self.layout_for(cell, width, presentation);
+        TailEntry {
+            rows: layout.row_count(),
+            control: layout.disclosure,
+            has_web_links: layout.has_web_links,
+        }
     }
 
     /// The rows of the tail's entry `index` as Scrollback writes them.
@@ -82,12 +228,15 @@ impl TranscriptView {
             .collect()
     }
 
-    /// Paints the tail laid out by [`Self::measure_tail`] in `area`.
+    /// Paints the tail laid out by [`Self::measure_tail`] in `area`. `entries`
+    /// must match `cells`: Scrollback's `take` keeps them aligned as it removes
+    /// what it wrote.
     pub(crate) fn render_tail(
         &mut self,
         area: Rect,
         buf: &mut Buffer,
         cells: &[Arc<dyn HistoryCell>],
+        entries: &[TailEntry],
     ) {
         Clear.render(area, buf);
         self.area = area;
@@ -95,9 +244,7 @@ impl TranscriptView {
         let height = usize::from(area.height);
         let mut rows = Vec::with_capacity(height);
         for index in (0..cells.len()).rev() {
-            let count = self
-                .current_layout(cells, index)
-                .map_or(0, |layout| layout.row_count());
+            let count = entries.get(index).map_or(0, |entry| entry.rows);
             rows.extend(
                 (0..count)
                     .rev()

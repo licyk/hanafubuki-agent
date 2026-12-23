@@ -6,6 +6,9 @@ use crate::transcript_view::tests::fixtures::mouse;
 use ratatui::crossterm::event::{KeyCode, MouseButton, MouseEventKind};
 
 use super::*;
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+
+use crate::render::highlight::{current_syntax_theme, resolve_theme_by_name, set_syntax_theme};
 use crate::transcript_view::tests::fixtures::{cell, key, live, text, tool_call};
 
 fn paint(
@@ -15,10 +18,10 @@ fn paint(
     height: u16,
     separated: bool,
 ) -> String {
-    view.measure_tail(cells, width, separated);
+    let entries = view.measure_tail(cells, width, separated);
     let area = Rect::new(0, 0, width, height);
     let mut buffer = Buffer::empty(area);
-    view.render_tail(area, &mut buffer, cells);
+    view.render_tail(area, &mut buffer, cells, &entries);
     text(&buffer)
 }
 
@@ -115,4 +118,210 @@ fn a_click_on_a_header_toggles_its_entry_in_the_tail() {
     assert!(screen.contains("out 10"), "{screen}");
     // A release with no press toggles nothing.
     assert!(!view.tail_mouse(&cells, mouse(MouseEventKind::Up(MouseButton::Left), 4, row)));
+}
+
+#[derive(Debug)]
+struct CountingCell {
+    text: String,
+    renders: Arc<AtomicUsize>,
+    revision: AtomicU64,
+    tick: Option<Arc<AtomicU64>>,
+}
+
+impl CountingCell {
+    fn new(text: &str) -> Arc<Self> {
+        Arc::new(Self {
+            text: text.to_owned(),
+            renders: Arc::default(),
+            revision: AtomicU64::new(0),
+            tick: None,
+        })
+    }
+}
+
+impl HistoryCell for CountingCell {
+    fn display_lines(&self, _width: u16) -> Vec<Line<'static>> {
+        self.renders.fetch_add(1, Ordering::Relaxed);
+        self.text
+            .lines()
+            .map(|line| line.to_owned().into())
+            .collect()
+    }
+
+    fn raw_lines(&self) -> Vec<Line<'static>> {
+        self.display_lines(80)
+    }
+
+    fn revision(&self) -> u64 {
+        self.revision.load(Ordering::Relaxed)
+    }
+
+    fn transcript_animation_tick(&self) -> Option<u64> {
+        self.tick.as_ref().map(|tick| tick.load(Ordering::Relaxed))
+    }
+}
+
+#[test]
+fn measuring_again_without_a_change_does_not_layout_any_cell() {
+    let cells: Vec<Arc<dyn HistoryCell>> = (0..64)
+        .map(|index| CountingCell::new(&format!("history {index}")) as Arc<dyn HistoryCell>)
+        .collect();
+    let mut view = TranscriptView::default();
+    view.measure_tail(&cells, 40, false);
+    let renders: Vec<usize> = cells
+        .iter()
+        .map(|cell| {
+            cell.as_any()
+                .downcast_ref::<CountingCell>()
+                .unwrap()
+                .renders
+                .load(Ordering::Relaxed)
+        })
+        .collect();
+    assert_eq!(renders, vec![1; cells.len()]);
+    for _ in 0..5 {
+        view.measure_tail(&cells, 40, false);
+    }
+    for (cell, before) in cells.iter().zip(renders) {
+        assert_eq!(
+            cell.as_any()
+                .downcast_ref::<CountingCell>()
+                .unwrap()
+                .renders
+                .load(Ordering::Relaxed),
+            before,
+            "a repeated measurement must not lay the cell out again"
+        );
+    }
+}
+
+#[test]
+fn changing_one_cells_revision_lays_out_only_that_cell() {
+    let cells: Vec<Arc<dyn HistoryCell>> = (0..32)
+        .map(|index| CountingCell::new(&format!("history {index}")) as Arc<dyn HistoryCell>)
+        .collect();
+    let mut view = TranscriptView::default();
+    view.measure_tail(&cells, 40, false);
+    let count = |cell: &Arc<dyn HistoryCell>| {
+        cell.as_any()
+            .downcast_ref::<CountingCell>()
+            .unwrap()
+            .renders
+            .load(Ordering::Relaxed)
+    };
+    cells[5]
+        .as_any()
+        .downcast_ref::<CountingCell>()
+        .unwrap()
+        .revision
+        .store(1, Ordering::Relaxed);
+    view.measure_tail(&cells, 40, false);
+    assert_eq!(count(&cells[5]), 2);
+    for (index, cell) in cells.iter().enumerate() {
+        if index != 5 {
+            assert_eq!(count(cell), 1, "cell {index} stayed unchanged");
+        }
+    }
+}
+
+#[test]
+fn width_theme_and_presentation_changes_invalidate_the_measurement_cache() {
+    let previous_theme = current_syntax_theme();
+    let cells: Vec<Arc<dyn HistoryCell>> = (0..8)
+        .map(|index| CountingCell::new(&format!("history {index}")) as Arc<dyn HistoryCell>)
+        .collect();
+    let count = |cell: &Arc<dyn HistoryCell>| {
+        cell.as_any()
+            .downcast_ref::<CountingCell>()
+            .unwrap()
+            .renders
+            .load(Ordering::Relaxed)
+    };
+    let mut view = TranscriptView::default();
+    view.measure_tail(&cells, 40, false);
+    view.measure_tail(&cells, 40, false);
+    assert_eq!(count(&cells[0]), 1);
+
+    view.measure_tail(&cells, 20, false);
+    assert_eq!(count(&cells[0]), 2, "width change");
+
+    set_syntax_theme(resolve_theme_by_name("base16-ocean-dark", None).unwrap());
+    view.measure_tail(&cells, 20, false);
+    assert_eq!(count(&cells[0]), 3, "theme change");
+    set_syntax_theme(previous_theme);
+
+    view.set_presentation(true, HistoryRenderMode::Raw);
+    view.measure_tail(&cells, 20, false);
+    assert_eq!(count(&cells[0]), 4, "presentation change");
+}
+
+#[test]
+fn animation_tick_refreshes_the_measurement_on_a_later_frame() {
+    let tick = Arc::new(AtomicU64::new(0));
+    let cell = Arc::new(CountingCell {
+        text: "running".to_owned(),
+        renders: Arc::default(),
+        revision: AtomicU64::new(0),
+        tick: Some(Arc::clone(&tick)),
+    });
+    let cells: Vec<Arc<dyn HistoryCell>> = vec![cell.clone()];
+    let mut view = TranscriptView::default();
+    view.measure_tail(&cells, 40, false);
+    assert_eq!(cell.renders.load(Ordering::Relaxed), 1);
+    tick.store(1, Ordering::Relaxed);
+    view.measure_tail(&cells, 40, false);
+    assert_eq!(cell.renders.load(Ordering::Relaxed), 2);
+    tick.store(2, Ordering::Relaxed);
+    view.measure_tail(&cells, 40, false);
+    assert_eq!(cell.renders.load(Ordering::Relaxed), 3);
+}
+
+#[test]
+fn tail_entries_stay_aligned_when_cells_are_inserted_or_reordered() {
+    let first = CountingCell::new("first");
+    let tool = tool_call("call-1", 20);
+    let mut cells = vec![Arc::clone(&first) as Arc<dyn HistoryCell>, tool.clone()];
+    let mut view = TranscriptView::default();
+    view.measure_tail(&cells, 40, false);
+    let entries = view.measure_tail(&cells, 40, false);
+    assert_eq!(entries.len(), 2);
+    assert_eq!(first.renders.load(Ordering::Relaxed), 1);
+    // Appending a cell measures only the new one.
+    let appended = CountingCell::new("appended");
+    cells.push(Arc::clone(&appended) as Arc<dyn HistoryCell>);
+    let entries = view.measure_tail(&cells, 40, false);
+    assert_eq!(entries.len(), 3);
+    assert_eq!(first.renders.load(Ordering::Relaxed), 1);
+    assert_eq!(appended.renders.load(Ordering::Relaxed), 1);
+    // Removing what was written leaves the remaining cell's measurement intact.
+    let trimmed = cells[1..].to_vec();
+    let entries = view.measure_tail(&trimmed, 40, false);
+    assert_eq!(entries.len(), 2);
+    assert!(entries[0].control);
+    assert_eq!(appended.renders.load(Ordering::Relaxed), 1);
+}
+
+#[test]
+fn render_tail_paints_from_measured_entries() {
+    let renders = Arc::new(AtomicUsize::new(0));
+    let cells: Vec<Arc<dyn HistoryCell>> = (0..32)
+        .map(|index| {
+            Arc::new(crate::transcript_view::tests::fixtures::TestCell {
+                text: format!("history {index}"),
+                renders: Arc::clone(&renders),
+            }) as Arc<dyn HistoryCell>
+        })
+        .collect();
+    let mut view = TranscriptView::default();
+    let entries = view.measure_tail(&cells, 40, false);
+    let measured = renders.load(Ordering::Relaxed);
+    let area = Rect::new(0, 0, 40, 8);
+    let mut buffer = Buffer::empty(area);
+    view.render_tail(area, &mut buffer, &cells, &entries);
+    let painted = renders.load(Ordering::Relaxed);
+    assert_eq!(
+        painted, measured,
+        "render_tail must reuse measured entries without laying out again"
+    );
+    assert!(text(&buffer).contains("history 31"));
 }

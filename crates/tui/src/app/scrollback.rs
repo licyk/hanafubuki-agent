@@ -367,7 +367,7 @@ impl App {
                 ..area
             };
             let chat_area = Rect::new(area.x, tail_area.bottom(), area.width, chat_height);
-            view.render_tail(tail_area, frame.buffer_mut(), cells);
+            view.render_tail(tail_area, frame.buffer_mut(), cells, &entries);
             if capture && chat_widget.no_modal_or_popup_active() {
                 view.collect_hover_targets(&mut frame.hover_targets, false);
             }

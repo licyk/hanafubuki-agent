@@ -53,6 +53,7 @@ use search::Search;
 use select_mode::SelectMode;
 use selection::Selection;
 use snapshot::ViewSnapshot;
+use tail::TailCache;
 #[cfg(test)]
 pub(crate) use text::TextLayout;
 #[cfg(not(test))]
@@ -110,6 +111,7 @@ pub(crate) struct TranscriptView {
     /// terminal's scrollback as they are shown, rather than entries it
     /// lays out again.
     scrollback_tail: bool,
+    tail_cache: TailCache,
 }
 
 impl Default for TranscriptView {
@@ -139,6 +141,7 @@ impl Default for TranscriptView {
             highlight: None,
             leading_separator: false,
             scrollback_tail: false,
+            tail_cache: TailCache::default(),
         }
     }
 }
