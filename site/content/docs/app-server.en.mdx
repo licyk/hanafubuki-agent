@@ -86,6 +86,8 @@ When replacing an older local daemon, the CLI waits for that process to release 
 
 **An idle daemon can end itself.** `[appServer]` (`/docs/config-reference#app-server`) sets how long it waits and whether a standing connection alone keeps it up. A turn that is running always does — the point of the daemon is that work survives its client, and a timer that killed it would undo exactly that.
 
+**A daemon the terminal launched can also serve a peer across a machine.** Set `appServer.remoteListen` to one or more `address:port` addresses (for example a Tailscale tailnet address, `100.64.0.7:8788`) and the same daemon opens a WebSocket listener on each, beside its private socket — no second `app-server` process is needed. A remote address is always authenticated: the bearer token is `appServer.remoteToken` when set, otherwise one is generated on first use and kept in the data directory (`app-server-remote.token`, readable by this user alone). A peer reaches it with `mode = "direct"` and `url = "ws://<that address>"`, the token in its own `[pluginOptions.remote]` configuration or `HANAFUBUKI_REMOTE_TOKEN`. Connections from a remote listener follow the same sessions as the local socket: a client that joins a session the daemon is running sees the same transcript, and its connections count as standing connections for `idleExitWhenNoConnections`. Restart the daemon after changing the list; it is read at startup.
+
 ## Protocol [#protocol]
 
 Both SDKs and the Rust client send `protocolVersion: 2` in `initialize`. A version mismatch fails the handshake. The server reports its platform and, when available, its instance identity and PID. A reconnect to a different instance requires an explicit new connection.

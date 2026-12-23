@@ -182,3 +182,188 @@ fn daemon_socket_prints_the_path_status_reports() {
         printed
     );
 }
+
+/// The daemon the terminal launches serves this machine on its socket; with
+/// `[appServer] remoteListen` set it also serves the agent over WebSocket, so
+/// a peer on a tailnet can drive it without a second `app-server` process.
+#[test]
+fn a_daemon_serves_remote_listeners_with_the_configured_token() {
+    use std::net::TcpListener;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    #[cfg(windows)]
+    if hanafubuki_agent_local_socket::ensure_daemon_launcher().is_err() {
+        return;
+    }
+    let root = tempfile::Builder::new().prefix("hr").tempdir().unwrap();
+    let config_dir = root.path().join("config");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    // A loopback port picked by the OS: the listener must bind, and nothing
+    // outside this test competes for it.
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let address = format!("127.0.0.1:{port}");
+    std::fs::write(
+        config_dir.join("config.toml"),
+        format!("[appServer]\nremoteListen = [\"{address}\"]\nremoteToken = \"test-token\"\n"),
+    )
+    .unwrap();
+
+    let mut server = Command::new(env!("CARGO_BIN_EXE_hanafubuki-agent"))
+        .env("HANAFUBUKI_AGENT_HOME", &config_dir)
+        .env("XDG_RUNTIME_DIR", root.path())
+        .env("HANAFUBUKI_AGENT_DAEMON_READY_PIPE", "1")
+        .arg("--data-dir")
+        .arg(root.path().join("a"))
+        .args(["app-server", "--transport", "socket"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(server.stdout.take());
+
+    struct Cleanup<'a>(&'a Path);
+    impl Drop for Cleanup<'_> {
+        fn drop(&mut self) {
+            let _ = command(self.0, "a", "stop").output();
+        }
+    }
+    let _cleanup = Cleanup(root.path());
+
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if server.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+            let _ = server.kill();
+            let _ = server.wait();
+            panic!("the daemon did not open its remote listener");
+        }
+        // The socket probe says the daemon is listening; only then is the
+        // remote listener expected to accept.
+        let probe = std::net::TcpStream::connect(&address);
+        if probe.is_ok() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let served = runtime.block_on(async {
+        let client = hanafubuki_agent_app_server_client::RemoteAgentService::rejecting(
+            hanafubuki_agent_app_server_client::RemoteConfig {
+                mode: hanafubuki_agent_app_server_client::RemoteMode::Direct,
+                url: format!("ws://{address}"),
+                token: Some("test-token".to_string()),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        client.connect().await.map(|connection| connection.server)
+    });
+    match served {
+        Ok(server) => assert_eq!(server.name, "hanafubuki-agent"),
+        Err(error) => panic!("the remote listener did not serve the agent: {error}"),
+    }
+}
+
+/// With no `remoteToken` configured, the daemon generates one on first use
+/// and keeps it in the data directory, readable by this user alone.
+#[test]
+fn a_daemon_generates_a_remote_token_when_none_is_configured() {
+    use std::net::TcpListener;
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    #[cfg(windows)]
+    if hanafubuki_agent_local_socket::ensure_daemon_launcher().is_err() {
+        return;
+    }
+    let root = tempfile::Builder::new().prefix("ht").tempdir().unwrap();
+    let config_dir = root.path().join("config");
+    std::fs::create_dir_all(&config_dir).unwrap();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let address = format!("127.0.0.1:{port}");
+    std::fs::write(
+        config_dir.join("config.toml"),
+        format!("[appServer]\nremoteListen = [\"{address}\"]\n"),
+    )
+    .unwrap();
+    let data_dir = root.path().join("a");
+
+    let mut server = Command::new(env!("CARGO_BIN_EXE_hanafubuki-agent"))
+        .env("HANAFUBUKI_AGENT_HOME", &config_dir)
+        .env("XDG_RUNTIME_DIR", root.path())
+        .env("HANAFUBUKI_AGENT_DAEMON_READY_PIPE", "1")
+        .arg("--data-dir")
+        .arg(&data_dir)
+        .args(["app-server", "--transport", "socket"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    drop(server.stdout.take());
+
+    struct Cleanup<'a>(&'a Path);
+    impl Drop for Cleanup<'_> {
+        fn drop(&mut self) {
+            let _ = command(self.0, "a", "stop").output();
+        }
+    }
+    let _cleanup = Cleanup(root.path());
+
+    let token_path = data_dir.join("app-server-remote.token");
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        if token_path.exists() {
+            break;
+        }
+        if server.try_wait().unwrap().is_some() || Instant::now() >= deadline {
+            let _ = server.kill();
+            let _ = server.wait();
+            panic!("the daemon did not generate the remote token");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let token = std::fs::read_to_string(&token_path).unwrap();
+    assert_eq!(token.trim().len(), 64, "{token:?}");
+    assert!(token.trim().chars().all(|c| c.is_ascii_hexdigit()));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&token_path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+    // The generated token is the one the listener checks.
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let served = runtime.block_on(async {
+        let client = hanafubuki_agent_app_server_client::RemoteAgentService::rejecting(
+            hanafubuki_agent_app_server_client::RemoteConfig {
+                mode: hanafubuki_agent_app_server_client::RemoteMode::Direct,
+                url: format!("ws://{address}"),
+                token: Some(token.trim().to_string()),
+                ..Default::default()
+            },
+            Default::default(),
+        );
+        client.connect().await.map(|connection| connection.server)
+    });
+    assert!(
+        served.is_ok(),
+        "the generated token was not accepted: {served:?}"
+    );
+}

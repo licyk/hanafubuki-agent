@@ -86,6 +86,8 @@ hanafubuki-agent daemon restart --force
 
 **闲置的守护进程可以自己结束。** `[appServer]`（[配置参考](/docs/config-reference#app-server)）设置它等多久，以及仅凭一条连接是否足以让它继续。正在跑的回合永远足以——守护进程存在的意义就是工作能活过客户端，一个把它杀掉的计时器恰好毁掉这一点。
 
+**终端拉起的守护进程也可以为跨机器的对端服务。** 把 `appServer.remoteListen` 设为一个或多个 `address:port` 地址（例如 Tailscale 尾网地址 `100.64.0.7:8788`），同一个守护进程会在私有 socket 之外，为每个地址各开一个 WebSocket 监听——不需要第二个 `app-server` 进程。远端地址始终要求鉴权：token 取 `appServer.remoteToken`（若已配置），否则首次使用时自动生成并保存在数据目录（`app-server-remote.token`，仅本用户可读）。对端用 `mode = "direct"`、`url = "ws://<该地址>"` 连接，token 放在它自己的 `[pluginOptions.remote]` 配置里或 `HANAFUBUKI_REMOTE_TOKEN` 中。来自远端监听的连接和本机 socket 跟随的是同一批会话：加入守护进程正在运行的会话会看到同一份记录，并且这些连接会计入 `idleExitWhenNoConnections` 的“有连接”判断。修改列表后需要重启守护进程；它在启动时读取。
+
 ## 协议 [#protocol]
 
 两套 SDK 和 Rust 客户端在 `initialize` 中发送 `protocolVersion: 2`。版本不匹配时握手失败。服务器返回平台，以及宿主提供的实例标识和 PID。若重连遇到另一实例，需要重新发起显式连接。

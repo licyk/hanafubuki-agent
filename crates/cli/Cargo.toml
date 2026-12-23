@@ -31,6 +31,8 @@ hanafubuki-agent-app-server-protocol.workspace = true
 hanafubuki-agent-local-socket.workspace = true
 hanafubuki-agent-websocket-auth.workspace = true
 hanafubuki-agent-runtime.workspace = true
+# The generated bearer token for a remote listener's first use.
+getrandom = "0.4"
 hanafubuki-agent-tui = { workspace = true, optional = true }
 # `update`, the check at launch and the prompt.
 hanafubuki-agent-update.workspace = true

@@ -2181,6 +2181,7 @@ version = "0.27.1"
 dependencies = [
  "chrono",
  "clap",
+ "getrandom 0.4.4",
  "hanafubuki-agent",
  "hanafubuki-agent-app-server",
  "hanafubuki-agent-app-server-client",

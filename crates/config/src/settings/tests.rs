@@ -164,3 +164,39 @@ fn a_compaction_patch_replaces_the_table_once_it_holds() {
         patch(serde_json::json!({"compaction": {"strategy": "standard", "extra": 1}})).is_err()
     );
 }
+
+#[test]
+fn an_app_server_reads_remote_listeners_and_a_token() {
+    let object = serde_json::json!({
+        "appServer": {
+            "remoteListen": ["100.64.0.7:8788", "127.0.0.1:8789"],
+            "remoteToken": "shh"
+        }
+    });
+    let mut read = LayerRead::default();
+    let settings = decode_settings(
+        object.as_object().unwrap(),
+        &AgentSettings::default(),
+        "config.toml",
+        &mut read,
+    );
+    assert!(read.repairs.is_empty(), "{:?}", read.repairs);
+    assert_eq!(
+        settings.app_server.remote_listen,
+        vec!["100.64.0.7:8788".to_string(), "127.0.0.1:8789".to_string()]
+    );
+    assert_eq!(settings.app_server.remote_token.as_deref(), Some("shh"));
+
+    // Absent fields keep the default: no listener, no token.
+    let mut read = LayerRead::default();
+    let settings = decode_settings(
+        serde_json::json!({"appServer": {"idleExitMinutes": 5}})
+            .as_object()
+            .unwrap(),
+        &AgentSettings::default(),
+        "config.toml",
+        &mut read,
+    );
+    assert!(settings.app_server.remote_listen.is_empty());
+    assert_eq!(settings.app_server.remote_token, None);
+}

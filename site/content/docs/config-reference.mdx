@@ -57,6 +57,8 @@ icon: ListTree
 | ------------------------------------- | ---------- | ------ | ------------------------------------------------------------------- |
 | `appServer.idleExitMinutes`           | 整数 ≥ 0   | `0`    | [守护进程](/docs/app-server#daemon)闲置多久后退出；`0` 表示一直运行 |
 | `appServer.idleExitWhenNoConnections` | 布尔值     | `true` | 仅凭一条连接是否足以让守护进程继续运行；有回合在跑时永远继续        |
+| `appServer.remoteListen`              | 字符串列表 | `[]`   | [守护进程](/docs/app-server#daemon)额外以 WebSocket 提供服务的 `address:port` 地址（供跨机器对端使用）；为空时只服务本机 |
+| `appServer.remoteToken`               | 字符串或 null | 未设置 | 远端监听校验的 bearer token；未设置时首次使用自动生成并保存在数据目录 |
 
 ### 沙箱 [#sandbox]
 

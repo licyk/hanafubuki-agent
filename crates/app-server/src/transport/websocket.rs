@@ -60,6 +60,9 @@ impl WebSocketOptions {
 pub struct Listening {
     pub address: SocketAddr,
     accepting: tokio::task::JoinHandle<()>,
+    /// How many connections stand right now: a daemon that ends itself when
+    /// idle asks this, so a remote listener's connections count too.
+    standing: Arc<Mutex<usize>>,
 }
 
 impl Listening {
@@ -67,6 +70,18 @@ impl Listening {
     /// closes them.
     pub fn stop(self) {
         self.accepting.abort();
+    }
+
+    /// How many connections stand right now.
+    pub fn standing(&self) -> usize {
+        *self.standing.lock()
+    }
+
+    /// A live reader of the standing count: a daemon that ends itself when
+    /// idle keeps this instead of a one-time number.
+    pub fn standing_handle(&self) -> std::sync::Arc<dyn Fn() -> usize + Send + Sync> {
+        let standing = self.standing.clone();
+        std::sync::Arc::new(move || *standing.lock())
     }
 }
 
@@ -103,6 +118,7 @@ where
         .local_addr()
         .map_err(|error| format!("the bound address could not be read: {error}"))?;
     let standing = Arc::new(Mutex::new(0usize));
+    let serving = standing.clone();
     let serve = Arc::new(serve);
     let accepting = tokio::spawn(async move {
         loop {
@@ -130,7 +146,11 @@ where
             });
         }
     });
-    Ok(Listening { address, accepting })
+    Ok(Listening {
+        address,
+        accepting,
+        standing: serving,
+    })
 }
 
 pub(crate) async fn upgrade(
