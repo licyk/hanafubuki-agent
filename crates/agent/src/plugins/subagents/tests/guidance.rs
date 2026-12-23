@@ -1,6 +1,6 @@
 //! The guidance's Models part: the enabled Providers, the parent's first,
-//! each with its known models and their reasoning efforts, bounded (8
-//! Providers of 8 models, 8 efforts each, 4 KiB in all) with what is left
+//! each with its known models and their reasoning efforts, bounded (12
+//! Providers of 24 models, 8 efforts each, 8 KiB in all) with what is left
 //! out said; built when each step is prepared, so a listing recorded or a
 //! refusal learned changes it from the next step, and nothing else does;
 //! never a token, a header or a base URL; and everything it lists is what
@@ -9,7 +9,7 @@
 use hanafubuki_agent_config::{AgentModelOverrideSettings, AgentProviderHeaderSettings};
 use hanafubuki_agent_kernel::{KnownReasoning, ModelReasoningEffort};
 
-use super::super::models::models_guidance;
+use super::super::models::{models_guidance, MAXIMUM_MODELS_GUIDANCE_BYTES};
 use super::models::{list, runs_on, spawned, with_two_providers};
 use super::*;
 use crate::session_driver::{SpawnModelCatalog, SpawnProvider};
@@ -160,9 +160,10 @@ fn the_models_part_names_providers_models_and_levels_as_the_refusals_do() {
     );
 }
 
-/// Long ids, many efforts and long CJK names stop the part at 4 KiB, on a
-/// whole line, with the line saying the rest is left out; a name is cut at
-/// 64 characters, never inside one. A part that fits is whole.
+/// Long ids, many efforts and long CJK names stop the part at its byte
+/// bound, on a whole line, with the line saying the rest is left out; a
+/// name is cut at 64 characters, never inside one. A part that fits is
+/// whole.
 #[test]
 fn the_models_part_stops_at_its_byte_bound_on_a_whole_line() {
     let efforts = [
@@ -191,7 +192,11 @@ fn the_models_part_stops_at_its_byte_bound_on_a_whole_line() {
 
     let text = models_guidance(&catalog);
 
-    assert!(text.len() <= 4096, "{}", text.len());
+    assert!(
+        text.len() <= MAXIMUM_MODELS_GUIDANCE_BYTES,
+        "{}",
+        text.len()
+    );
     assert!(text.ends_with(&format!("\n{LEFT_OUT}")), "{text}");
     let cut = format!("- `provider-1` ({}…), yours:", "名".repeat(64));
     assert_eq!(text.lines().nth(1), Some(cut.as_str()));
@@ -213,8 +218,9 @@ fn the_models_part_stops_at_its_byte_bound_on_a_whole_line() {
 }
 
 /// Over the session driver: the parent's Provider first, then by name
-/// (case aside) and id; at most 8 Providers of 8 models, in the order the
-/// parent's, the configured, the policy's, then the listing's, each once;
+/// (case aside) and id; at most 12 Providers of 24 models, in the order the
+/// parent's, the configured, the policy's, then the listing's newest first,
+/// each once;
 /// an id `model` could not take as it is left out and counted; a disabled
 /// Provider absent; one id on two Providers listed under both. Case (c).
 // The turns' tasks must finish while `shutdown` blocks this thread.
@@ -249,6 +255,10 @@ async fn the_catalog_is_ordered_bounded_and_says_what_it_leaves_out() {
         ("provider-9", "delta"),
         ("provider-10", "theta"),
         ("provider-11", "Aardvark"),
+        ("provider-12", "Yankee"),
+        ("provider-13", "Xray"),
+        ("provider-14", "Whiskey"),
+        ("provider-15", "Victor"),
     ];
     let (service, paths, _) =
         with_two_providers("subagents-guidance-bounds", &first, &second, |config| {
@@ -262,7 +272,7 @@ async fn the_catalog_is_ordered_bounded_and_says_what_it_leaves_out() {
                     registry.providers[10].enabled = false;
                     let configured = &mut registry.providers[0].models;
                     for model in std::iter::once("fixture-model".to_string())
-                        .chain((0..9).map(|index| format!("p1-m{index}")))
+                        .chain((0..29).map(|index| format!("p1-m{index}")))
                     {
                         configured.insert(model, AgentModelOverrideSettings::default());
                     }
@@ -286,10 +296,14 @@ async fn the_catalog_is_ordered_bounded_and_says_what_it_leaves_out() {
     let catalog = subagents.driver.spawn_model_catalog(&snapshot).unwrap();
     let text = models_guidance(&catalog);
 
-    let p1 = (0..7)
-        .map(|index| format!("\n  - `p1-m{index}`"))
-        .collect::<String>();
+    let mut p1 = String::from("\n  - `fixture-model`");
+    let mut shown: Vec<String> = (0..29).map(|index| format!("p1-m{index}")).collect();
+    shown.sort();
+    for id in shown.iter().take(23) {
+        p1.push_str(&format!("\n  - `{id}`"));
+    }
     let p2 = (0..7)
+        .rev()
         .map(|index| format!("\n  - `l-{index:02}`"))
         .collect::<String>();
     let unlisted = |id: &str, name: &str| format!("\n- `{id}` ({name}), {NO_LISTING}");
@@ -297,23 +311,28 @@ async fn the_catalog_is_ordered_bounded_and_says_what_it_leaves_out() {
         text,
         format!(
             "{INTRO} (`fixture-model` of `provider-1`). The enabled Providers (pass the id) and the models known of them:
-- `provider-1` (Fixture Provider), yours, {NO_LISTING}:
-  - `fixture-model`{p1}
-  - … and 2 more
+- `provider-1` (Fixture Provider), yours, {NO_LISTING}:{p1}
+  - … and 6 more
 - `provider-3` (alpha), {NO_LISTING}:
   - `shared-model`{}{}{}{}{}
 - `provider-2` (second):{p2}
   - `shared-model`
-  - … and 5 more
+  - … and 5 more{}{}{}{}
 - … and 2 more enabled Providers",
             unlisted("provider-5", "Beta"),
             unlisted("provider-7", "Delta"),
             unlisted("provider-9", "delta"),
             unlisted("provider-8", "epsilon"),
             unlisted("provider-6", "gamma"),
+            unlisted("provider-10", "theta"),
+            unlisted("provider-15", "Victor"),
+            unlisted("provider-14", "Whiskey"),
+            unlisted("provider-13", "Xray"),
         )
     );
     assert!(!text.contains("Aardvark") && !text.contains("Zeta"));
+    assert!(!text.contains("Yankee"));
+    assert!(text.contains("Victor") && text.contains("Whiskey") && text.contains("Xray"));
     finish(service, paths);
 }
 

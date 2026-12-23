@@ -20,6 +20,9 @@ mod model;
 mod turns;
 mod workspace;
 
+#[cfg(test)]
+mod tests;
+
 pub(crate) use self::model::{
     ChildModelError, ChildModelRequest, SpawnModelCatalog, SpawnProvider, MAXIMUM_MODEL_ID_BYTES,
 };

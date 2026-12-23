@@ -17,7 +17,7 @@ use crate::session_driver::{ChildModelError, SpawnModelCatalog, SpawnProvider};
 /// The most known ids an unknown model's refusal lists.
 const MAXIMUM_CLOSEST_MODELS: usize = 20;
 /// The most bytes the guidance's Models part takes.
-const MAXIMUM_MODELS_GUIDANCE_BYTES: usize = 4096;
+pub(super) const MAXIMUM_MODELS_GUIDANCE_BYTES: usize = 8192;
 /// The most reasoning efforts it shows of a model.
 const MAXIMUM_LISTED_EFFORTS: usize = 8;
 /// The longest Provider name it shows, in characters.

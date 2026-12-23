@@ -22,8 +22,8 @@ use crate::{
 /// The longest model id a spawn takes, in bytes: the kernel's bound.
 pub(crate) const MAXIMUM_MODEL_ID_BYTES: usize = 256;
 /// The most enabled Providers, and known models of each, the guidance lists.
-const MAXIMUM_CATALOG_PROVIDERS: usize = 8;
-const MAXIMUM_CATALOG_MODELS: usize = 8;
+const MAXIMUM_CATALOG_PROVIDERS: usize = 12;
+const MAXIMUM_CATALOG_MODELS: usize = 24;
 /// The longest model id the guidance lists, in characters: a longer one is
 /// left out rather than cut, since a cut id cannot be passed.
 const MAXIMUM_CATALOG_MODEL_ID_CHARS: usize = 128;
@@ -389,7 +389,7 @@ impl AgentSessionDriver {
             ids.push(policy_model.to_string());
         }
         let listed = listing.is_some();
-        ids.extend(listing.into_iter().flatten());
+        ids.extend(newest_listing_first(listing.into_iter().flatten()));
         let mut seen = HashSet::new();
         ids.retain(|id| seen.insert(id.clone()));
         KnownModels { ids, listed }
@@ -482,6 +482,48 @@ fn catalog_model_id(id: &str) -> bool {
         && !id
             .chars()
             .any(|character| character == '`' || character.is_control())
+}
+
+/// The `ids` of a listing, newest first: an id naming a newer version (a
+/// higher trailing number, `MiniMax-M4` over `MiniMax-M3.1-Flash`) comes
+/// first, so a listing whose alphabetical order puts a new release last
+/// does not hide it behind a model count bound. Ids with the same version
+/// digits keep their alphabetical order, and those with no digits at all
+/// come last, in their original order.
+pub(super) fn newest_listing_first(ids: impl Iterator<Item = String>) -> Vec<String> {
+    let mut indexed = ids.enumerate().collect::<Vec<_>>();
+    indexed.sort_by(|(left_index, left), (right_index, right)| {
+        let left_versions = version_digits(left);
+        let right_versions = version_digits(right);
+        match (left_versions.is_empty(), right_versions.is_empty()) {
+            (true, true) => std::cmp::Ordering::Equal,
+            (true, false) => std::cmp::Ordering::Greater,
+            (false, true) => std::cmp::Ordering::Less,
+            (false, false) => right_versions
+                .cmp(&left_versions)
+                .then_with(|| left_index.cmp(right_index)),
+        }
+    });
+    indexed.into_iter().map(|(_, id)| id).collect()
+}
+
+/// The runs of decimal digits `id` contains, in order: `gpt-4o` is `[4]`
+/// and `MiniMax-M3.1-Flash` is `[3, 1]`.
+pub(super) fn version_digits(id: &str) -> Vec<u64> {
+    let mut digits = Vec::new();
+    let mut current = String::new();
+    for character in id.chars() {
+        if character.is_ascii_digit() {
+            current.push(character);
+        } else if !current.is_empty() {
+            digits.extend(current.parse::<u64>().ok());
+            current.clear();
+        }
+    }
+    if !current.is_empty() {
+        digits.extend(current.parse::<u64>().ok());
+    }
+    digits
 }
 
 /// Whether a model whose known levels are `known` refuses `effort`.
