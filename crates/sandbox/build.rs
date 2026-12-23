@@ -23,7 +23,12 @@ fn main() {
         .include(&out)
         .include("vendor/bubblewrap")
         .define("_GNU_SOURCE", None)
-        .define("main", Some("hanafubuki_bwrap_main"));
+        .define("main", Some("hanafubuki_bwrap_main"))
+        // bubblewrap 0.11.2's network.c initializes sockaddr_nl with
+        // `{ AF_NETLINK, 0 }`, which GCC and Clang warn about because of
+        // the trailing nl_pid field; the C rules already zero the rest,
+        // so the warning adds nothing.
+        .flag_if_supported("-Wno-missing-field-initializers");
     for include in cap.include_paths {
         build.include(include);
     }
