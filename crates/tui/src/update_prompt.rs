@@ -135,10 +135,6 @@ fn read_choice<B: Backend<Error = io::Error> + Write>(
                 None => screen.draw(tui)?,
             },
             AppEvent::Redraw => screen.draw(tui)?,
-            AppEvent::CursorReported(x, y) => {
-                tui.cursor_reported(x, y);
-                screen.draw(tui)?;
-            }
             _ => {}
         }
     }

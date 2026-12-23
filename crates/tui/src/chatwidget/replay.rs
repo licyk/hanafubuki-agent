@@ -44,6 +44,14 @@ impl ChatWidget {
         self.user_shell = opened.commands.standalone;
         self.session_read_only = false;
         self.active_turn = opened.running;
+        self.input_queue.shown_prompts = opened
+            .transcript
+            .iter()
+            .filter_map(|item| match item {
+                ReplayedItem::User { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
         let uncertain = session_id.and_then(|session| {
             self.input_queue
                 .reconcile_steering(session, opened.running, opened.consumed)

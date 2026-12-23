@@ -323,6 +323,8 @@ impl ChatWidget {
                         delivery,
                     });
                 }
+                self.sync_pending_input();
+                self.request_redraw();
                 continue;
             }
             self.acknowledging_inputs.insert(row.id.clone());
@@ -360,7 +362,19 @@ impl ChatWidget {
                             self.user_shell = shell;
                         }
                         if !shell && p.delivery != Delivery::Uncertain {
-                            self.add_to_history(crate::history_cell::new_user_prompt(&p.message));
+                            self.show_user_prompt(&p.message, true);
+                        }
+                    } else if let Some(draft) = row.draft {
+                        // Another TUI submitted this turn: the draft names
+                        // the message the server started, and this one has no
+                        // local pending entry for it.
+                        let message = message(draft);
+                        let shell = message.kind == crate::user_message::InputKind::Shell;
+                        if self.active_turn == Some(turn) {
+                            self.user_shell = shell;
+                        }
+                        if !shell {
+                            self.show_user_prompt(&message, true);
                         }
                     }
                 }

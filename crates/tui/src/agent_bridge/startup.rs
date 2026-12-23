@@ -60,6 +60,7 @@ impl AgentBridge {
             turn: None,
             turn_running: false,
             admitting: None,
+            local_start: None,
             page_size: commands::REPLAYED_ITEMS,
             mcp_login: None,
             status: status::StatusCache::default(),

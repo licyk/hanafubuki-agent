@@ -30,7 +30,7 @@ use ratatui::crossterm::event::{
 use ratatui::crossterm::terminal::{disable_raw_mode, enable_raw_mode};
 use ratatui::crossterm::terminal::{BeginSynchronizedUpdate, EndSynchronizedUpdate};
 use ratatui::crossterm::{execute, queue};
-use ratatui::layout::{Offset, Position, Rect};
+use ratatui::layout::Rect;
 
 use crate::app_event::{AppEvent, AppEventSender};
 use crate::custom_terminal;
@@ -126,14 +126,6 @@ pub(crate) struct Tui<B: Backend<Error = io::Error> + Write = CrosstermBackend<S
     /// The real terminal's input; tests have none, and then the terminal's
     /// raw mode is left alone too.
     input: Option<InputReader>,
-    /// The terminal's answer to the cursor query sent for the current
-    /// resize, once it arrived.
-    resize_cursor_report: Option<Position>,
-    /// A cursor query for the current resize is in flight; one at a time.
-    resize_cursor_query_pending: bool,
-    /// The screen size the query was sent for; the report is dropped once
-    /// the process handles a different size.
-    resize_cursor_queried_for: Option<ratatui::layout::Size>,
 }
 
 impl<B: Backend<Error = io::Error> + Write> Tui<B> {
@@ -148,22 +140,7 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
             inline_mouse_capture: false,
             alt_mouse_capture: false,
             input: None,
-            resize_cursor_report: None,
-            resize_cursor_query_pending: false,
-            resize_cursor_queried_for: None,
         }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn request_cursor_for_test(&mut self, size: ratatui::layout::Size) {
-        self.resize_cursor_query_pending = true;
-        self.resize_cursor_queried_for = Some(size);
-    }
-
-    /// Records the terminal's answer to the cursor query the resize sent.
-    pub(crate) fn cursor_reported(&mut self, x: u16, y: u16) {
-        self.resize_cursor_report = Some(Position { x, y });
-        self.resize_cursor_query_pending = false;
     }
 
     /// Reads the terminal's input with `input` until [`Self::stop_input`].
@@ -261,36 +238,9 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         height: u16,
         draw_fn: impl FnOnce(&mut custom_terminal::Frame),
     ) -> Result<()> {
-        // A cursor-position query cannot run inside the synchronized
-        // update, so the viewport's move after a resize is found first. The
-        // alternate screen's viewport is the whole screen at any size.
-        let screen_size = self
-            .terminal
-            .size()
-            .unwrap_or(self.terminal.last_known_screen_size);
-        let resized = screen_size != self.terminal.last_known_screen_size;
-        let mut pending_viewport_area = if self.alt_saved_viewport.is_some() {
-            None
-        } else {
-            self.pending_viewport_area(self.resize_cursor_report)?
-        };
-        if resized && pending_viewport_area.is_none() {
-            // Ask for the cursor only when the answer is needed; the reply
-            // arrives as an event, never as a wait here. Tests have no
-            // input thread to answer, so nothing is written there.
-            if self.input.is_some() {
-                self.request_cursor_position(screen_size)?;
-            }
-        }
-
         queue!(self.terminal.backend_mut(), BeginSynchronizedUpdate)?;
         let drawn = (|| {
             let terminal = &mut self.terminal;
-            if let Some(new_area) = pending_viewport_area.take() {
-                terminal.set_viewport_area(new_area);
-                terminal.clear()?;
-            }
-
             let size = terminal.size().unwrap_or(terminal.last_known_screen_size);
 
             let mut area = terminal.viewport_area;
@@ -336,62 +286,6 @@ impl<B: Backend<Error = io::Error> + Write> Tui<B> {
         })();
         execute!(self.terminal.backend_mut(), EndSynchronizedUpdate)?;
         drawn
-    }
-
-    /// Writes the cursor-position query without waiting for the reply. The
-    /// input reader sees `ESC[row;colR` and reports it as an event.
-    fn request_cursor_position(&mut self, size: ratatui::layout::Size) -> Result<()> {
-        if self.resize_cursor_query_pending {
-            return Ok(());
-        }
-        self.resize_cursor_query_pending = true;
-        self.resize_cursor_queried_for = Some(size);
-        // CSI 6 n: report the cursor position. Written directly: crossterm
-        // only exposes the blocking `cursor::position()`.
-        let backend = self.terminal.backend_mut();
-        backend.write_all(b"\x1b[6n")?;
-        Backend::flush(backend)
-    }
-
-    /// After a resize that moved the cursor, the viewport moves with it,
-    /// so it stays at the same place relative to the transcript (a
-    /// heuristic that works at least in iTerm2). The move is taken from the
-    /// cursor report the reader thread delivers, never from a query this
-    /// loop would block on.
-    fn pending_viewport_area(&mut self, pending: Option<Position>) -> Result<Option<Rect>> {
-        let terminal = &mut self.terminal;
-        let screen_size = terminal.size().unwrap_or(terminal.last_known_screen_size);
-        // A report for another size is stale once the screen changed again.
-        if self
-            .resize_cursor_queried_for
-            .is_some_and(|size| size != screen_size)
-        {
-            self.resize_cursor_report = None;
-            self.resize_cursor_query_pending = false;
-            self.resize_cursor_queried_for = None;
-        }
-        // The frame that sent the query also resized its buffers, so the
-        // report may arrive after last_known_screen_size already matches;
-        // it is still the answer to a resize, and used for it.
-        let queried = self.resize_cursor_queried_for == Some(screen_size);
-        if !queried && screen_size == terminal.last_known_screen_size {
-            return Ok(None);
-        }
-        let Some(cursor_pos) = pending else {
-            return Ok(None);
-        };
-        self.resize_cursor_report = None;
-        self.resize_cursor_query_pending = false;
-        self.resize_cursor_queried_for = None;
-        let last_known_cursor_pos = terminal.last_known_cursor_pos;
-        if cursor_pos.y == last_known_cursor_pos.y {
-            return Ok(None);
-        }
-        let offset = Offset {
-            x: 0,
-            y: cursor_pos.y as i32 - last_known_cursor_pos.y as i32,
-        };
-        Ok(Some(terminal.viewport_area.offset(offset)))
     }
 
     /// Clears the terminal's scrollback and screen (`/clear`), with the

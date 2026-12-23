@@ -252,6 +252,10 @@ pub(crate) enum TurnUpdate {
     /// The session's context was compacted: by `/compact`, automatically
     /// or in the background.
     Work(WorkSnapshot),
+    /// The user prompts of the session's latest transcript page: another
+    /// TUI started a turn this one did not submit, and its message comes
+    /// from the server's history.
+    UserPrompts(Vec<hanafubuki_agent_client_types::AgentTranscriptEntry>),
     /// The hierarchical compression failed for a request: the turn goes on
     /// with the full history.
     CompressionFailed(String),
@@ -339,6 +343,10 @@ pub(crate) struct AgentBridge {
     /// submission is accepted.
     turn_running: bool,
     admitting: Option<uuid::Uuid>,
+    /// A turn this interface submitted: its `TurnStarted` is its own
+    /// message, which this interface already showed. Another TUI's turn
+    /// comes from the server's transcript instead.
+    local_start: Option<AgentTurnAccepted>,
     /// The transcript items a reopened session replays, and each earlier
     /// page holds.
     page_size: usize,

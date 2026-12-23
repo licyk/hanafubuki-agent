@@ -46,6 +46,7 @@ impl AgentBridge {
 
     fn ended(&mut self, end: TurnEnd) -> TurnUpdate {
         self.admitting = None;
+        self.local_start = None;
         self.turn = None;
         self.turn_running = false;
         self.send_session_status();
@@ -104,16 +105,21 @@ impl AgentBridge {
         let update = match event.kind {
             AgentEventKind::TurnStarted { .. } => {
                 self.turn_running = true;
+                let mut local = false;
                 if let Some(turn_id) = event.turn_id {
                     self.turn = Some(AgentTurnAccepted {
                         session_id: event.session_id,
                         turn_id,
                         generation: event.generation,
                     });
+                    local = self.local_start.is_some_and(|turn| turn.turn_id == turn_id);
                     self.last_followed_start = Some(turn_id);
                     if let Some(input) = self.followed_inputs.remove(&turn_id) {
                         return Some(TurnUpdate::QueuedTurnStarted(input));
                     }
+                }
+                if !local && self.session_id == Some(event.session_id) {
+                    self.read_latest_prompts(event.session_id);
                 }
                 self.turn.map_or(TurnUpdate::Started, TurnUpdate::Admitted)
             }

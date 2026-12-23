@@ -440,6 +440,35 @@ impl AgentBridge {
         Ok((page.items, next))
     }
 
+    /// The user prompts of the session's latest transcript page: another
+    /// TUI started a turn this interface did not submit, so its message is
+    /// read back from the server's history.
+    pub(super) fn read_latest_prompts(&mut self, session_id: AgentSessionId) {
+        let backend = self.backend.clone();
+        let page_size = self.page_size;
+        let request = AgentTranscriptPageRequest {
+            session_id,
+            page_size,
+            cursor: None,
+            direction: AgentHistorySortDirection::Descending,
+            through_revision: None,
+        };
+        self.spawn(async move {
+            let page = backend.presented_page(request, false).await?;
+            let prompts: Vec<ReplayedItem> = page
+                .items
+                .into_iter()
+                .filter(|item| matches!(item, ReplayedItem::User { .. }))
+                .collect();
+            if prompts.is_empty() {
+                return Ok(None);
+            }
+            Ok(Some(AgentReply::Update(Box::new(TurnUpdate::UserPrompts(
+                prompts,
+            )))))
+        });
+    }
+
     /// The session as it is now, for a call that names its generation and
     /// revision.
     pub(super) fn current(&self) -> Result<AgentSessionRuntimeSnapshot, String> {

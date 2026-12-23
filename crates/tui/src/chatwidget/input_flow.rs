@@ -313,7 +313,7 @@ impl ChatWidget {
 
     fn start_turn(&mut self, message: UserMessage) {
         self.welcome.dismiss();
-        self.add_to_history(history_cell::new_user_prompt(&message));
+        self.show_user_prompt(&message, true);
         self.app_event_tx.send(AppEvent::Op(Op::UserInput(message)));
     }
 
@@ -346,7 +346,7 @@ impl ChatWidget {
     /// A steer the turn read: into the conversation, which keeps its
     /// images.
     fn write_steer(&mut self, message: &UserMessage) {
-        self.add_to_history(history_cell::new_steering_prompt(message));
+        self.show_user_prompt(message, false);
     }
 
     /// A message sent to start a turn met a turn the chat had not heard of
@@ -473,5 +473,48 @@ impl ChatWidget {
         if self.bottom_pane.set_pending_input(preview) {
             self.footer_press.cancel();
         }
+    }
+}
+
+impl ChatWidget {
+    /// Shows a user prompt in the conversation and remembers it, so a
+    /// prompt read back from the server's transcript is not shown twice.
+    pub(super) fn show_user_prompt(&mut self, message: &UserMessage, starts_turn: bool) {
+        self.input_queue.shown_prompts.push(message.text.clone());
+        self.add_to_history(if starts_turn {
+            history_cell::new_user_prompt(message)
+        } else {
+            history_cell::new_steering_prompt(message)
+        });
+    }
+
+    /// The user prompts of the session's latest transcript page: another
+    /// TUI started a turn this one did not submit. A prompt shown already
+    /// is skipped; the rest are added in order, oldest first.
+    pub(super) fn on_user_prompts(
+        &mut self,
+        prompts: Vec<hanafubuki_agent_client_types::AgentTranscriptEntry>,
+    ) {
+        for item in prompts.into_iter().rev() {
+            let hanafubuki_agent_client_types::AgentTranscriptEntry::User {
+                text,
+                images,
+                starts_turn,
+            } = item
+            else {
+                continue;
+            };
+            if self.input_queue.shown_prompts.contains(&text) {
+                continue;
+            }
+            let rows = crate::user_message::image_rows(images.iter().map(String::as_str));
+            self.input_queue.shown_prompts.push(text.clone());
+            self.add_to_history(if starts_turn {
+                history_cell::user_prompt(text, rows)
+            } else {
+                history_cell::steering_prompt(text, rows)
+            });
+        }
+        self.request_redraw();
     }
 }

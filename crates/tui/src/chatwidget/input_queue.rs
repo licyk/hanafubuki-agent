@@ -65,6 +65,8 @@ pub(super) struct InputQueue {
     /// waits for its answer.
     ended: Option<Ending>,
     next_id: u64,
+    /// Prompts shown already, so another TUI's turn is not shown twice.
+    pub(super) shown_prompts: Vec<String>,
     interrupt: Option<Interrupt>,
     command: Option<uuid::Uuid>,
     waiting_for_view: bool,

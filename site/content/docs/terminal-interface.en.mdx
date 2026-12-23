@@ -33,7 +33,7 @@ The regular CLI opens a terminal client and connects it to the private daemon fo
 
 After updating the CLI, the TUI reads the running server’s version during connection. If the local daemon is older, the prompt shows both versions. Enter on **Keep using the running daemon** or Esc preserves the connection and any active tasks. Choose **Restart daemon with CLI …** to let active work finish, start the upgraded daemon, and reconnect to the same conversation. If the old protocol cannot open the chat, canceling exits the TUI and leaves the daemon running. Matching versions open the chat directly. An explicit remote connection reports version differences and leaves updates to the server host. **Force restart** opens another prompt with **Cancel** selected. Confirming interrupts work across all clients of this local daemon before restarting and reconnecting.
 
-No presentation waits for a cursor position report at startup. The TUI enables enhanced keys without waiting for a keyboard probe. The Shift+Enter hint appears once the terminal has delivered that key combination. Ctrl+J also inserts a newline.
+No presentation waits for a cursor position report at startup or after a resize. crossterm reads the terminal's input stream itself: the interface never peeks at or pre-parses bytes before it, so escape sequences (mouse reports, arrows, bracketed paste) are decoded in one place. The TUI enables enhanced keys without waiting for a keyboard probe. The Shift+Enter hint appears once the terminal has delivered that key combination. Ctrl+J also inserts a newline.
 
 The interface shows the conversation one of two ways, chosen when it starts and kept until it quits:
 
@@ -1292,7 +1292,7 @@ Turn it off with `tui.checkForUpdates = false` ([Configuration reference](/docs/
 
 ## Terminal requirements [#terminal]
 
-- The terminal must answer the cursor-position query, or the interface cannot start.
+- The interface sends no cursor-position query; a terminal's reply to one is consumed by crossterm's parser and never reaches the interface.
 - On Windows, Scrollback uses virtual terminal scrolling regions to insert history above the composer. A console without virtual terminal support returns an error when inserting history.
 - Only the basic ANSI colours, bold, dim and italic are used, and OSC 8 hyperlinks for web links, each closed before the cursor moves on; a terminal that does not know OSC 8 shows the text without them. A command's output also shows the colours and attributes it was printed in ([Rendering](#rendering)): 256-colour and 24-bit colour, underline and reverse video among them, which a terminal without them shows as it can.
 - A diff's tints ([Rendering](#rendering)) follow the terminal's colour depth, read from the environment as Codex reads it: 24-bit with `COLORTERM=truecolor` or `24bit`, a `TERM` ending in `direct` or `truecolor`, or iTerm2; 256 colours with a `TERM` ending in `256color` (or `256`) or Apple Terminal; 16 colours otherwise, and when stdout is not a terminal, `TERM=dumb` or `NO_COLOR` is set. `FORCE_COLOR` (`1` to `3`) or `CLICOLOR_FORCE` sets it. Windows Terminal (`WT_SESSION`) counts as 24-bit unless `FORCE_COLOR` is set.

@@ -682,7 +682,7 @@ impl ChatWidget {
             .schedule_frame_in(QUIT_SHORTCUT_TIMEOUT);
     }
 
-    fn add_to_history(&mut self, cell: impl HistoryCell + 'static) {
+    pub(super) fn add_to_history(&mut self, cell: impl HistoryCell + 'static) {
         self.add_boxed_history(Box::new(cell));
     }
 
@@ -721,7 +721,7 @@ impl ChatWidget {
                 .any(|cell| !cell.cell().finished())
     }
 
-    fn request_redraw(&self) {
+    pub(super) fn request_redraw(&self) {
         self.frame_requester.schedule_frame();
     }
 

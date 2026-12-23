@@ -428,3 +428,48 @@ fn clicking_a_command_or_an_argument_is_independent_of_keyboard_bindings() {
     chat.handle_key_event(KeyEvent::new(KeyCode::F(7), KeyModifiers::NONE));
     assert_eq!(chat.composer_text(), "/raw o");
 }
+
+#[test]
+fn another_tuis_started_input_is_written_into_the_shared_conversation() {
+    use hanafubuki_agent_client_types::{AgentInputDraft, AgentInputReceipt, AgentInputState};
+    let (mut chat, events) = chat();
+    let turn = active_turn();
+    let receipt = AgentInputReceipt {
+        id: "from-the-other-tui".into(),
+        state: AgentInputState::Started { turn },
+        draft: Some(AgentInputDraft {
+            text: "typed over there".into(),
+            shell: false,
+            images: Vec::new(),
+        }),
+    };
+    chat.handle_turn_update(TurnUpdate::InputProgress(receipt));
+    let cells = drain(&events).0;
+    assert!(
+        cells.iter().any(|cell| cell.contains("typed over there")),
+        "the message the other TUI sent is shown: {cells:?}"
+    );
+}
+
+#[test]
+fn another_tuis_prompt_from_the_transcript_is_shown_once() {
+    use hanafubuki_agent_client_types::AgentTranscriptEntry;
+    let (mut chat, events) = chat();
+    let item = |text: &str| AgentTranscriptEntry::User {
+        text: text.into(),
+        images: Vec::new(),
+        starts_turn: true,
+    };
+    chat.handle_turn_update(TurnUpdate::UserPrompts(vec![
+        item("first over there"),
+        item("second over there"),
+    ]));
+    let cells = drain(&events).0;
+    assert!(cells.iter().any(|c| c.contains("first over there")));
+    assert!(cells.iter().any(|c| c.contains("second over there")));
+    chat.handle_turn_update(TurnUpdate::UserPrompts(vec![item("second over there")]));
+    assert!(
+        drain(&events).0.is_empty(),
+        "already shown prompts are skipped"
+    );
+}

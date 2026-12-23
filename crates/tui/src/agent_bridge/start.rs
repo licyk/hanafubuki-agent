@@ -31,11 +31,13 @@ impl AgentBridge {
             Ok(turn) => {
                 if self.turn_running {
                     self.turn = Some(turn);
+                    self.local_start = Some(turn);
                 }
                 None
             }
             Err((error, draft)) => {
                 self.turn_running = false;
+                self.local_start = None;
                 Some(TurnUpdate::Ended(super::TurnEnd::NotStarted {
                     error,
                     draft,
