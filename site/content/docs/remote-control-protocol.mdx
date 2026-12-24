@@ -39,7 +39,7 @@ icon: Radio
 
 ## 具名服务器 [#servers]
 
-`[pluginOptions.remote.servers.<name>]` 可以写任意多个具名端点——每个各有自己的 `mode`、`url`、`token` 与 `tunnel*` 键——用 `/remote <名字>`（或 `--connect <名字>`）切换。`local` 始终可用，表示本机的 daemon。名字绝不会与端点写法冲突：含 `/` 或以 `tunnel:` 开头的参数仍按 URL 或 socket 路径处理。具名服务器不继承顶层 `[pluginOptions.remote]` 的值，所以改默认端点不会把某个名字指到别处。命令行里用 `hanafubuki-agent remote --server NAME` 驱动某个具名服务器。
+`[pluginOptions.remote.servers.<name>]` 可以写任意多个具名端点——每个各有自己的 `mode`、`url`、`token` 与 `tunnel*` 键——用 `/remote <名字>`（或 `--connect <名字>`）切换。`local` 始终可用，表示本机的 daemon。名字绝不会与端点写法冲突：含 `/` 或以 `tunnel:` 开头的参数仍按 URL 或 socket 路径处理。具名服务器不继承顶层 `[pluginOptions.remote]` 的值，所以改默认端点不会把某个名字指到别处。命令行里用 `hanafubuki-agent remote --server NAME` 驱动某个具名服务器。在设置中心，这张表就是 **Remote servers** 集合（`/config remoteServers`）：每个名字一条记录，`a` 新增（会询问名字），Enter 打开它的端点字段，`d` 删除，保存写入 `[pluginOptions.remote.servers.<name>]`。这个集合属于共享的设置目录，嵌入宿主也通过 `settings_catalog` 与 `run_settings_action` 用同一套字段读写；在这里新增的服务器会在下次启动时进入运行中的 `remote` 行与 `/remote` 的补全。
 
 ## 客户端做什么 [#client]
 

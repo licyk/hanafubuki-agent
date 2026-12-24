@@ -12,7 +12,7 @@ use hanafubuki_agent_packages::{PluginId, PluginOptionSchema};
 use serde_json::{Map, Value};
 
 use super::AgentConfig;
-use crate::keys::{self, KeyChange, KeyTarget, AGENTS, PROFILES};
+use crate::keys::{self, KeyChange, KeyTarget, AGENTS, PLUGIN_OPTIONS, PROFILES};
 use crate::layers::SettingSource;
 use crate::overrides::parse_value;
 use crate::sections::{setting_spec, specs};
@@ -36,6 +36,8 @@ pub enum UserEntry<'a> {
         plugin: &'a PluginId,
         server: &'a str,
     },
+    /// `[pluginOptions.remote.servers.<name>]`, one named remote server.
+    RemoteServer(&'a str),
 }
 
 impl UserEntry<'_> {
@@ -54,6 +56,11 @@ impl UserEntry<'_> {
             Self::PluginMcpServer { plugin, server } => {
                 let mut path = named("plugins", &plugin.key())?;
                 path.extend(named("mcpServers", server)?);
+                Ok(path)
+            }
+            Self::RemoteServer(name) => {
+                let mut path = named(PLUGIN_OPTIONS, "remote")?;
+                path.extend(named("servers", name)?);
                 Ok(path)
             }
         }
@@ -91,6 +98,8 @@ impl AgentConfig {
         self.load_user_settings()?;
         self.inner.settings_file.write(change)?;
         *cached = None;
+        let resolved = self.load_resolved()?;
+        *cached = Some(resolved);
         Ok(())
     }
 

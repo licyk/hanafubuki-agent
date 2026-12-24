@@ -31,6 +31,7 @@ mod projects;
 mod provider_models;
 mod providers;
 mod record;
+mod remote_servers;
 mod role_files;
 mod roles;
 mod sandbox;
@@ -126,6 +127,7 @@ impl AgentApplicationService {
             mcp::collection(self).await,
             mcp_secrets::collection(self).await,
             plugin_mcp::collection(self).await,
+            remote_servers::collection(self).await,
             plugins::collection(&statuses),
             packages::collection(self).await,
             package_defaults::collection(self).await,
@@ -229,6 +231,7 @@ impl AgentApplicationService {
             mcp::ID => mcp::run(self, request).await,
             mcp_secrets::ID => mcp_secrets::run(self, request).await,
             plugin_mcp::ID => plugin_mcp::run(self, request).await,
+            remote_servers::ID => remote_servers::run(self, request).await,
             plugins::ID => plugins::run(self, request).await,
             packages::ID => packages::run(self, request).await,
             package_defaults::ID => package_defaults::run(self, request).await,

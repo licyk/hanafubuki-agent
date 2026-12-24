@@ -93,7 +93,25 @@ impl AgentPluginSettings {
     pub fn options_value(&self, name: &str) -> Result<serde_json::Value, String> {
         self.options
             .get(name)
-            .map(|options| serde_json::Value::Object(options.to_object()))
+            .map(|options| {
+                let mut object = options.to_object();
+                if name == hanafubuki_agent_plugin_remote::REMOTE_PLUGIN {
+                    // `servers` is a table of named endpoints, not a scalar
+                    // option: the row reads it as written, beside the
+                    // options the schema resolved.
+                    if let Some(servers) = self
+                        .agent
+                        .plugin_options
+                        .value(name, hanafubuki_agent_plugin_remote::SERVERS_KEY)
+                    {
+                        object.insert(
+                            hanafubuki_agent_plugin_remote::SERVERS_KEY.to_string(),
+                            servers.clone(),
+                        );
+                    }
+                }
+                serde_json::Value::Object(object)
+            })
             .ok_or_else(|| format!("the Agent plugin `{name}` has no options in its descriptor"))
     }
 }

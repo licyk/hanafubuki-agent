@@ -98,6 +98,19 @@ impl RemoteAgentService {
         self.config.mode
     }
 
+    /// The named servers the row was configured with
+    /// (`[pluginOptions.remote.servers.<name>]`): what `/remote <name>` and
+    /// `--connect <name>` switch between.
+    pub fn server_names(&self) -> Vec<String> {
+        self.config.servers.keys().cloned().collect()
+    }
+
+    /// The endpoint the named server `name` stands for, when one is
+    /// configured.
+    pub fn named_server(&self, name: &str) -> Option<RemoteConfig> {
+        self.config.endpoint_named(name)
+    }
+
     /// The SSH forward's state, for a host that shows it; `None` unless the
     /// mode is `tunnel`.
     pub fn tunnel_state(&self) -> Option<TunnelState> {

@@ -92,7 +92,11 @@ impl PluginOptionsSettings {
             Some((setting.value.clone(), setting.layer.clone()))
         });
         for (key, setting) in set.into_iter().flatten() {
-            if schema.option(key).is_none() {
+            // `remote`'s `servers` is a table of named endpoints, owned by
+            // the settings catalog's `remoteServers` collection rather than a
+            // scalar option of the row.
+            let owned = row == "remote" && key == "servers";
+            if schema.option(key).is_none() && !owned {
                 resolved.issues.push(format!(
                     "{}: {table}.{key} is not an option of the plugin {row}; it is kept and ignored",
                     setting.layer

@@ -110,6 +110,7 @@ async fn the_local_catalog_reads_every_owner_and_includes_editable_secrets() {
             "mcp",
             "mcpSecrets",
             "pluginMcp",
+            "remoteServers",
             "plugins",
             "packages",
             "packageDefaults",
@@ -748,4 +749,131 @@ fn an_action_request_is_strict_and_hides_its_values() {
     let debug = format!("{request:?}");
     assert!(debug.contains("apiToken"), "{debug}");
     assert!(!debug.contains("sk-hidden"), "{debug}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remote_server_is_added_saved_and_deleted() {
+    let (service, paths, config) = service_with_config("settings-catalog-remote", |_, _| {});
+    let added = service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("office"),
+            "add",
+            None,
+            json!({
+                "mode": "tunnel",
+                "url": "ws://127.0.0.1:8765/",
+                "token": "sk-office-secret",
+                "tunnelHost": "office.lan",
+                "tunnelPort": 2222,
+            }),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(added.record.as_deref(), Some("office"));
+    let catalog = service.settings_catalog().await.unwrap();
+    let servers = collection(&catalog, "remoteServers");
+    assert_eq!(servers.records.len(), 1);
+    let record = &servers.records[0];
+    assert_eq!(record.id, "office");
+    assert_eq!(record.values["mode"], SettingValue::Text("tunnel".into()));
+    assert_eq!(
+        record.values["tunnelHost"],
+        SettingValue::Text("office.lan".into())
+    );
+    assert_eq!(record.secrets_set, ["token"]);
+    assert_eq!(
+        record.values["token"],
+        SettingValue::Text("sk-office-secret".into())
+    );
+    let masked = service.settings_catalog().await.unwrap().for_client();
+    let masked = collection(&masked, "remoteServers");
+    assert!(!masked.records[0].values.contains_key("token"));
+    assert_eq!(masked.records[0].secrets_set, ["token"]);
+    service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("office"),
+            "save",
+            None,
+            json!({"tunnelPort": 2200}),
+        ))
+        .await
+        .unwrap();
+    service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("lab"),
+            "add",
+            None,
+            json!({
+                "mode": "direct",
+                "url": "wss://lab.example",
+            }),
+        ))
+        .await
+        .unwrap();
+    let catalog = service.settings_catalog().await.unwrap();
+    let lab = &collection(&catalog, "remoteServers")
+        .records
+        .iter()
+        .find(|record| record.id == "lab")
+        .unwrap();
+    assert_eq!(lab.values["tunnelRemotePort"], SettingValue::Integer(8765));
+    let document = config.user_document().unwrap();
+    let servers = document["pluginOptions"]["remote"]["servers"]
+        .as_object()
+        .unwrap();
+    assert_eq!(servers["office"]["tunnelPort"], json!(2200));
+    assert_eq!(servers["office"]["token"], json!("sk-office-secret"));
+    assert_eq!(servers["lab"]["url"], json!("wss://lab.example"));
+    assert_eq!(servers["lab"]["tunnelHost"], json!(""));
+    let existing = service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("office"),
+            "add",
+            None,
+            json!({"url": "ws://127.0.0.1:1/"}),
+        ))
+        .await
+        .unwrap_err();
+    assert!(existing.contains("exists"), "{existing}");
+    let refused = service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("lab"),
+            "save",
+            None,
+            json!({"mode": "elsewhere"}),
+        ))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("mode"), "{refused}");
+    service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("lab"),
+            "delete",
+            None,
+            json!({}),
+        ))
+        .await
+        .unwrap();
+    let missing = service
+        .run_settings_action(action(
+            "remoteServers",
+            Some("lab"),
+            "delete",
+            None,
+            json!({}),
+        ))
+        .await
+        .unwrap_err();
+    assert!(missing.contains("no remote server"), "{missing}");
+    let catalog = service.settings_catalog().await.unwrap();
+    let servers = collection(&catalog, "remoteServers");
+    assert_eq!(servers.records.len(), 1);
+    assert_eq!(servers.records[0].id, "office");
+    done(service, paths);
 }
