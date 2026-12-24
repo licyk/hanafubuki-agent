@@ -11,7 +11,9 @@ fn reasoning_effort_round_trips_known_and_bounded_custom_values() {
         json!("provider.tier-1")
     );
     assert!(ModelReasoningEffort::parse("").is_err());
-    assert!(ModelReasoningEffort::parse("none").is_err());
+    let none: ModelReasoningEffort = serde_json::from_value(json!("none")).unwrap();
+    assert_eq!(none.as_str(), "none");
+    assert_eq!(serde_json::to_value(none).unwrap(), json!("none"));
     assert!(ModelReasoningEffort::parse("x".repeat(65)).is_err());
     assert!(ModelReasoningEffort::parse("high effort").is_err());
 }

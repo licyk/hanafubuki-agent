@@ -622,7 +622,7 @@ async fn malformed_stored_efforts_preserve_the_configured_reviewer() {
 provider = "provider-1"
 model = "review"
 reasoningEffort = "bad value"
-executorEffort = "none"
+executorEffort = "bad value"
 futureField = true
 "#,
         )

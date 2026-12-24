@@ -140,12 +140,6 @@ impl ModelReasoningEffort {
                     .to_string(),
             );
         }
-        if value == "none" {
-            return Err(
-                "reasoning effort 'none' is not supported; omit the setting for Provider default"
-                    .to_string(),
-            );
-        }
         Ok(Self(match value.as_str() {
             "minimal" => ModelReasoningEffortValue::Minimal,
             "low" => ModelReasoningEffortValue::Low,

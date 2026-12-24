@@ -624,7 +624,7 @@ async fn the_users_roles_are_written_and_the_others_are_shown() {
         .await
         .unwrap_err();
     assert_eq!(refused, reason);
-    let effort = service
+    service
         .run_settings_action(action(
             "roles",
             Some("reviewer"),
@@ -633,8 +633,7 @@ async fn the_users_roles_are_written_and_the_others_are_shown() {
             json!({"reasoningEffort": "none"}),
         ))
         .await
-        .unwrap_err();
-    assert!(effort.contains("none"), "{effort}");
+        .unwrap();
     service
         .run_settings_action(action("roles", Some("reviewer"), "delete", None, json!({})))
         .await

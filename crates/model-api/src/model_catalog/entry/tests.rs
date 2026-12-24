@@ -48,7 +48,7 @@ fn a_field_that_cannot_be_read_is_unknown() {
     let entry = decode_entry(&json!({
         "id": "model-a",
         "display_name": 3,
-        "default_reasoning_level": "none",
+        "default_reasoning_level": "bad value",
         "supported_reasoning_levels": "low",
         "context_length": "large",
         "max_output_tokens": -1,
@@ -99,7 +99,7 @@ fn an_effort_that_does_not_parse_is_left_out_and_the_rest_kept() {
             .iter()
             .map(ModelReasoningEffort::as_str)
             .collect::<Vec<_>>(),
-        ["low", "future-tier"]
+        ["low", "none", "future-tier"]
     );
     assert_eq!(entry.reasoning, Some(true));
 }
@@ -136,7 +136,7 @@ fn deepseek_and_hoshimi_efforts_are_read_tolerantly() {
                 .iter()
                 .map(ModelReasoningEffort::as_str)
                 .collect::<Vec<_>>(),
-            ["low", "high", "max", "future-tier"]
+            ["low", "high", "max", "none", "future-tier"]
         );
         assert_eq!(entry.reasoning, Some(true));
     }
@@ -146,7 +146,7 @@ fn deepseek_and_hoshimi_efforts_are_read_tolerantly() {
 fn effort_shapes_use_the_first_usable_list_and_default() {
     let mut item = json!({
         "id": "model-a",
-        "supported_reasoning_levels": [{"effort": "none"}],
+        "supported_reasoning_levels": [{"effort": "not an effort"}],
         "reasoning": {"supported_efforts": false, "default_effort": 42},
         "effort": {"supported_levels": ["high"], "default_level": "high"},
         "efforts": [{"id": "on"}],
@@ -162,7 +162,8 @@ fn effort_shapes_use_the_first_usable_list_and_default() {
         Some(ModelReasoningEffort::High)
     );
 
-    item["effort"] = json!({"supported_levels": [null, "none"], "default_level": "none"});
+    item["effort"] =
+        json!({"supported_levels": [null, "not an effort"], "default_level": "not an effort"});
     let entry = decode_entry(&item).unwrap();
     assert_eq!(
         entry.supported_reasoning_efforts,

@@ -178,11 +178,14 @@ async fn the_policys_effort_offers_the_models_known_levels_and_takes_a_typed_one
         collection(&catalog, "modelPolicy").records[0].values["reasoningEffort"],
         SettingValue::Text("max".into())
     );
-    let refused = service
+    service
         .run_settings_action(save(json!("none")))
         .await
-        .unwrap_err();
-    assert!(refused.contains("reasoning effort 'none'"), "{refused}");
+        .unwrap();
+    assert_eq!(
+        config.providers().unwrap().model_policy.reasoning_effort,
+        Some(ModelReasoningEffort::parse("none").unwrap())
+    );
     service
         .run_settings_action(save(json!(null)))
         .await

@@ -84,13 +84,7 @@ fn effort_lists_or_sets_a_typed_effort_or_the_default() {
     );
     assert_eq!(
         run(&mut chat, &events, "effort none"),
-        [
-            Sent::Op(Op::EnsureSession),
-            Sent::Report(
-                "■ /effort: reasoning effort 'none' is not supported; omit the setting for Provider default"
-                    .to_string()
-            )
-        ]
+        [Sent::Op(Op::EnsureSession), set(Some("none"))]
     );
 }
 
@@ -161,7 +155,7 @@ fn a_models_dev_guess_or_a_learned_refusal_offers_no_level() {
 }
 
 #[test]
-fn a_custom_effort_is_typed_and_one_refused_stays_with_its_reason() {
+fn a_custom_effort_is_typed_and_set() {
     let (mut chat, events) = chat(false);
     show(&mut chat, reported(&["low", "high"], None), Some("max"));
     let shown = screen(&chat, 80);
@@ -178,20 +172,7 @@ fn a_custom_effort_is_typed_and_one_refused_stays_with_its_reason() {
     }
     type_text(&mut chat, "none");
     key(&mut chat, KeyCode::Enter);
-    assert!(sent_after_steps(&mut chat, &events).is_empty());
-    let refused = screen(&chat, 80);
-    assert!(refused.contains("none"), "{refused}");
-    assert!(
-        refused.contains("reasoning effort 'none' is not supported"),
-        "{refused}"
-    );
-
-    for _ in 0.."none".len() {
-        key(&mut chat, KeyCode::Backspace);
-    }
-    type_text(&mut chat, "ultra");
-    key(&mut chat, KeyCode::Enter);
-    assert_eq!(sent_after_steps(&mut chat, &events), [set(Some("ultra"))]);
+    assert_eq!(sent_after_steps(&mut chat, &events), [set(Some("none"))]);
 }
 
 #[test]

@@ -261,7 +261,7 @@ async fn entries_without_a_usable_id_are_skipped_and_counted() {
         {"id": " "},
         {"id": "m".repeat(513)},
         "model-c",
-        {"id": "model-a", "default_reasoning_level": "none", "supported_reasoning_levels": [{"effort": "low"}]},
+        {"id": "model-a", "default_reasoning_level": "bad value", "supported_reasoning_levels": [{"effort": "low"}]},
         {"id": "model-b", "context_length": 4096},
     ]});
     let listing = list_one_page(ModelApiProtocol::ChatCompletions, &page.to_string())
@@ -489,7 +489,7 @@ fn efforts(levels: &[&str]) -> Vec<ModelReasoningEffort> {
 #[tokio::test]
 async fn effort_lists_skip_what_does_not_parse_and_the_first_shape_listing_any_wins() {
     let page = json!({"data": [
-        // OpenRouter's `none` and a level off the ladder.
+        // OpenRouter's `7` and a level off the ladder.
         {"id": "router", "reasoning": {"supported_efforts": ["high", "none", "turbo", 7, "low"], "default_effort": "none"}},
         // Codex's levels win over OpenRouter's.
         {"id": "codex", "supported_reasoning_levels": [{"effort": "high"}], "reasoning": {"supported_efforts": ["low"], "default_effort": "low"}},
@@ -511,9 +511,12 @@ async fn effort_lists_skip_what_does_not_parse_and_the_first_shape_listing_any_w
     };
     assert_eq!(
         by_id("router").supported_reasoning_efforts,
-        efforts(&["low", "high", "turbo"])
+        efforts(&["low", "high", "none", "turbo"])
     );
-    assert_eq!(by_id("router").default_reasoning_effort, None);
+    assert_eq!(
+        by_id("router").default_reasoning_effort,
+        Some(ModelReasoningEffort::parse("none").unwrap())
+    );
     assert_eq!(
         by_id("codex").supported_reasoning_efforts,
         efforts(&["high"])

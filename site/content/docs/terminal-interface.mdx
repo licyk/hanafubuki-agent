@@ -306,7 +306,7 @@ Fullscreen 下还有阅读对话的按键：Page Up/Page Down、F3、F4、Ctrl-S
 ```
 
 - 档位来自模型自己的 `reasoningEfforts`，否则来自其 Provider 的目录；来自 models.dev 的档位不会提供（[推理强度与思考过程](/docs/providers-models#reasoning)）。没有已知档位时只有 **Default** 和 **Custom**；模型不接受推理参数时，副标题会说明，从 Provider 的拒绝学到时说 `The Provider refused the reasoning parameter`。
-- **Default** 取消设置，使用 Provider 的默认值。**Custom** 打开单行输入页面（与 `/effort` 的 Custom 同款），当前值是自定义值时预先填入；Enter 时先检查，不接受的值（如 `none`）留在输入框中并显示原因。列表中没有的当前值显示为 `Custom: max (current)`。
+- **Default** 取消设置，使用 Provider 的默认值。**Custom** 打开单行输入页面（与 `/effort` 的 Custom 同款），当前值是自定义值时预先填入；Enter 时先检查，不接受的值（如空值）留在输入框中并显示原因。列表中没有的当前值显示为 `Custom: max (current)`。
 - **`/effort 档位`** 直接设置任意推理强度（发送时按模型的档位收窄），**`/effort default`** 取消设置。
 - **`/effort plan 档位`** 设置服务器的规划推理偏好，**`/effort plan default`** 清除它。生效顺序见[计划模式](/docs/plan-mode#tools)。
 - 轮次进行中可用，和 `/model` 一样在下一个采样步骤应用。压缩进行中会拒绝。没有会话时，`/effort` 会先创建一个。

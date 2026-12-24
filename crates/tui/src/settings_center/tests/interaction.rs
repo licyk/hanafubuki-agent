@@ -557,22 +557,24 @@ fn a_custom_effort_is_typed_in_its_row_and_a_refused_one_stays_with_why() {
         calls(&mut center).is_empty(),
         "Custom opens the row's editor"
     );
-    type_text(&mut center, "none");
+    type_text(&mut center, "bad value");
     press(&mut center, KeyCode::Enter);
     let (id, values) = saved_values(&mut center);
-    assert_eq!(values, json!({ "reasoningEffort": "none" }));
+    assert_eq!(values, json!({ "reasoningEffort": "bad value" }));
     reply(
         &mut center,
         id,
-        Err("reasoning effort 'none' is not supported".to_string()),
+        Err(
+            "reasoning effort may contain only ASCII letters, digits, '-', '_', or '.'".to_string(),
+        ),
         effort_catalog(levels, None),
     );
     let shown = screen(&mut center, 140, 20);
     assert!(
-        shown.contains("reasoning effort 'none' is not supported"),
+        shown.contains("reasoning effort may contain only ASCII letters"),
         "{shown}"
     );
-    for _ in 0.."none".len() {
+    for _ in 0.."bad value".len() {
         press(&mut center, KeyCode::Backspace);
     }
     type_text(&mut center, "max");

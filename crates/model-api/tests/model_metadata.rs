@@ -92,8 +92,11 @@ fn a_fact_that_does_not_decode_is_unknown_and_the_others_are_kept() {
             bytes_per_token_millis: None,
             reasoning: Some(Sourced {
                 value: ModelReasoningSupport::Supported {
-                    efforts: vec![ModelReasoningEffort::Low],
-                    default: None,
+                    efforts: vec![
+                        ModelReasoningEffort::Low,
+                        ModelReasoningEffort::parse("none").unwrap(),
+                    ],
+                    default: Some(ModelReasoningEffort::parse("none").unwrap()),
                 },
                 source: ModelMetadataSource::Configured,
                 observed_at_ms: 0,

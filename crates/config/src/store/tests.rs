@@ -746,7 +746,7 @@ apiToken = "sk-kept"
 contextWindowTokens = 0
 maxOutputTokens = 32000
 imageInput = "supported"
-reasoningEfforts = ["low", "none"]
+reasoningEfforts = ["low", "bad value"]
 
 [providers.models."claude-3.5"]
 contextWindowTokens = 200000

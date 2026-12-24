@@ -306,7 +306,7 @@ Open `/config roles` and select a user role. **Instructions** holds the inline p
 ```
 
 - The levels are those of the model's own `reasoningEfforts`, else those its Provider's catalog names; levels from models.dev are not offered ([Reasoning effort and thinking](/docs/providers-models#reasoning)). With no level known there are only **Default** and **Custom**; a model that takes no reasoning says so in the subtitle, and `The Provider refused the reasoning parameter` when a refusal taught it.
-- **Default** unsets it: the Provider's default applies. **Custom** opens a one-line prompt page, filled with the current effort when it is a custom one; Enter checks it first, and one that is refused (`none`, say) stays in the field with why. A current effort the list does not have shows as `Custom: max (current)`.
+- **Default** unsets it: the Provider's default applies. **Custom** opens a one-line prompt page, filled with the current effort when it is a custom one; Enter checks it first, and one that is refused (an empty one, say) stays in the field with why. A current effort the list does not have shows as `Custom: max (current)`.
 - **`/effort LEVEL`** sets any effort at once (narrowed to the model's levels when sent), **`/effort default`** unsets it.
 - **`/effort plan LEVEL`** sets the server’s planning preference. **`/effort plan default`** clears it. See [Plan mode](/docs/plan-mode#tools) for how the Agent chooses the effective level.
 - It is available during a turn and applies to the next sampling step, as `/model` does. A compaction in progress refuses it. Without a session, `/effort` creates one first.

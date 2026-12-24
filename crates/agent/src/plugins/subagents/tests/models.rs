@@ -351,7 +351,7 @@ async fn a_refused_argument_names_its_field_and_creates_no_agent() {
     let listing = json!({ "data": listed }).to_string();
     let first = FakeServer::start(Vec::new()).await;
     let second = FakeServer::with_listings(
-        vec![(assistant_events("Done."), Duration::ZERO); 3],
+        vec![(assistant_events("Done."), Duration::ZERO); 4],
         vec![FakeListing::ok(&listing)],
     )
     .await;
@@ -412,10 +412,6 @@ async fn a_refused_argument_names_its_field_and_creates_no_agent() {
             "invalid tool argument reasoning_effort: `no-reasoning-model` takes no reasoning effort; omit `reasoning_effort`".to_string(),
         ),
         (
-            json!({ "reasoning_effort": "none" }),
-            "invalid tool argument reasoning_effort: reasoning effort 'none' is not supported; omit the setting for Provider default".to_string(),
-        ),
-        (
             json!({ "model": 5 }),
             "invalid tool argument model: must be a string of one line, at most 256 bytes"
                 .to_string(),
@@ -472,6 +468,18 @@ async fn a_refused_argument_names_its_field_and_creates_no_agent() {
     assert_eq!(
         effort(&request_with(&second, "Task open.").await),
         Some("turbo")
+    );
+    let none = spawned(
+        &subagents,
+        parent,
+        "none_effort",
+        on_second("open-model", Some("none")),
+    )
+    .await;
+    assert_eq!(runs_on(&none), ("provider-2", "open-model", Some("none")));
+    assert_eq!(
+        effort(&request_with(&second, "Task none_effort.").await),
+        Some("none")
     );
     // A role's effort is not the model's choice: never checked, and the
     // request drops what the model does not take.

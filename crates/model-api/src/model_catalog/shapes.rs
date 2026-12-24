@@ -13,7 +13,7 @@
 //! Hoshimi's `efforts[].id`. Defaults follow the same precedence:
 //! `default_reasoning_level`, `reasoning.default_effort`,
 //! `effort.default_level`, then `effort_default`.
-//! An effort that does not parse (`none` among them) is left out.
+//! An effort that does not parse (one over its byte bound, say) is left out.
 //!
 //! A limit is the first of its fields that holds a positive integer. A
 //! capability is yes when any of its fields says yes, else no when any says

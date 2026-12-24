@@ -518,7 +518,7 @@ async fn role_extends_and_reasoning_effort_offer_choices_and_keep_manual_values(
         saved.values["reasoningEffort"],
         SettingValue::Text("custom-level".into())
     );
-    assert!(service
+    service
         .run_settings_action(action(
             "roles",
             Some("reviewer"),
@@ -527,7 +527,17 @@ async fn role_extends_and_reasoning_effort_offer_choices_and_keep_manual_values(
             json!({"extends": "missing", "reasoningEffort": "none"}),
         ))
         .await
-        .is_err());
+        .unwrap();
+    let roles = collection(&service.settings_catalog().await.unwrap(), "roles");
+    let saved = roles
+        .records
+        .iter()
+        .find(|record| record.id == "reviewer")
+        .unwrap();
+    assert_eq!(
+        saved.values["reasoningEffort"],
+        SettingValue::Text("none".into())
+    );
     done(service, paths);
 }
 
