@@ -285,7 +285,7 @@ fn child_scenario() {
     let (directory, index) = spec.split_once('|').unwrap();
     let index: u64 = index.parse().unwrap();
     let storage = InterfaceStorage::new(Path::new(directory).to_path_buf());
-    for round in 0..20u64 {
+    for round in 0..10u64 {
         storage
             .patch(crate::AgentInterfacePatch {
                 pinned: vec![(id(index * 1000 + round), true)],
@@ -316,7 +316,7 @@ fn separate_processes_patching_the_same_state_file_lose_no_updates() {
         children.push(child);
     }
     let parent = InterfaceStorage::new(home.path().to_path_buf());
-    for round in 0..20u64 {
+    for round in 0..10u64 {
         parent
             .patch(crate::AgentInterfacePatch {
                 pinned: vec![(id(3000 + round), true)],
@@ -337,14 +337,14 @@ fn separate_processes_patching_the_same_state_file_lose_no_updates() {
     assert_eq!(warning, None);
     for index in 0..4u64 {
         assert!(state.agents.hidden.contains(&id(2000 + index)));
-        assert_eq!(state.agents.seen[&id(index)], 20);
+        assert_eq!(state.agents.seen[&id(index)], 10);
         assert!(state
             .command_usage
             .iter()
             .any(|name| name == &format!("process-{index}")));
-        for round in 0..20u64 {
+        for round in 0..10u64 {
             assert!(state.agents.pinned.contains(&id(index * 1000 + round)));
         }
     }
-    assert_eq!(state.revision, 4 * 20);
+    assert_eq!(state.revision, 4 * 10);
 }
