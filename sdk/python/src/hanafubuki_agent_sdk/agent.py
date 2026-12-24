@@ -197,7 +197,7 @@ class Agent:
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"approvalRequests": False, "userQuestions": False, "extensions": True},
-                "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.27.1"},
+                "clientInfo": {"name": "hanafubuki-agent-sdk", "version": "0.27.2"},
             },
         )
         version = (result or {}).get("protocolVersion")
