@@ -49,11 +49,16 @@ impl Harness {
     }
 
     pub(super) fn click_on(&mut self, text: &str) {
-        let (row, column) = self.find(text);
+        // Each event is placed where the item is when it is sent: the
+        // panel can grow between the press and the release while a
+        // command keeps writing (the recent output pushing the link down),
+        // and a press whose released target moved is dropped by design.
+        // Locating `text` again hits the same target the press hit.
         for kind in [
             MouseEventKind::Down(MouseButton::Left),
             MouseEventKind::Up(MouseButton::Left),
         ] {
+            let (row, column) = self.find(text);
             self.send(AppEvent::Mouse(MouseEvent {
                 kind,
                 column,
