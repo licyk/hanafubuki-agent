@@ -18,12 +18,14 @@
 //! before it constructs, and the attempt is cleared once the Agent has run for
 //! [`AGENT_START_SETTLE`], when its start failed in an orderly way, when the
 //! instance stopped in order (a restart, a turn off) or at an orderly
-//! shutdown. A process that died while the Agent was starting or soon after
-//! leaves its attempt behind, unless the run ended in a fatal panic, which is
-//! never the Agent's (`hanafubuki_agent_foundation::panic::read_crash_record`,
-//! of the record the process's hook writes); after [`CRASH_LOOP_STARTS`]
-//! such starts the next one leaves the Agent off until
-//! the user restarts it or turns its module off and on.
+//! shutdown. A start that reached `Running` is marked started: the host dying
+//! after that (a rebuild, a force quit) does not count it. A process that
+//! died while the Agent was starting leaves its attempt behind, unless the
+//! run ended in a fatal panic, which is never the Agent's
+//! (`hanafubuki_agent_foundation::panic::read_crash_record`, of the record
+//! the process's hook writes); after [`CRASH_LOOP_STARTS`] such starts the
+//! next one leaves the Agent off until the user restarts it or turns its
+//! module off and on.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -280,6 +282,14 @@ async fn start_sequence(
     let generation = claim.generation;
     match start_stages(&slot, &runtime, &launcher, claim).await {
         Ok(handle) => {
+            let marking = launcher.clone();
+            if let Err(error) = flatten(
+                runtime
+                    .run_blocking(move || marking.marker.mark_started())
+                    .await,
+            ) {
+                log::warn!("the Agent start was not marked started: {error}");
+            }
             log::info!("the Agent is running generation={generation}");
             settle_after(slot, runtime, launcher, generation);
             Some(handle)

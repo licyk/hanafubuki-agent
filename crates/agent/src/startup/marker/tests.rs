@@ -85,6 +85,20 @@ fn simultaneous_starts_do_not_count_as_crashes_or_clear_each_other() {
 }
 
 #[test]
+fn a_started_attempt_whose_host_was_killed_is_not_an_unfinished_start() {
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("start-marker.json");
+    let marker = AgentStartMarker::new(file.clone());
+    marker.record_attempt().unwrap();
+    // The Agent reached `Running`, then the host died (a rebuild, a force
+    // quit) before the settle time: the attempt is left, its owner's lock
+    // released, but it was a started Agent.
+    marker.mark_started().unwrap();
+    drop(marker);
+    assert_eq!(AgentStartMarker::new(file).unfinished_starts(), 0);
+}
+
+#[test]
 fn a_run_that_ended_in_a_fatal_panic_does_not_count_its_start() {
     let marked = document(2, Some((41, 1_000)));
     assert_eq!(counted_starts(&marked, None), 2);

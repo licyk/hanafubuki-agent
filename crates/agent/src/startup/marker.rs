@@ -39,6 +39,9 @@ struct StartAttempt {
 struct PendingStart {
     id: u64,
     attempt: StartAttempt,
+    /// The start finished: the Agent reached `Running`.
+    #[serde(default)]
+    started: bool,
 }
 
 // Fatal panics are outside the Agent's contained threads; the host's death
@@ -131,7 +134,9 @@ impl AgentStartMarker {
             .pending
             .iter()
             .filter(|pending| {
-                !self.is_running(pending) && !ended_in_crash(&pending.attempt, crash.as_ref())
+                !pending.started
+                    && !self.is_running(pending)
+                    && !ended_in_crash(&pending.attempt, crash.as_ref())
             })
             .count() as u32;
         counted_starts(&document, crash.as_ref()).saturating_add(pending)
@@ -182,6 +187,7 @@ impl AgentStartMarker {
                     .map(|elapsed| elapsed.as_millis() as u64)
                     .unwrap_or(0),
             },
+            started: false,
         };
         self.lease
             .get_or_init(|| {
@@ -201,7 +207,7 @@ impl AgentStartMarker {
                 if item.attempt.pid != pending.attempt.pid || item.id != pending.id {
                     document.pending.push(item);
                 }
-            } else if !ended_in_crash(&item.attempt, crash.as_ref()) {
+            } else if !item.started && !ended_in_crash(&item.attempt, crash.as_ref()) {
                 document.unfinished_starts = document.unfinished_starts.saturating_add(1);
             }
         }
@@ -221,6 +227,26 @@ impl AgentStartMarker {
                 log::warn!("the Agent start marker was not cleared: {error}");
             }
         }
+    }
+
+    /// Marks this run's attempt as a finished start: the Agent is `Running`,
+    /// so the host dying from here on (a rebuild, a force quit) does not
+    /// count it as an unfinished start.
+    pub(crate) fn mark_started(&self) -> Result<(), String> {
+        let _write = FileLock::exclusive(&self.file.with_extension("lock"))
+            .map_err(|error| error.to_string())?;
+        let mut document = self.read_document();
+        let mut changed = false;
+        for item in &mut document.pending {
+            if item.attempt.pid == std::process::id() && item.id == self.id && !item.started {
+                item.started = true;
+                changed = true;
+            }
+        }
+        if changed {
+            self.write(&document)?;
+        }
+        Ok(())
     }
 
     /// Forgets failed starts and this attempt, preserving other live starts.

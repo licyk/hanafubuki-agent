@@ -358,7 +358,7 @@ The same refusal also names the input item instead, and one plan decides both: a
 ```
 
 - Before construction, a start holds its owner lock under `start-marker.owners/` and records a pending attempt. Changes to the marker use `start-marker.lock`. Pending attempts whose owner locks are held are still running and do not count as failed starts; abandoned attempts are folded into `unfinishedStarts`. A start refused the data directory's lock records no attempt.
-- Once the Agent has been `Running` for `AGENT_START_SETTLE` (60 s), or its start or instance stops in order, it removes its own attempt and clears failed starts, preserving other live attempts. A run that recorded no attempt (the Agent was off) does not clear it, so a crash-loop stop survives orderly exits. Explicit reset also preserves other live attempts.
+- A start that reached `Running` marks its attempt started, so the host dying after that (a rebuild, a force quit) does not count it; an attempt whose process died while the Agent was still starting counts. Once the Agent has been `Running` for `AGENT_START_SETTLE` (60 s), or its start or instance stops in order, it removes its own attempt and clears failed starts, preserving other live attempts. A run that recorded no attempt (the Agent was off) does not clear it, so a crash-loop stop survives orderly exits. Explicit reset also preserves other live attempts.
 - The last attempt is not counted when the crash record is of the same process and not older than it: a fatal panic is never on an Agent thread (the Agent's are contained), so that run did not die of the Agent. The crash record (`crash-record.json`) is written by the panic hook before a fatal panic aborts, once `configure_crash_record` names it:
 
 ```json
