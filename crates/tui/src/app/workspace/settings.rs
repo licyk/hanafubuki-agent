@@ -232,13 +232,48 @@ impl App {
         if let Some(registry) = &reply.registry {
             self.chat_widget.provider_registry_changed(registry);
         }
+        let servers = reply.remote_servers.clone();
         if let Some(center) = self.workspace.settings.as_mut() {
             center.on_reply(reply);
             self.run_settings_requests(tui);
         }
+        if let Some(servers) = servers {
+            self.install_remote_servers(servers);
+        }
         if let Some(preferences) = preferences {
             let _ = self.adopt_tui_preferences(preferences);
         }
+    }
+
+    /// The named servers a save left: the interface's own connection profile
+    /// takes them, so `/remote <name>` reaches the server now and its
+    /// completion offers it. A peer's save is not this interface's: the
+    /// profile that resolves a name is this machine's.
+    fn install_remote_servers(
+        &mut self,
+        servers: std::collections::BTreeMap<
+            String,
+            hanafubuki_agent_app_server_client::RemoteServer,
+        >,
+    ) {
+        if !self.bridge.drives_local() {
+            return;
+        }
+        self.bridge.replace_remote_servers(servers);
+        self.chat_widget
+            .set_remote_servers(self.bridge.remote_server_names());
+    }
+
+    /// What a named server answered for a record's Provider or model field:
+    /// the picker waiting for it takes the list (or why it got none).
+    pub(super) fn server_options(
+        &mut self,
+        options: crate::agent_bridge::remote_servers::ServerOptions,
+    ) {
+        if let Some(center) = self.workspace.settings.as_mut() {
+            center.server_options(options);
+        }
+        self.schedule_frame(Instant::now());
     }
 
     /// Asks, behind what is queued, whether the page that is a command's
@@ -335,6 +370,18 @@ impl App {
                 }
             }
             CenterRequest::Call(id, call) => self.bridge.catalog_call(id, call),
+            CenterRequest::AskServer { server, provider } => {
+                if let Err(error) = self.bridge.ask_server(server.clone(), provider) {
+                    let options = crate::agent_bridge::remote_servers::ServerOptions {
+                        server,
+                        provider: None,
+                        result: Err(error),
+                    };
+                    if let Some(center) = self.workspace.settings.as_mut() {
+                        center.server_options(options);
+                    }
+                }
+            }
             CenterRequest::Extension(choice) => {
                 self.workspace.settings = None;
                 self.run_extension(choice, String::new());

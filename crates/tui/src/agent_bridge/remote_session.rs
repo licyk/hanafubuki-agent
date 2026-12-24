@@ -47,6 +47,25 @@ impl AgentBridge {
             .collect()
     }
 
+    /// Whether the interface drives this machine's Agent: only then is its
+    /// connection profile the one `/remote <name>` resolves against, since
+    /// a peer's servers are the peer's own.
+    pub(crate) fn drives_local(&self) -> bool {
+        self.active_endpoint.is_none()
+    }
+
+    /// The named servers the driven Agent now has: what `/remote <name>`
+    /// resolves against, and what its completion offers.
+    pub(crate) fn replace_remote_servers(
+        &mut self,
+        servers: std::collections::BTreeMap<
+            String,
+            hanafubuki_agent_app_server_client::RemoteServer,
+        >,
+    ) {
+        self.connection_profile.servers = servers;
+    }
+
     pub(crate) fn input_target(&self) -> InputTarget {
         self.session_id
             .map(InputTarget::Session)

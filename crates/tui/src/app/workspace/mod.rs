@@ -116,6 +116,9 @@ pub(crate) enum WorkspaceEvent {
     SetSettingsModel(String, String),
     /// What a call of the settings center found.
     Settings(Box<CatalogReply>),
+    /// What a named remote server answered for a record's Provider or
+    /// model picker.
+    ServerOptions(crate::agent_bridge::remote_servers::ServerOptions),
     /// What a read of the command center found, or its watch saw.
     AgentsCenter(Box<CenterRead>),
     /// `tui-state.json` was not written.
@@ -382,6 +385,7 @@ impl App {
             }
             WorkspaceEvent::SettingsAction(action) => self.run_settings_action(tui, action),
             WorkspaceEvent::Settings(reply) => self.settings_reply(tui, *reply),
+            WorkspaceEvent::ServerOptions(options) => self.server_options(options),
             WorkspaceEvent::SettingsPageCheck(check) => self.check_settings_page(check),
             WorkspaceEvent::AgentsCenter(read) => self.center_read(*read),
             WorkspaceEvent::StartupWarnings(id, local, config) => {

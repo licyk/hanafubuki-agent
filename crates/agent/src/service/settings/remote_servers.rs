@@ -81,7 +81,8 @@ fn fields() -> Vec<SettingSpec> {
             ..text(
                 "provider",
                 "Provider",
-                "The provider the peer's runtime serves",
+                "The provider the peer's runtime serves: offered from the server when it \
+                 answers, or an id typed in",
                 false,
             )
         },

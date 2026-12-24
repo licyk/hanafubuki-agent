@@ -168,6 +168,7 @@ impl SettingsCenter {
                 Page::Choice(page) => vec![page.title.clone()],
                 Page::Tool(_) => vec!["Choose a tool".into()],
                 Page::Role(_) => vec!["Choose a role".into()],
+                Page::Server(_) => vec!["Choose from the server".into()],
                 Page::List(page) => vec![page.spec.label.clone()],
                 Page::Hosted { title, subpage, .. } => [Some(title.clone()), subpage.clone()]
                     .into_iter()

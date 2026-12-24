@@ -24,6 +24,7 @@ mod navigation;
 mod registry;
 mod render;
 mod role_picker;
+mod server_picker;
 #[cfg(test)]
 mod tests;
 mod tool_picker;
@@ -58,6 +59,13 @@ pub(crate) enum CenterRequest {
     /// Shows the views of the page now on top, on its record.
     OpenPage(&'static PageOverride, Option<String>),
     OpenModel(String, crate::commands::providers::ModelSetting),
+    /// Asks the named server what it offers for a record's Provider
+    /// (`provider` `None`) or model (`Some(provider)`); the answer comes
+    /// back as a [`WorkspaceEvent::ServerOptions`].
+    AskServer {
+        server: String,
+        provider: Option<String>,
+    },
     ClosePage(&'static str),
     Close,
 }
@@ -97,6 +105,7 @@ enum Page {
     List(ListPage),
     Tool(tool_picker::ToolPicker),
     Role(role_picker::RolePicker),
+    Server(server_picker::ServerPicker),
     /// A command's views ([`registry`]).
     Hosted {
         command: &'static str,
@@ -116,6 +125,7 @@ impl Page {
             Page::Choice(page) => Some(&mut page.list),
             Page::Tool(page) => Some(&mut page.list),
             Page::Role(page) => Some(&mut page.list),
+            Page::Server(page) => Some(&mut page.list),
             Page::List(page) => Some(&mut page.list),
             Page::Hosted { .. } => None,
         }
@@ -294,6 +304,7 @@ impl SettingsCenter {
             Page::Choice(page) => page.handle_key(key),
             Page::Tool(page) => page.handle_key(key, &items),
             Page::Role(page) => page.handle_key(key),
+            Page::Server(page) => page.handle_key(key),
             Page::List(page) => page.handle_key_with(key, &items),
             Page::Hosted { .. } => Effect::None,
         };
@@ -308,6 +319,7 @@ impl SettingsCenter {
             Some(Page::Form(page)) => page.paste(text),
             Some(Page::Tool(page)) => page.paste(text),
             Some(Page::Role(page)) => page.paste(text),
+            Some(Page::Server(page)) => page.paste(text),
             Some(Page::List(page)) => page.paste(text),
             _ => {}
         }
@@ -375,6 +387,18 @@ impl SettingsCenter {
         }
     }
 
+    /// What a named server answered for the picker showing that server's
+    /// Providers, or one Provider's models: the open page takes it when it
+    /// is the one that asked.
+    pub(crate) fn server_options(
+        &mut self,
+        options: crate::agent_bridge::remote_servers::ServerOptions,
+    ) {
+        if let Some(Page::Server(picker)) = self.pages.last_mut() {
+            picker.answered(options);
+        }
+    }
+
     pub(crate) fn inspected(&self) -> Option<&str> {
         match self.pages.last()? {
             Page::Choice(choice) => choice.inspected(),
@@ -388,7 +412,15 @@ impl SettingsCenter {
             Effect::CopyValue => self.requests.push(CenterRequest::CopyValue),
             Effect::Reveal(field) => self.requests.push(CenterRequest::Reveal(field)),
             Effect::None => {}
-            Effect::Push(page) => self.pages.push(*page),
+            Effect::Push(page) => {
+                if let Page::Server(picker) = page.as_ref() {
+                    self.requests.push(CenterRequest::AskServer {
+                        server: picker.server().to_string(),
+                        provider: picker.provider().map(str::to_string),
+                    });
+                }
+                self.pages.push(*page);
+            }
             Effect::Pop => {
                 if self.pages.len() > 1 {
                     self.pages.pop();
@@ -646,6 +678,7 @@ impl SettingsCenter {
             Some(Page::Form(page)) => page.editor.is_some(),
             Some(Page::Tool(page)) => page.editor.is_some(),
             Some(Page::Role(_)) => false,
+            Some(Page::Server(_)) => false,
             Some(Page::List(page)) => page.editor.is_some(),
             _ => false,
         }

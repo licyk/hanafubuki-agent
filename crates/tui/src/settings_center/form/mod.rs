@@ -7,6 +7,7 @@
 //! added, a confirmed save, or a commit group, saved together.
 
 mod commit;
+mod pickers;
 
 use hanafubuki_agent_client_types::{
     SettingsActionRequest, SettingsCatalog, SettingsCollection, SettingsRecord,
@@ -402,37 +403,8 @@ impl FormPage {
                         }
                     }
                 }
-                if matches!(
-                    spec.picker,
-                    Some(hanafubuki_agent_foundation::settings::SettingPicker::HookToolMatcher)
-                ) && matches!(self.value(catalog, "event"), Some(SettingValue::Text(event)) if matches!(event.as_str(), "PreToolUse" | "PostToolUse"))
-                {
-                    return Effect::Push(Box::new(Page::Tool(
-                        super::tool_picker::ToolPicker::hook_matcher(
-                            spec.key.clone(),
-                            at,
-                            &catalog.tool_choices.agent,
-                        ),
-                    )));
-                }
-                if matches!(
-                    spec.picker,
-                    Some(hanafubuki_agent_foundation::settings::SettingPicker::Role)
-                ) {
-                    let current_role = self.current_role(&spec.key);
-                    let current = match value.as_ref() {
-                        Some(SettingValue::Text(value)) => Some(value.as_str()),
-                        _ => None,
-                    };
-                    return Effect::Push(Box::new(Page::Role(
-                        super::role_picker::RolePicker::new(
-                            catalog,
-                            spec,
-                            at,
-                            current_role.as_deref(),
-                            current,
-                        ),
-                    )));
+                if let Some(effect) = self.picker_page(catalog, spec, value.as_ref(), at) {
+                    return effect;
                 }
                 match &spec.kind {
                     SettingKind::Boolean => Effect::Edit {
@@ -561,7 +533,7 @@ impl FormPage {
         }
     }
 
-    fn current_role(&self, key: &str) -> Option<String> {
+    pub(super) fn current_role(&self, key: &str) -> Option<String> {
         let FormTarget::Record { collection, record } = &self.target else {
             return None;
         };

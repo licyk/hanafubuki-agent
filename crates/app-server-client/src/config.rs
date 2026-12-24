@@ -295,7 +295,14 @@ impl RemoteConfig {
     /// default can never redirect a name.
     pub fn endpoint_named(&self, name: &str) -> Option<Self> {
         let server = self.servers.get(name)?;
-        Some(Self {
+        Some(RemoteConfig::from_server(server))
+    }
+
+    /// The endpoint `server` stands for, as a configuration of its own: the
+    /// same conversion [`Self::endpoint_named`] makes, for a record read
+    /// back from the settings catalog.
+    pub fn from_server(server: &RemoteServer) -> Self {
+        Self {
             expected_instance: None,
             mode: server.mode,
             url: server.url.clone(),
@@ -320,7 +327,7 @@ impl RemoteConfig {
             tunnel_probe_timeout_seconds: server.tunnel_probe_timeout_seconds,
             tunnel_idle_stop_seconds: server.tunnel_idle_stop_seconds,
             servers: BTreeMap::new(),
-        })
+        }
     }
 
     /// Whether `text` names one of the configured servers. A name that looks

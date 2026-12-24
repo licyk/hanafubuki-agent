@@ -41,6 +41,12 @@ pub(crate) struct CatalogReply {
     /// The Providers after an action on them or on the model policy, for
     /// the interface to know whether a first message can run.
     pub(crate) registry: Option<AgentProviderRegistrySnapshot>,
+    /// The named remote servers after a save of one, their tokens read
+    /// through `settings/secret`: the interface's `/remote` profile takes
+    /// them so a server saved now is reachable without a restart.
+    pub(crate) remote_servers: Option<
+        std::collections::BTreeMap<String, hanafubuki_agent_app_server_client::RemoteServer>,
+    >,
 }
 
 #[derive(Debug)]
@@ -131,6 +137,7 @@ async fn run(
 ) -> CatalogReply {
     let mut tui_written = false;
     let mut providers_written = false;
+    let mut servers_written = false;
     let outcome = match call {
         CatalogCall::Read => Ok(CatalogOutcome::Read),
         CatalogCall::Write(write) => {
@@ -147,6 +154,7 @@ async fn run(
         }
         CatalogCall::Action(action) => {
             providers_written = matches!(action.collection.as_str(), "providers" | "modelPolicy");
+            servers_written = action.collection == super::remote_servers::COLLECTION;
             backend
                 .settings_action(action)
                 .await
@@ -161,11 +169,50 @@ async fn run(
         true => backend.provider_registry().await.ok(),
         false => None,
     };
+    let catalog = backend.settings_catalog().await;
+    let remote_servers = match servers_written && outcome.is_ok() {
+        true => Some(servers(backend, catalog.as_ref().ok()).await),
+        false => None,
+    };
     CatalogReply {
         request,
         outcome,
-        catalog: backend.settings_catalog().await,
+        catalog,
         preferences,
         registry,
+        remote_servers,
     }
+}
+
+/// The named servers a save left, their tokens read separately: the catalog
+/// withholds a secret, so each one that holds a token is asked for it.
+async fn servers(
+    backend: &Arc<dyn super::backend::AgentBackend>,
+    catalog: Option<&SettingsCatalog>,
+) -> std::collections::BTreeMap<String, hanafubuki_agent_app_server_client::RemoteServer> {
+    let Some(catalog) = catalog else {
+        return Default::default();
+    };
+    let collection = catalog
+        .collections
+        .iter()
+        .find(|collection| collection.id == super::remote_servers::COLLECTION);
+    let mut tokens = std::collections::BTreeMap::new();
+    for record in collection
+        .into_iter()
+        .flat_map(|collection| &collection.records)
+    {
+        if !record.secrets_set.iter().any(|key| key == "token") {
+            continue;
+        }
+        let field = hanafubuki_agent_app_server_protocol::settings::SecretField {
+            group: super::remote_servers::COLLECTION.to_string(),
+            record: Some(record.id.clone()),
+            key: "token".to_string(),
+        };
+        if let Ok(Some(token)) = backend.read_secret(field).await {
+            tokens.insert(record.id.clone(), token);
+        }
+    }
+    super::remote_servers::servers(catalog, |name| tokens.get(name).cloned())
 }

@@ -10,6 +10,7 @@ mod navigation;
 mod proxy;
 mod role_picker;
 mod secrets;
+mod server_picker;
 
 use std::collections::BTreeMap;
 
@@ -284,6 +285,7 @@ fn reply(
         catalog: Ok(catalog),
         preferences: None,
         registry: None,
+        remote_servers: None,
     });
 }
 

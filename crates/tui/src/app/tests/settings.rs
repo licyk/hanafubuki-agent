@@ -747,3 +747,36 @@ fn advisor_model_pickers_write_only_their_own_settings() {
     }
     assert_eq!(harness.registry().model_policy.model, "fixture-model");
 }
+
+#[test]
+fn a_server_added_in_the_center_joins_the_remote_completion_at_once() {
+    let mut harness = Harness::start(Vec::new());
+    harness.type_and_submit("/config remoteServers");
+    harness.pump_until_screen_shows("Settings › Remote servers");
+    harness.key(KeyCode::Char('a'));
+    harness.pump_until_screen_shows("Add a server");
+    harness.edit_setting("Server name", "office");
+    harness.edit_setting("Endpoint", "ws://127.0.0.1:8765/");
+    harness.edit_setting("Tunnel host", "office.lan");
+    harness.select_setting("Add a server");
+    harness.key(KeyCode::Enter);
+    harness.pump_until("the server to be written", |harness| {
+        harness
+            .config_file()
+            .contains("[pluginOptions.remote.servers.office]")
+    });
+    // The running row has it, so the completion offers it without a restart.
+    harness.leave_settings();
+    harness.pump_until("the completion to offer the server", |harness| {
+        harness
+            .app
+            .bridge
+            .remote_server_names()
+            .iter()
+            .any(|name| name == "office")
+    });
+    for character in "/remote ".chars() {
+        harness.key(KeyCode::Char(character));
+    }
+    harness.pump_until_screen_shows("office");
+}

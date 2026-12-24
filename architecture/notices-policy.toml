@@ -2402,6 +2402,22 @@ path = "crates/tui/src/settings_center/role_picker.rs"
 reason = "Agent settings editor for selecting or typing a role name on a role's extends field."
 
 [[original]]
+path = "crates/tui/src/settings_center/server_picker.rs"
+reason = "Agent settings editor for choosing a named remote server's Provider or model, or typing an id."
+
+[[original]]
+path = "crates/tui/src/settings_center/tests/server_picker.rs"
+reason = "Exercises this project's remote server Provider and model picker in the settings center."
+
+[[original]]
+path = "crates/tui/src/settings_center/form/pickers.rs"
+reason = "Which page a form's picker field opens: a tool matcher, a role, or a named remote server's Provider or model."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/remote_servers.rs"
+reason = "Reads the named remote servers back from the settings catalog and asks a named server for its Providers or models."
+
+[[original]]
 path = "crates/tui/src/settings_center/tests/role_picker.rs"
 reason = "Exercises this project's role picker and role reasoning effort fields in the settings center."
 
