@@ -415,6 +415,24 @@ async fn connect_reports_the_status_of_a_plugins_server() {
     );
     home.run(&["plugins", "add", package.to_str().unwrap()])
         .expect(0);
-    let status = home.run(&["mcp", "connect", "rubric"]).expect(0).stdout();
+    // The plugin's server is connected by the Agent that starts with the
+    // command, and `mcp connect` also connects it: the two connects can
+    // interleave so the command reads a `starting`/`refreshing` status and
+    // reports not connected. Retry until ready, only on those phases.
+    let status = loop {
+        let run = home.run(&["mcp", "connect", "rubric"]);
+        if run.code() == 0 {
+            let stdout = run.stdout();
+            assert!(stdout.contains("rubric: ready (1 tools)"), "{stdout}");
+            break stdout;
+        }
+        let stdout = run.stdout();
+        assert!(
+            stdout.contains("starting") || stdout.contains("refreshing"),
+            "stdout:\n{stdout}\nstderr:\n{}",
+            run.stderr()
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
     assert!(status.contains("rubric: ready (1 tools)"), "{status}");
 }
