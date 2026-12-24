@@ -112,6 +112,16 @@ fn ctrl_o_reaches_the_thought_while_an_approval_waits() {
         );
         harness.type_and_submit("Run the command.");
         harness.pump_until_screen_shows("Yes, proceed");
+        // The shortcut reaches only a thought that has its text: the
+        // approval can be on screen before the reasoning delta arrives, and
+        // a toggle then finds nothing to expand.
+        harness.pump_until("the thought's text", |harness| {
+            harness.app.transcript_cells.iter().any(|cell| {
+                cell.activity_ids()
+                    .iter()
+                    .any(|id| id.starts_with(crate::history_cell::THINKING_ACTIVITY))
+            })
+        });
         crate::test_support::bind_key("chat", "toggle_thinking", "ctrl-o");
         harness.key_with(KeyCode::Char('o'), KeyModifiers::CONTROL);
         let screen = harness.pump_until_screen_shows("Run it first.");
