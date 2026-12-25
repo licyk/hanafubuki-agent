@@ -139,6 +139,12 @@ The kernel owns the pipeline, and plugins cannot reorder it:
     `additionalProperties: false`), then decoded tolerantly by the handler.
   </Step>
   <Step>
+    **The queue.** At most the turn budget's `maximumToolCallsPerStep` calls of the step run at
+    once; the rest wait and start as earlier calls finish, first come, first served, so a larger
+    batch drains instead of failing. The budget is each session's own, so two sub-agents each run
+    their budget and never hold each other back.
+  </Step>
+  <Step>
     **The gate.** The call takes the step's gate: an in-flight permit, then read access for a
     `ConcurrentRead` tool or exclusive access, first come, first served. Under it run mode policy,
     the schema check of a sourced tool and the handler's `permission` (within the plugin call

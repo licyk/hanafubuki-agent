@@ -401,7 +401,8 @@ The settings center exposes these fields under **Model policy → Custom turn bu
 | `maximumToolOutputBytes`             | unset   | none    | A turn's cumulative tool output bytes                                                                          |
 | `maximumHookFragmentBytes`           | unset   | none    | Cumulative bytes added by plugin hooks                                                                         |
 | `maximumPendingInputItems`           | 64      | 1024    | Steering messages waiting                                                                                      |
-| `maximumInFlightTools`               | 8       | 64      | Tool calls running at once                                                                                     |
+| `maximumInFlightTools`               | 8       | none    | Tool calls running at once                                                                                     |
+| `maximumToolCallsPerStep`            | 8       | none    | Tool calls one sampling step runs at once; the rest of the step's calls wait and start as these finish         |
 | `maximumConsecutiveStalledSteps`     | unset   | none    | Repeated sampling steps; disabled by default because polling may repeat the same call while its result changes |
 | `modelStreamIdleTimeoutSeconds`      | 120     | 86400   | How long the model's stream may be silent                                                                      |
 | `toolIdleTimeoutSeconds`             | 600     | 86400   | How long a tool may make no progress                                                                           |

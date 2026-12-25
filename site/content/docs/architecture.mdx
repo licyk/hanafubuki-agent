@@ -135,6 +135,11 @@ schema 遵循同样的按协议规则：支持 `strict_json_schema` 的协议（
     `null`，在 `additionalProperties: false` 下去掉未声明的键），再由处理器容错解码。
   </Step>
   <Step>
+    **队列。** 一个步骤最多同时运行回合预算 `maximumToolCallsPerStep`
+    个调用；其余排队等待前面的调用完成后依次启动，先到先得，因此更多的调用只会排空而不会让
+    轮次失败。预算是每个会话自己的，两个子代理各跑各的预算，互不拖累。
+  </Step>
+  <Step>
     **门。** 调用取得步骤的门：一个在途许可，然后对 `ConcurrentRead`
     工具取得读访问，否则取得独占访问，先到先得。在门下运行模式策略、工具源工具的 schema
     检查和处理器的

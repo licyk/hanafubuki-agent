@@ -393,19 +393,20 @@ requestHeaders = []
 
 设置中心通过 **Model policy → Custom turn budget** 提供这些字段。累计限制显示未设置时表示不限制；在该字段按 `r` 可重置。每个新回合开始前都会应用当前设置，恢复已保存的对话后也一样。用户明确配置的限制仍然有效。
 
-| 键                                   | 默认值 | 上限  | 含义                                                         |
-| ------------------------------------ | ------ | ----- | ------------------------------------------------------------ |
-| `maximumCumulativeModelInputTokens`  | 未设置 | 无    | 一个回合所有请求累计的输入 token                             |
-| `maximumCumulativeModelOutputTokens` | 未设置 | 无    | 一个回合所有请求累计的输出 token                             |
-| `maximumToolInvocations`             | 未设置 | 无    | 一个回合的工具调用次数                                       |
-| `maximumToolOutputBytes`             | 未设置 | 无    | 一个回合的工具输出累计字节数                                 |
-| `maximumHookFragmentBytes`           | 未设置 | 无    | 插件钩子注入的累计字节数                                     |
-| `maximumPendingInputItems`           | 64     | 1024  | 等待处理的补充消息数                                         |
-| `maximumInFlightTools`               | 8      | 64    | 同时运行的工具调用数                                         |
-| `maximumConsecutiveStalledSteps`     | 未设置 | 无    | 重复采样步骤数；轮询可能重复调用但返回不同结果，因此默认关闭 |
-| `modelStreamIdleTimeoutSeconds`      | 120    | 86400 | 模型响应流多久没有数据算超时                                 |
-| `toolIdleTimeoutSeconds`             | 600    | 86400 | 工具多久没有进展算超时                                       |
-| `approvalTimeoutSeconds`             | 900    | 86400 | 审批最长等待时间                                             |
+| 键                                   | 默认值 | 上限  | 含义                                                           |
+| ------------------------------------ | ------ | ----- | -------------------------------------------------------------- |
+| `maximumCumulativeModelInputTokens`  | 未设置 | 无    | 一个回合所有请求累计的输入 token                               |
+| `maximumCumulativeModelOutputTokens` | 未设置 | 无    | 一个回合所有请求累计的输出 token                               |
+| `maximumToolInvocations`             | 未设置 | 无    | 一个回合的工具调用次数                                         |
+| `maximumToolOutputBytes`             | 未设置 | 无    | 一个回合的工具输出累计字节数                                   |
+| `maximumHookFragmentBytes`           | 未设置 | 无    | 插件钩子注入的累计字节数                                       |
+| `maximumPendingInputItems`           | 64     | 1024  | 等待处理的补充消息数                                           |
+| `maximumInFlightTools`               | 8      | 无    | 同时运行的工具调用数                                           |
+| `maximumToolCallsPerStep`            | 8      | 无    | 一个采样步骤同时运行的工具调用数，超出的排队等待前面的调用完成 |
+| `maximumConsecutiveStalledSteps`     | 未设置 | 无    | 重复采样步骤数；轮询可能重复调用但返回不同结果，因此默认关闭   |
+| `modelStreamIdleTimeoutSeconds`      | 120    | 86400 | 模型响应流多久没有数据算超时                                   |
+| `toolIdleTimeoutSeconds`             | 600    | 86400 | 工具多久没有进展算超时                                         |
+| `approvalTimeoutSeconds`             | 900    | 86400 | 审批最长等待时间                                               |
 
 ### [[providers]] [#providers]
 
