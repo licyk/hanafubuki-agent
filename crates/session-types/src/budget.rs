@@ -17,6 +17,7 @@ pub struct AgentTurnBudgetPolicy {
     pub maximum_pending_input_items: usize,
     #[serde(default = "default_maximum_tool_calls_per_step")]
     pub maximum_in_flight_tools: usize,
+    #[serde(default = "default_maximum_tool_calls_per_step")]
     pub maximum_tool_calls_per_step: usize,
     pub maximum_consecutive_stalled_steps: Option<u32>,
     pub model_stream_idle_timeout_seconds: u64,
