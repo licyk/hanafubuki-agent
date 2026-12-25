@@ -22,17 +22,27 @@ fn invalid_zero_and_above_ceiling_values_are_rejected() {
         })
     ));
 
-    let excessive = AgentTurnBudgetPolicy {
-        maximum_in_flight_tools: ABSOLUTE_MAX_IN_FLIGHT_TOOLS + 1,
+    let zero = AgentTurnBudgetPolicy {
+        maximum_tool_calls_per_step: 0,
         ..AgentTurnBudgetPolicy::default()
     };
     assert!(matches!(
-        excessive.validate(),
+        zero.validate(),
         Err(AgentBudgetError::InvalidPolicy {
-            resource: "maximum in-flight tools",
+            resource: "maximum tool calls per step",
             ..
         })
     ));
+}
+
+#[test]
+fn tool_call_step_and_in_flight_counts_have_no_ceiling() {
+    let policy = AgentTurnBudgetPolicy {
+        maximum_in_flight_tools: 10_000,
+        maximum_tool_calls_per_step: 10_000,
+        ..AgentTurnBudgetPolicy::default()
+    };
+    assert_eq!(policy.validate(), Ok(policy));
 }
 
 #[test]

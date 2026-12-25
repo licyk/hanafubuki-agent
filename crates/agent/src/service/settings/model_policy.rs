@@ -8,7 +8,7 @@ use hanafubuki_agent_config::{
     AgentImageInputPolicy, AgentModelPolicySettings, AgentProviderRegistrySettings,
     AgentRemoteCompactionCapability, AgentTurnBudgetSettings, SettingChoice, SettingCondition,
     SettingKind, SettingSpec, SettingValue, SettingsGroup, MAX_AGENT_IDLE_TIMEOUT_SECONDS,
-    MAX_AGENT_IN_FLIGHT_TOOLS, MAX_AGENT_PENDING_INPUT_ITEMS,
+    MAX_AGENT_PENDING_INPUT_ITEMS,
 };
 use hanafubuki_agent_foundation::agent_settings::MAX_MODEL_REASONING_EFFORT_BYTES;
 use serde::{Deserialize, Serialize};
@@ -25,7 +25,7 @@ pub(super) const ID: &str = "modelPolicy";
 const POLICY: &str = "policy";
 const CUSTOM_BUDGET: &str = "customTurnBudget";
 /// The turn budget's fields: key, label and largest value.
-const BUDGET: [(&str, &str, Option<u64>); 11] = [
+const BUDGET: [(&str, &str, Option<u64>); 12] = [
     ("maximumCumulativeModelInputTokens", "Input tokens", None),
     ("maximumCumulativeModelOutputTokens", "Output tokens", None),
     ("maximumToolInvocations", "Tool calls", None),
@@ -36,11 +36,8 @@ const BUDGET: [(&str, &str, Option<u64>); 11] = [
         "Pending inputs",
         Some(MAX_AGENT_PENDING_INPUT_ITEMS as u64),
     ),
-    (
-        "maximumInFlightTools",
-        "Tools at once",
-        Some(MAX_AGENT_IN_FLIGHT_TOOLS as u64),
-    ),
+    ("maximumInFlightTools", "Tools at once", None),
+    ("maximumToolCallsPerStep", "Tool calls per step", None),
     ("maximumConsecutiveStalledSteps", "Stalled steps", None),
     (
         "modelStreamIdleTimeoutSeconds",
@@ -323,6 +320,7 @@ fn agent_budget() -> AgentTurnBudgetSettings {
         maximum_hook_fragment_bytes: budget.maximum_hook_fragment_bytes,
         maximum_pending_input_items: budget.maximum_pending_input_items,
         maximum_in_flight_tools: budget.maximum_in_flight_tools,
+        maximum_tool_calls_per_step: budget.maximum_tool_calls_per_step,
         maximum_consecutive_stalled_steps: budget.maximum_consecutive_stalled_steps,
         model_stream_idle_timeout_seconds: budget.model_stream_idle_timeout_seconds,
         tool_idle_timeout_seconds: budget.tool_idle_timeout_seconds,

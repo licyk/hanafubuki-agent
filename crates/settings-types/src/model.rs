@@ -204,11 +204,17 @@ pub struct AgentTurnBudgetSettings {
     pub maximum_tool_output_bytes: Option<u64>,
     pub maximum_hook_fragment_bytes: Option<u64>,
     pub maximum_pending_input_items: usize,
+    #[serde(default = "default_maximum_tool_calls_per_step")]
     pub maximum_in_flight_tools: usize,
+    pub maximum_tool_calls_per_step: usize,
     pub maximum_consecutive_stalled_steps: Option<u32>,
     pub model_stream_idle_timeout_seconds: u64,
     pub tool_idle_timeout_seconds: u64,
     pub approval_timeout_seconds: u64,
+}
+
+fn default_maximum_tool_calls_per_step() -> usize {
+    8
 }
 
 pub const DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT: u8 = 80;

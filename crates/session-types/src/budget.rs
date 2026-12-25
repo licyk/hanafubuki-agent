@@ -4,7 +4,6 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 pub const ABSOLUTE_MAX_PENDING_INPUT_ITEMS: usize = 1_024;
-pub const ABSOLUTE_MAX_IN_FLIGHT_TOOLS: usize = 64;
 pub const ABSOLUTE_MAX_IDLE_TIMEOUT_SECONDS: u64 = 24 * 60 * 60;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,7 +15,9 @@ pub struct AgentTurnBudgetPolicy {
     pub maximum_tool_output_bytes: Option<u64>,
     pub maximum_hook_fragment_bytes: Option<u64>,
     pub maximum_pending_input_items: usize,
+    #[serde(default = "default_maximum_tool_calls_per_step")]
     pub maximum_in_flight_tools: usize,
+    pub maximum_tool_calls_per_step: usize,
     pub maximum_consecutive_stalled_steps: Option<u32>,
     pub model_stream_idle_timeout_seconds: u64,
     pub tool_idle_timeout_seconds: u64,
@@ -33,6 +34,7 @@ impl Default for AgentTurnBudgetPolicy {
             maximum_hook_fragment_bytes: None,
             maximum_pending_input_items: 64,
             maximum_in_flight_tools: 8,
+            maximum_tool_calls_per_step: 8,
             maximum_consecutive_stalled_steps: None,
             model_stream_idle_timeout_seconds: 120,
             tool_idle_timeout_seconds: 10 * 60,
@@ -75,7 +77,12 @@ impl AgentTurnBudgetPolicy {
         validate_nonzero_ceiling(
             "maximum in-flight tools",
             self.maximum_in_flight_tools as u64,
-            ABSOLUTE_MAX_IN_FLIGHT_TOOLS as u64,
+            u64::MAX,
+        )?;
+        validate_nonzero_ceiling(
+            "maximum tool calls per step",
+            self.maximum_tool_calls_per_step as u64,
+            u64::MAX,
         )?;
         validate_nonzero_ceiling(
             "model stream idle timeout seconds",
@@ -106,6 +113,10 @@ impl AgentTurnBudgetPolicy {
     pub fn approval_timeout(self) -> Duration {
         Duration::from_secs(self.approval_timeout_seconds)
     }
+}
+
+fn default_maximum_tool_calls_per_step() -> usize {
+    8
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

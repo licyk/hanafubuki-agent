@@ -21,7 +21,6 @@ pub use hanafubuki_agent_settings_types::{
 };
 
 pub const MAX_AGENT_PENDING_INPUT_ITEMS: usize = 1_024;
-pub const MAX_AGENT_IN_FLIGHT_TOOLS: usize = 64;
 pub const MAX_AGENT_IDLE_TIMEOUT_SECONDS: u64 = 24 * 60 * 60;
 
 pub fn validate_agent_provider_registry(
@@ -185,11 +184,6 @@ fn validate_agent_turn_budget(policy: AgentTurnBudgetSettings) -> Result<(), Str
             MAX_AGENT_PENDING_INPUT_ITEMS as u64,
         ),
         (
-            "maximumInFlightTools",
-            policy.maximum_in_flight_tools as u64,
-            MAX_AGENT_IN_FLIGHT_TOOLS as u64,
-        ),
-        (
             "modelStreamIdleTimeoutSeconds",
             policy.model_stream_idle_timeout_seconds,
             MAX_AGENT_IDLE_TIMEOUT_SECONDS,
@@ -209,6 +203,22 @@ fn validate_agent_turn_budget(policy: AgentTurnBudgetSettings) -> Result<(), Str
         if value == 0 || value > ceiling {
             return Err(format!(
                 "agentProviders.modelPolicy.turnBudget.{name} must be between 1 and {ceiling}"
+            ));
+        }
+    }
+    for (name, value) in [
+        (
+            "maximumInFlightTools",
+            policy.maximum_in_flight_tools as u64,
+        ),
+        (
+            "maximumToolCallsPerStep",
+            policy.maximum_tool_calls_per_step as u64,
+        ),
+    ] {
+        if value == 0 {
+            return Err(format!(
+                "agentProviders.modelPolicy.turnBudget.{name} must be positive"
             ));
         }
     }

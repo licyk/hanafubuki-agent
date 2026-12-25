@@ -166,6 +166,7 @@ fn provider_turn_budget(
             maximum_hook_fragment_bytes: policy.maximum_hook_fragment_bytes,
             maximum_pending_input_items: policy.maximum_pending_input_items,
             maximum_in_flight_tools: policy.maximum_in_flight_tools,
+            maximum_tool_calls_per_step: policy.maximum_tool_calls_per_step,
             maximum_consecutive_stalled_steps: policy.maximum_consecutive_stalled_steps,
             model_stream_idle_timeout_seconds: policy.model_stream_idle_timeout_seconds,
             tool_idle_timeout_seconds: policy.tool_idle_timeout_seconds,
