@@ -956,6 +956,7 @@ mod sampling;
 mod scope;
 mod sources;
 mod steering;
+mod step_queue;
 mod terminals;
 mod turn_limits;
 mod user_input;
