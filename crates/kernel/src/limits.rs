@@ -5,7 +5,6 @@ use std::time::Duration;
 pub struct AgentHardLimits {
     /// No sampling-count limit when absent.
     pub maximum_sampling_steps: Option<u32>,
-    pub maximum_concurrent_tool_calls: usize,
     pub maximum_tool_argument_bytes: usize,
     pub maximum_tool_output_bytes: usize,
     pub maximum_model_output_bytes: usize,
@@ -32,7 +31,6 @@ pub struct AgentHardLimits {
 
 pub const FIRST_BATCH_HARD_LIMITS: AgentHardLimits = AgentHardLimits {
     maximum_sampling_steps: None,
-    maximum_concurrent_tool_calls: 8,
     maximum_tool_argument_bytes: 64 * 1024,
     maximum_tool_output_bytes: 256 * 1024,
     maximum_model_output_bytes: 1024 * 1024,

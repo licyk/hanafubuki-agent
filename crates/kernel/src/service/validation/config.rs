@@ -299,7 +299,6 @@ fn is_common_environment_name(name: &str) -> bool {
 
 pub(in crate::service) fn assert_valid_limits(limits: AgentHardLimits) {
     assert!(limits.maximum_sampling_steps.is_none_or(|limit| limit > 0));
-    assert!(limits.maximum_concurrent_tool_calls > 0);
     assert!(limits.maximum_tool_argument_bytes > 0);
     assert!(
         limits.maximum_tool_output_bytes >= crate::tool_output::MINIMUM_CANONICAL_TOOL_OUTPUT_BYTES

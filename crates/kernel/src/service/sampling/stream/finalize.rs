@@ -119,12 +119,6 @@ impl AgentService {
                     });
                 }
                 PendingModelItem::ToolCall(call) => {
-                    if tool_calls.len() >= self.inner.limits.maximum_concurrent_tool_calls {
-                        return Err(AgentError::LimitExceeded {
-                            resource: "tool calls per sampling step",
-                            limit: self.inner.limits.maximum_concurrent_tool_calls,
-                        });
-                    }
                     // A name the step does not offer is recorded under the
                     // unavailable identity; the scheduler answers it with
                     // the same error as any absent tool.

@@ -24,6 +24,11 @@ impl AgentService {
     /// effects happened, and the step then returns the first error. The
     /// calls left without an output get the synthetic "interrupted" one at
     /// the turn's terminal commit.
+    ///
+    /// At most the turn budget's `maximum_tool_calls_per_step` calls run at
+    /// once. The rest wait in this step's queue, and each completion starts
+    /// the next queued call, so a step with more calls than the budget
+    /// drains instead of failing.
     pub(in crate::service) async fn run_tools(
         &self,
         identity: TurnIdentity,
@@ -34,7 +39,9 @@ impl AgentService {
         event_sink: &dyn AgentEventSink,
     ) -> Result<(), AgentError> {
         self.reserve_tool_invocations(identity, calls.len()).await?;
-        let maximum_in_flight = self.turn_budget_policy(identity)?.maximum_in_flight_tools;
+        let budget = self.turn_budget_policy(identity)?;
+        let maximum_in_flight = budget.maximum_in_flight_tools;
+        let calls_per_step = budget.maximum_tool_calls_per_step;
         let mut runtime = crate::ToolCallRuntime::new(tool_plan, maximum_in_flight)
             .map_err(|error| AgentError::Protocol(error.to_string()))?;
         runtime.exclude_external_context =
@@ -42,30 +49,13 @@ impl AgentService {
                 log::warn!("memory policy unavailable: {error}");
                 false
             });
-        let mut pending = Vec::with_capacity(calls.len());
-        for mut call in calls {
-            let disposition = CallDisposition::of(runtime.catalog(), &call);
-            let disposition = super::shell_patch::route(runtime.catalog(), &mut call, disposition);
-            log::debug!(
-                "agent_diag stage=tool.core.begin session_id={} turn_id={} generation={}",
-                identity.session_id,
-                identity.turn_id,
-                identity.generation
-            );
-            self.check_cancelled(identity)?;
-            trace_tool_call(identity, &call);
-            self.set_phase_and_emit(
-                identity,
-                AgentTurnPhase::RunningTools,
-                AgentEventKind::ToolStarted {
-                    call_id: call.call_id.clone(),
-                    name: disposition.tool_name(&call).to_string(),
-                    presentation: disposition
-                        .presentation(&self.inner.registries.tool_presenters, &call),
-                },
-                event_sink,
-            )
-            .await?;
+        let mut queued = calls;
+        let mut pending = Vec::with_capacity(calls_per_step.min(queued.len()));
+        for _ in 0..calls_per_step.min(queued.len()) {
+            let mut call = queued.remove(0);
+            let disposition = self
+                .start_call(identity, &mut call, &runtime, event_sink)
+                .await?;
             pending.push(self.run_call(
                 identity,
                 call,
@@ -75,7 +65,7 @@ impl AgentService {
                 event_sink,
             ));
         }
-        let count = pending.len();
+        let count = pending.len() + queued.len();
         let mut calls = crate::CompletionSet::new(pending);
         let mut results = std::iter::repeat_with(|| None)
             .take(count)
@@ -98,6 +88,20 @@ impl AgentService {
                     }
                 }
             }
+            if !queued.is_empty() && calls.in_flight() < calls_per_step {
+                let mut call = queued.remove(0);
+                let disposition = self
+                    .start_call(identity, &mut call, &runtime, event_sink)
+                    .await?;
+                calls.push(self.run_call(
+                    identity,
+                    call,
+                    disposition,
+                    &runtime,
+                    cancellation.clone(),
+                    event_sink,
+                ));
+            }
         }
         if let Some(error) = first_error {
             return Err(error);
@@ -108,6 +112,40 @@ impl AgentService {
                 .await?;
         }
         Ok(())
+    }
+
+    /// Announces one call: its disposition, the running-tools phase and the
+    /// `ToolStarted` event. The caller builds the call's future.
+    async fn start_call(
+        &self,
+        identity: TurnIdentity,
+        call: &mut ModelToolCall,
+        runtime: &crate::ToolCallRuntime,
+        event_sink: &dyn AgentEventSink,
+    ) -> Result<CallDisposition, AgentError> {
+        let disposition = CallDisposition::of(runtime.catalog(), call);
+        let disposition = super::shell_patch::route(runtime.catalog(), call, disposition);
+        log::debug!(
+            "agent_diag stage=tool.core.begin session_id={} turn_id={} generation={}",
+            identity.session_id,
+            identity.turn_id,
+            identity.generation
+        );
+        self.check_cancelled(identity)?;
+        trace_tool_call(identity, call);
+        self.set_phase_and_emit(
+            identity,
+            AgentTurnPhase::RunningTools,
+            AgentEventKind::ToolStarted {
+                call_id: call.call_id.clone(),
+                name: disposition.tool_name(call).to_string(),
+                presentation: disposition
+                    .presentation(&self.inner.registries.tool_presenters, call),
+            },
+            event_sink,
+        )
+        .await?;
+        Ok(disposition)
     }
 
     /// One call, from its disposition to its output.

@@ -165,16 +165,31 @@ impl ToolCallRuntime {
 /// complete, each with the index it was given at.
 pub struct CompletionSet<F: Future> {
     pending: Vec<Option<Pin<Box<F>>>>,
+    in_flight: usize,
 }
 
 impl<F: Future> CompletionSet<F> {
     pub fn new(futures: Vec<F>) -> Self {
+        let count = futures.len();
         Self {
             pending: futures
                 .into_iter()
                 .map(|future| Some(Box::pin(future)))
                 .collect(),
+            in_flight: count,
         }
+    }
+
+    /// Adds one more future to the set, keeping its place in the completion
+    /// and index order.
+    pub fn push(&mut self, future: F) {
+        self.pending.push(Some(Box::pin(future)));
+        self.in_flight += 1;
+    }
+
+    /// How many futures have been started and not yet completed.
+    pub fn in_flight(&self) -> usize {
+        self.in_flight
     }
 
     /// The next future to complete, with its index; `None` once every one
@@ -188,6 +203,7 @@ impl<F: Future> CompletionSet<F> {
                 };
                 if let Poll::Ready(output) = future.as_mut().poll(context) {
                     *slot = None;
+                    self.in_flight -= 1;
                     return Poll::Ready(Some((index, output)));
                 }
                 remaining = true;

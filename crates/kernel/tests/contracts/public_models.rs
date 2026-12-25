@@ -13,7 +13,6 @@ fn first_batch_hard_limits_are_an_explicit_contract() {
         FIRST_BATCH_HARD_LIMITS,
         AgentHardLimits {
             maximum_sampling_steps: None,
-            maximum_concurrent_tool_calls: 8,
             maximum_tool_argument_bytes: 64 * 1024,
             maximum_tool_output_bytes: 256 * 1024,
             maximum_model_output_bytes: 1024 * 1024,
