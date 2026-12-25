@@ -6,14 +6,22 @@
 //! `install.root`) and left this one as it was.
 
 use std::ffi::OsStr;
+use std::io;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use semver::Version;
 
 use crate::error::UpdateError;
 use crate::install::Installation;
 use crate::version::current_version;
+
+/// A spawn that meets the executable another thread's fork briefly holds
+/// open for writing (`ETXTBSY`) is tried again this many times, half a
+/// second in all: the window ends by itself, as `verify::spawn` says.
+const BUSY_ATTEMPTS: u32 = 5;
 
 /// Runs `command` (the action's, `cargo` first; `--force` added with
 /// `force`, which reinstalls the same version), waits for it, and returns
@@ -57,7 +65,7 @@ pub(crate) fn run_cargo_on(
     if force {
         cargo.arg("--force");
     }
-    let status = cargo.status().map_err(start_failed)?;
+    let status = spawn_cargo(&mut cargo, start_failed)?;
     if !status.success() {
         return Err(UpdateError::CargoFailed {
             command: shown,
@@ -66,6 +74,26 @@ pub(crate) fn run_cargo_on(
         });
     }
     installed_after(installation, force)
+}
+
+/// Spawns `cargo` and waits for it, retrying a busy executable with a
+/// short backoff.
+fn spawn_cargo(
+    cargo: &mut Command,
+    start_failed: impl Fn(std::io::Error) -> UpdateError + Copy,
+) -> Result<std::process::ExitStatus, UpdateError> {
+    for attempt in 1..=BUSY_ATTEMPTS {
+        match cargo.status() {
+            Ok(status) => return Ok(status),
+            Err(error)
+                if error.kind() == io::ErrorKind::ExecutableFileBusy && attempt < BUSY_ATTEMPTS =>
+            {
+                thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => return Err(start_failed(error)),
+        }
+    }
+    unreachable!("the loop returns on its last attempt")
 }
 
 /// The version the installed executable reports after cargo succeeded.
