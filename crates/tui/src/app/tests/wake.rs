@@ -150,7 +150,7 @@ fn the_waiting_line_takes_the_status_indicators_place() {
     let children = Children::start(vec![held(assistant_events("Twelve files."))]);
     let mut harness = delegated(TranscriptMode::Owned, &children, Vec::new());
     harness.disable_composer_stars_for_snapshot();
-    insta::assert_snapshot!(harness.bottom_rows(7));
+    insta::assert_snapshot!(harness.bottom_rows(8));
 }
 
 /// The main conversation is woken while a sub-agent is shown in its place:

@@ -1,7 +1,8 @@
 ---
 source: crates/tui/src/app/tests/wake.rs
-expression: harness.bottom_rows(7)
+expression: harness.bottom_rows(8)
 ---
+• Waiting for 1 agent — resumes by itself · /tasks                                                  
  
 
 › Ask the Agent to do anything

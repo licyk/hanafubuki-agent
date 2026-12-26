@@ -721,7 +721,7 @@ impl BottomPane {
             } else if let Some(waiting) = &self.waiting {
                 flex.push(
                     0,
-                    RenderableItem::Owned(Box::new(Line::from(waiting.clone()).dim())),
+                    RenderableItem::Owned(Box::new(Line::from(format!("• {waiting}")).dim())),
                 );
                 flex.push(0, RenderableItem::Owned("".into()));
             }
