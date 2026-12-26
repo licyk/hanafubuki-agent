@@ -114,11 +114,108 @@ async fn decide(
 ) -> String {
     let (turn, generation, request) = approval(service, id).await;
     assert_eq!(request.action.kind, ApprovalActionKind::ThreadOperation);
-    assert!(!request.offers_allow_for_session);
+    assert!(request.offers_allow_for_session);
     service
         .resolve_approval(id, turn, generation, request.request_id, decision)
         .unwrap();
     request.action.summary
+}
+
+fn full_access(service: &AgentApplicationService, id: AgentSessionId) {
+    service
+        .set_session_permission_mode(id, AgentPermissionMode::FullAccess)
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn thread_writes_follow_the_permission_mode_instead_of_asking_the_person() {
+    let send = || {
+        tool_events(
+            "send_message_to_thread",
+            r#"{"threadId":1,"prompt":"Hello."}"#,
+        )
+    };
+    let server = FakeServer::start(vec![
+        (assistant_events("Old answer"), Duration::ZERO),
+        (send(), Duration::ZERO),
+        (assistant_events("Sent."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths) = configured_service("threads-permission-mode", &server.base_url);
+    let target = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service
+        .start_turn(target, "Initial request.".into())
+        .await
+        .unwrap();
+    mode(&service, "collaborate").await;
+    full_access(&service, source);
+    service.start_turn(source, "Send it.".into()).await.unwrap();
+    assert!(!service
+        .events_since(source, None)
+        .unwrap()
+        .events
+        .iter()
+        .any(|event| matches!(event.kind, AgentEventKind::ApprovalRequested { .. })));
+    assert_eq!(service.snapshot(target).unwrap().pending_wake_events, 1);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_manual_thread_write_still_asks_the_person_before_delivering() {
+    let server = FakeServer::start(vec![
+        (assistant_events("Old answer"), Duration::ZERO),
+        (
+            tool_events(
+                "send_message_to_thread",
+                r#"{"threadId":1,"prompt":"Hello."}"#,
+            ),
+            Duration::ZERO,
+        ),
+        (assistant_events("Sent."), Duration::ZERO),
+    ])
+    .await;
+    let (service, paths) = configured_service("threads-manual-approval", &server.base_url);
+    let target = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    let source = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service
+        .start_turn(target, "Initial request.".into())
+        .await
+        .unwrap();
+    mode(&service, "collaborate").await;
+    let sending = caller(&service, source);
+    let summary = decide(&service, source, ApprovalUserDecision::AllowOnce).await;
+    assert!(
+        summary.contains("Hello.") && summary.contains("thread 1"),
+        "{summary}"
+    );
+    sending.await.unwrap();
+    assert_eq!(service.snapshot(target).unwrap().pending_wake_events, 1);
+    assert_eq!(
+        service.shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE),
+        []
+    );
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
 
 fn caller(
@@ -362,18 +459,29 @@ async fn an_interrupted_owner_stays_paused_through_two_identical_approved_delive
         .unwrap()
         .id;
     mode(&service, "collaborate").await;
+    full_access(&service, source);
+    full_access(&service, target);
     let interrupted = tokio::spawn({
         let service = service.clone();
         async move { service.start_turn(target, "Delegate?".into()).await }
     });
-    let (turn, generation, _) = approval(&service, target).await;
+    let (turn, generation) = tokio::time::timeout(TEST_WAIT, async {
+        loop {
+            let mut changes = service.core.subscribe_session_changes(target);
+            if let Some(turn) = service.snapshot(target).unwrap().turn {
+                return (turn.id, turn.generation);
+            }
+            changes.changed().await.unwrap();
+        }
+    })
+    .await
+    .expect("target turn");
     service.cancel_turn(target, turn, generation).await.unwrap();
     assert!(interrupted.await.unwrap().is_err());
     assert_eq!(service.snapshot(source).unwrap().pending_wake_events, 0);
     let mut operations = vec![];
     for index in [2, 4] {
         let request = caller(&service, source);
-        decide(&service, source, ApprovalUserDecision::AllowOnce).await;
         request.await.unwrap();
         let result = tool_output(&model, index);
         assert_eq!(result["state"], "paused", "{result}");
@@ -448,6 +556,7 @@ async fn a_running_target_consumes_a_delegation_once_before_its_next_sampling_st
         .unwrap()
         .id;
     mode(&service, "collaborate").await;
+    full_access(&service, source);
     let old = service.snapshot(source).unwrap();
     service
         .set_session_model(AgentSessionModelSelectionRequest {
@@ -469,21 +578,6 @@ async fn a_running_target_consumes_a_delegation_once_before_its_next_sampling_st
     .unwrap();
     let sender = caller(&service, source);
     let sessions = service.thread_sessions().await.unwrap();
-    let (turn, generation, request) = approval(&service, source).await;
-    let view = service.thread_progress(target, source, None).await.unwrap();
-    assert_eq!(
-        view.state,
-        hanafubuki_agent_app_server_protocol::threads::ThreadState::WaitingForApproval
-    );
-    service
-        .resolve_approval(
-            source,
-            turn,
-            generation,
-            request.request_id,
-            ApprovalUserDecision::AllowOnce,
-        )
-        .unwrap();
     sender.await.unwrap();
     let output = tool_output(&sender_model, 1);
     assert_eq!(output["receipt"]["delivery"], "delivering", "{output}");
@@ -689,23 +783,12 @@ async fn management_uses_the_current_workspace_and_limits_forks_to_completed_tur
         })
         .await
         .unwrap();
-    for (index, (op, _)) in actions.iter().enumerate() {
-        let task = caller(&service, source);
+    full_access(&service, source);
+    for (index, (_op, _)) in actions.iter().enumerate() {
         if index == 7 {
-            let (turn, generation, request) = approval(&service, source).await;
             mode(&service, "reference").await;
-            service
-                .resolve_approval(
-                    source,
-                    turn,
-                    generation,
-                    request.request_id,
-                    ApprovalUserDecision::AllowOnce,
-                )
-                .unwrap();
-        } else if !matches!(*op, "list_archived_threads" | "wait_threads") {
-            decide(&service, source, ApprovalUserDecision::AllowOnce).await;
         }
+        let task = caller(&service, source);
         task.await.unwrap();
         let out = tool_output(&server, 2 + index * 2);
         match index {
