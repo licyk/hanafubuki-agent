@@ -380,7 +380,6 @@
           "additionalProperties": false,
           "properties": {
             "cmd": {
-              "maxLength": 49152,
               "minLength": 1,
               "type": "string"
             },
@@ -1832,7 +1831,6 @@
           "additionalProperties": false,
           "properties": {
             "cmd": {
-              "maxLength": 49152,
               "minLength": 1,
               "type": "string"
             },

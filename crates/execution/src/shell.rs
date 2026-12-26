@@ -16,7 +16,6 @@ use crate::resolver::{
 use hanafubuki_agent_foundation::environment_policy::current_environment;
 use sha2::{Digest, Sha256};
 
-const MAX_SHELL_SCRIPT_BYTES: usize = 48 * 1024;
 /// Prefixed to every PowerShell script, 5.1 and 7 alike: UTF-8 without a
 /// byte-order mark for the console's output and input code pages (which the
 /// native programs it runs follow) and for text piped to them
@@ -80,14 +79,13 @@ pub(crate) fn prepare_exec_command(
     working_directory: Option<&Path>,
 ) -> Result<PreparedExecCommand, AgentExecutionError> {
     if request.cmd.is_empty()
-        || request.cmd.len() > MAX_SHELL_SCRIPT_BYTES
         || request.cmd.as_bytes().contains(&0)
         || request.yield_time_ms == 0
         || request.yield_time_ms > MAX_WAIT_MS
         || request.timeout_ms == 0
     {
         return Err(AgentExecutionError::InvalidRequest(format!(
-            "command must contain 1 to {MAX_SHELL_SCRIPT_BYTES} bytes without NUL, yield_time must be between 1 and {MAX_WAIT_MS} ms and the timeout at least 1 ms"
+            "command must not be empty or contain NUL, yield_time must be between 1 and {MAX_WAIT_MS} ms and the timeout at least 1 ms"
         )));
     }
     let shell = request.shell.unwrap_or_else(default_platform_shell);

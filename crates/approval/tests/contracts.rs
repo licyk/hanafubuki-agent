@@ -70,6 +70,63 @@ fn patch_approval_preserves_every_path_past_the_former_limit() {
     ));
 }
 
+#[test]
+fn command_approval_preserves_a_script_and_argv_past_the_former_limits() {
+    let shell = || {
+        ApprovalAction::from_canonical_bytes(
+            ApprovalActionKind::ShellExecution,
+            ApprovalRiskClass::Critical,
+            ApprovalOrigin::Model,
+            "Run a long command".to_string(),
+            b"long-command",
+        )
+        .unwrap()
+    };
+    let long = PermissionActionDetails::Command {
+        program: "/bin/bash".to_string(),
+        argv: vec![
+            "/bin/bash".to_string(),
+            "-c".to_string(),
+            "x".repeat(100 * 1024),
+        ],
+        cwd: "/workspace".to_string(),
+    };
+    assert_eq!(
+        shell().with_details(long.clone()).unwrap().details.as_ref(),
+        Some(&long)
+    );
+    let many = PermissionActionDetails::Command {
+        program: "/bin/echo".to_string(),
+        argv: std::iter::once("/bin/echo".to_string())
+            .chain((0..200).map(|index| format!("arg-{index}")))
+            .collect(),
+        cwd: "/workspace".to_string(),
+    };
+    assert!(shell().with_details(many).is_ok());
+    for invalid in [
+        PermissionActionDetails::Command {
+            program: String::new(),
+            argv: vec!["echo".to_string()],
+            cwd: "/workspace".to_string(),
+        },
+        PermissionActionDetails::Command {
+            program: "/bin/echo".to_string(),
+            argv: Vec::new(),
+            cwd: "/workspace".to_string(),
+        },
+        PermissionActionDetails::Command {
+            program: "/bin/echo".to_string(),
+            argv: vec!["echo".to_string(), "bad\0arg".to_string()],
+            cwd: "/workspace".to_string(),
+        },
+    ] {
+        assert!(matches!(
+            shell().with_details(invalid),
+            Err(ApprovalError::InvalidAction(_))
+        ));
+    }
+}
+
 #[tokio::test]
 async fn manual_allow_issues_one_exact_user_authorization() {
     let service = ApprovalService::new(Arc::new(ManualApprovalClock::new(100)));

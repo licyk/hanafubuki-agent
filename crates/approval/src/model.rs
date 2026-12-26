@@ -250,16 +250,16 @@ impl PermissionActionDetails {
         let valid = |value: &str| {
             !value.is_empty() && value.len() <= MAX_PART_BYTES && !value.as_bytes().contains(&0)
         };
+        let present = |value: &str| !value.is_empty() && !value.as_bytes().contains(&0);
         match self {
             Self::Command { program, argv, cwd }
-                if !valid(program)
-                    || !valid(cwd)
+                if !present(program)
+                    || !present(cwd)
                     || argv.is_empty()
-                    || argv.len() > MAX_PARTS
-                    || argv.iter().any(|value| !valid(value)) =>
+                    || argv.iter().any(|value| !present(value)) =>
             {
                 Err(ApprovalError::InvalidAction(
-                    "command policy target is invalid or unbounded".to_string(),
+                    "command policy target is invalid".to_string(),
                 ))
             }
             Self::Paths { canonical_paths }

@@ -5,8 +5,7 @@ use std::path::PathBuf;
 use hanafubuki_agent_approval::{ApprovalOrigin, SandboxEscalation};
 use hanafubuki_agent_contracts::tools::arguments::{
     clamped_u64, nullable_bool, nullable_bool_or_default, nullable_bounded_string,
-    nullable_text_or_default, optional_clamped_usize, required_bounded_string, required_u64,
-    ArgumentNotes,
+    nullable_text_or_default, optional_clamped_usize, required_string, required_u64, ArgumentNotes,
 };
 use hanafubuki_agent_contracts::{object_arguments, ToolCallValidationError};
 use hanafubuki_agent_execution::{ExecCommandRequest, PlatformShell};
@@ -67,7 +66,7 @@ pub(crate) fn parse(
                 })
                 .transpose()?;
             ExecCall::ExecCommand(Box::new(ExecCommandRequest {
-                cmd: required_bounded_string(arguments, "cmd", 48 * 1024)?,
+                cmd: required_string(arguments, "cmd")?,
                 shell,
                 login: nullable_bool(arguments, "login")?,
                 tty: nullable_bool_or_default(arguments, "tty", false)?,

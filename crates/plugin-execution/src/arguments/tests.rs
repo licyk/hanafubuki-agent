@@ -202,6 +202,21 @@ fn only_cmd_is_required_by_the_exec_command_schema() {
     }
 }
 
+/// As in Codex, `cmd` has no length bound: neither the schema nor the
+/// parser caps it.
+#[test]
+fn an_unbounded_command_parses_like_codex() {
+    let (_, schema) = crate::specs::spec(ExecToolKind::ExecCommand);
+    assert!(schema["properties"]["cmd"].get("maxLength").is_none());
+    let cmd = format!("echo {}", "x".repeat(100 * 1024));
+    let (ExecCall::ExecCommand(request), _) =
+        parse(ExecToolKind::ExecCommand, &json!({ "cmd": cmd.clone() })).unwrap()
+    else {
+        panic!("exec_command parses to a command");
+    };
+    assert_eq!(request.cmd, cmd);
+}
+
 /// Only `cmd` is required, as in Codex: an omitted nullable field means the
 /// same as `null`, so a call naming nothing else parses to the defaults.
 #[test]

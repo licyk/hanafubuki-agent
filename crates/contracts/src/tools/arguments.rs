@@ -106,6 +106,19 @@ pub fn required_bounded_string(
         .ok_or(ToolCallValidationError::InvalidArgument(name))
 }
 
+pub fn required_string(
+    arguments: &Map<String, Value>,
+    name: &'static str,
+) -> Result<String, ToolCallValidationError> {
+    arguments
+        .get(name)
+        .ok_or(ToolCallValidationError::MissingArgument(name))?
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+        .map(str::to_owned)
+        .ok_or(ToolCallValidationError::InvalidArgument(name))
+}
+
 pub fn nullable_bounded_string(
     arguments: &Map<String, Value>,
     name: &'static str,

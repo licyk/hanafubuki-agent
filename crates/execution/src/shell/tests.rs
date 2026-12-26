@@ -87,3 +87,39 @@ fn a_shell_belongs_to_one_family_only() {
     assert!(!PlatformShell::Cmd.is_posix());
     assert!(!PlatformShell::Cmd.is_powershell());
 }
+
+#[test]
+fn a_script_past_the_former_limit_is_prepared_without_a_length_bound() {
+    use std::collections::BTreeMap;
+
+    use hanafubuki_agent_approval::ApprovalOrigin;
+    use hanafubuki_agent_sandbox::SandboxSettings;
+
+    let script = format!("echo {}", "x".repeat(100 * 1024));
+    let request = ExecCommandRequest {
+        cmd: script.clone(),
+        shell: None,
+        login: Some(false),
+        tty: false,
+        yield_time_ms: 10,
+        max_output_bytes: None,
+        timeout_ms: 1_000,
+        workdir: Some(std::env::current_dir().unwrap()),
+        shell_environment: Default::default(),
+        environment: BTreeMap::new(),
+        origin: ApprovalOrigin::Model,
+        sandbox: SandboxSettings::full_access(),
+        sandbox_escalation: None,
+    };
+    let prepared = prepare_exec_command(&request, None).unwrap();
+    let Some(PermissionActionDetails::Command { argv, .. }) = prepared.action().details() else {
+        panic!("shell action names its command");
+    };
+    assert!(argv.iter().any(|argument| argument.ends_with(&script)));
+    let mut empty = request;
+    empty.cmd.clear();
+    assert!(matches!(
+        prepare_exec_command(&empty, None),
+        Err(AgentExecutionError::InvalidRequest(_))
+    ));
+}

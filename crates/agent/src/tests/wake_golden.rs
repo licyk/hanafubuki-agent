@@ -203,6 +203,11 @@ fn without_reworded(mut request: Value) -> Value {
                 .as_object_mut()
                 .unwrap()
                 .remove("description");
+            // The pre-wake fixture predates the unbounded command schema.
+            tool["parameters"]["properties"]["cmd"]
+                .as_object_mut()
+                .unwrap()
+                .remove("maxLength");
         }
         if tool["name"] == "apply_patch" {
             // The current request goldens pin the Codex freeform grammar.

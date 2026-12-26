@@ -12,7 +12,7 @@ pub(crate) fn spec(kind: ExecToolKind) -> (&'static str, Value) {
             json!({
                 "type": "object",
                 "properties": {
-                    "cmd": { "type": "string", "minLength": 1, "maxLength": 49152 },
+                    "cmd": { "type": "string", "minLength": 1 },
                     "shell": {
                         "type": ["string", "null"],
                         "enum": ["posix", "bash", "sh", "power_shell", "pwsh", "powershell", "cmd", null],
