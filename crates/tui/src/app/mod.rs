@@ -197,9 +197,22 @@ impl App {
             }
             other => other,
         };
-        self.flush_incoming();
+        self.flush_incoming(tui);
         self.workspace.sidebar.note_event(&event);
-        let keep_running = match self.route_event(event) {
+        let keep_running = self.dispatch(tui, event);
+        self.sync_second(tui);
+        self.sync_sidebar_parent(tui);
+        self.resume_queued_input();
+        keep_running
+    }
+
+    /// Routes `event` to the conversation it belongs to and handles it.
+    fn dispatch<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+        event: AppEvent,
+    ) -> bool {
+        match self.route_event(event) {
             workspace::Route::Here(event) => self.handle_here(tui, event),
             workspace::Route::Parked(event) => self.handle_parked(tui, event),
             workspace::Route::Hidden(index, event) => self.handle_hidden(tui, index, event),
@@ -209,11 +222,7 @@ impl App {
                 true
             }
             workspace::Route::Dropped => true,
-        };
-        self.sync_second(tui);
-        self.sync_sidebar_parent(tui);
-        self.resume_queued_input();
-        keep_running
+        }
     }
 
     /// Handles `event` with the conversation the app's fields hold.

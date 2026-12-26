@@ -111,6 +111,63 @@ fn subagents_lists_them_and_shows_one_beside_its_parent() {
     assert_eq!(harness.app.bridge.session_id(), Some(parent));
 }
 
+/// A stream update of the parent conversation that the loop held back
+/// (`incoming`) belongs to the parent, even while the subagent preview is
+/// the conversation in the app's focused fields when it is flushed.
+#[test]
+fn parent_stream_rows_flushed_while_a_subagent_is_shown_stay_in_the_parent() {
+    let mut harness = Harness::start(vec![
+        spawn_and_wait("Count the files."),
+        assistant_events("Twelve files."),
+        assistant_events("There are twelve."),
+    ]);
+    let parent = harness.answered("Delegate the count.", "There are twelve.");
+    let [child] = harness.subagents_of(parent)[..] else {
+        panic!("one subagent");
+    };
+    harness.type_and_submit("/subagents");
+    harness.pump_until_screen_shows("Enter shows one in place of this conversation");
+    harness.key(KeyCode::Down);
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Subagent counter · from Delegate the count.");
+    assert_eq!(harness.app.bridge.session_id(), Some(child));
+    let tail = crate::history_cell::LiveCell::new(crate::history_cell::StreamTailCell::new(
+        crate::history_cell::StreamId::next(),
+    ));
+    harness
+        .app
+        .incoming
+        .push(crate::streaming::controller::StreamUpdate {
+            tail,
+            committed: vec![Box::new(crate::history_cell::new_info_event(
+                "parent stream row".to_string(),
+                None,
+            ))],
+            shown: None,
+            ended: false,
+        });
+    // The next event flushes what the loop held before it is routed.
+    assert!(harness.app.handle_event(&mut harness.tui, AppEvent::Redraw));
+    assert_eq!(harness.app.bridge.session_id(), Some(child));
+    assert!(
+        !harness.transcript().contains("parent stream row"),
+        "the parent stream row leaked into the subagent preview:\n{}",
+        harness.transcript()
+    );
+    harness.type_and_submit("/subagents");
+    harness.pump_until("the agent picker", |harness| {
+        harness.app.chat_widget.has_command_view("subagents")
+    });
+    harness.key(KeyCode::Enter);
+    harness.pump_until_screen_shows("Main conversation");
+    assert_eq!(harness.app.bridge.session_id(), Some(parent));
+    assert!(
+        harness.transcript().contains("parent stream row"),
+        "the row reached the parent conversation:\n{}",
+        harness.transcript()
+    );
+}
+
 #[test]
 fn a_subagents_approval_is_shown_in_the_parent_and_answered_on_the_subagent() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {

@@ -65,7 +65,7 @@ impl App {
                     continue;
                 }
                 Ok(event) => {
-                    self.flush_incoming();
+                    self.flush_incoming(tui);
                     if !self.handle_event(tui, event) {
                         return false;
                     }
@@ -74,7 +74,7 @@ impl App {
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => return false,
             }
-            self.flush_incoming();
+            self.flush_incoming(tui);
             if self.next_frame.is_some_and(|at| at <= Instant::now()) {
                 // A frame is due: the rows are applied and drawn now rather
                 // than waiting for an event that may be a while.
@@ -97,11 +97,16 @@ impl App {
     }
 
     /// Applies the stream updates the loop took off the queue but held back,
-    /// merged: their rows were committed before whatever the loop handles
-    /// next.
-    pub(super) fn flush_incoming(&mut self) {
+    /// merged, to the conversation each belongs to: their rows were
+    /// committed before whatever the loop handles next, and a stream of a
+    /// conversation that is not the one in the app's fields belongs to its
+    /// parked owner, not to what is focused.
+    pub(super) fn flush_incoming<B: Backend<Error = io::Error> + Write>(
+        &mut self,
+        tui: &mut Tui<B>,
+    ) {
         for update in self.incoming.take() {
-            self.apply_stream_update(update);
+            self.dispatch(tui, AppEvent::StreamUpdate(update));
         }
     }
 

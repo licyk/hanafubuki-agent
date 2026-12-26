@@ -243,6 +243,53 @@ fn hidden_side_chats_finish_in_their_own_transcript_and_restore_their_drafts() {
     assert_eq!(harness.app.active_sidebar_chat(), Some(temporary));
 }
 
+/// A stream update of the main conversation that the loop held back (`incoming`)
+/// belongs to the main conversation, even while the side conversation sits in
+/// the app's focused fields when it is flushed.
+#[test]
+fn main_stream_rows_flushed_while_a_side_chat_is_focused_stay_in_the_main_one() {
+    let mut harness = Harness::start(vec![assistant_events("Hi.")]);
+    let parent = harness.answered("Hello.", "Hi.");
+    harness.type_and_submit("/side");
+    harness.pump_until("the side conversation focused", |harness| {
+        harness.app.workspace.second_focused()
+    });
+    let side = harness.session();
+    assert_ne!(side, parent);
+    let tail = crate::history_cell::LiveCell::new(crate::history_cell::StreamTailCell::new(
+        crate::history_cell::StreamId::next(),
+    ));
+    harness
+        .app
+        .incoming
+        .push(crate::streaming::controller::StreamUpdate {
+            tail,
+            committed: vec![Box::new(crate::history_cell::new_info_event(
+                "main stream row".to_string(),
+                None,
+            ))],
+            shown: None,
+            ended: false,
+        });
+    // The next event flushes what the loop held before it is routed.
+    assert!(harness.app.handle_event(&mut harness.tui, AppEvent::Redraw));
+    assert_eq!(harness.app.bridge.session_id(), Some(side));
+    assert!(
+        !harness.transcript().contains("main stream row"),
+        "the main stream row leaked into the side conversation:\n{}",
+        harness.transcript()
+    );
+    harness.key_with(KeyCode::Char('/'), KeyModifiers::CONTROL);
+    harness.pump_until("the main conversation focused", |harness| {
+        !harness.app.workspace.second_focused()
+    });
+    assert!(
+        harness.transcript().contains("main stream row"),
+        "the row reached the main conversation:\n{}",
+        harness.transcript()
+    );
+}
+
 #[test]
 fn an_unavailable_side_command_keeps_its_literal_argument_in_the_parent() {
     let mut harness = Harness::start(Vec::new());
