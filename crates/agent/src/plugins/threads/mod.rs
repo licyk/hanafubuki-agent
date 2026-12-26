@@ -1,4 +1,4 @@
-//! Built-in task references and approved inter-session collaboration.
+//! Built-in task references and inter-session collaboration.
 mod approval;
 mod options;
 mod presenter;
@@ -21,9 +21,8 @@ use hanafubuki_agent_contracts::tools::arguments::{
 };
 use hanafubuki_agent_contracts::{
     object_arguments, verify_tool_approval, AgentActivityAction, AgentMemoryContextEffect,
-    AgentToolError, AgentToolHandler, ApprovalRuleRegistry, Register, ToolAvailability,
-    ToolDescriptor, ToolEffect, ToolFuture, ToolInvocation, ToolPlanContext, ToolPresenterRegistry,
-    ToolRegistry, ToolResult,
+    AgentToolError, AgentToolHandler, Register, ToolAvailability, ToolDescriptor, ToolEffect,
+    ToolFuture, ToolInvocation, ToolPlanContext, ToolPresenterRegistry, ToolRegistry, ToolResult,
 };
 use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolExposure, ToolName};
 use kardia_core::{Context, Inject, PluginDef, Service};
@@ -66,8 +65,6 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
                     descriptor: tool.descriptor()?,
                 }))?;
             }
-            ctx.get::<ApprovalRuleRegistry>()?
-                .register(Arc::new(approval::RequireConsent))?;
             ctx.get::<ToolPresenterRegistry>()?
                 .register(Arc::new(ThreadPresenter))?;
             ctx.provide_arc_as("threads", Arc::new(sessions))?;
@@ -79,8 +76,7 @@ pub(crate) fn threads_plugin(sessions: ThreadSessions) -> PluginDef {
     .inject(
         Inject::new()
             .with(ToolRegistry::NAME)
-            .with(ToolPresenterRegistry::NAME)
-            .with(ApprovalRuleRegistry::NAME),
+            .with(ToolPresenterRegistry::NAME),
     )
 }
 

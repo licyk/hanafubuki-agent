@@ -1,27 +1,8 @@
 use super::*;
 use hanafubuki_agent_approval::{ApprovalActionKind, ApprovalOrigin, ApprovalRiskClass};
-use hanafubuki_agent_contracts::{
-    AgentSessionOrigin, ApprovalRule, ApprovalRuleVerdict, ToolCallContext,
-};
+use hanafubuki_agent_contracts::ToolCallContext;
 use hanafubuki_agent_kernel::AgentThreadOrigin;
 use sha2::{Digest, Sha256};
-
-pub(super) struct RequireConsent;
-
-impl ApprovalRule for RequireConsent {
-    fn id(&self) -> &str {
-        "threads.write"
-    }
-
-    fn evaluate(
-        &self,
-        _: Option<AgentSessionOrigin>,
-        action: &ApprovalAction,
-    ) -> Option<ApprovalRuleVerdict> {
-        (action.kind == ApprovalActionKind::ThreadOperation)
-            .then_some(ApprovalRuleVerdict::RequireUser)
-    }
-}
 
 pub(super) fn origin(context: &ToolCallContext) -> Result<AgentThreadOrigin, AgentToolError> {
     let bytes = serde_json::to_vec(&(
