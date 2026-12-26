@@ -33,7 +33,7 @@ pub(super) fn on_reply(context: &mut CommandContext<'_>, reply: SessionReply) {
                 Some(name) => format!("Forked into a new session, \"{name}\""),
                 None => "Forked into a new session".to_string(),
             };
-            context.show_result(history_cell::new_info_event(message, None));
+            context.show_message(history_cell::new_info_event(message, None));
         }
         SessionReply::ForkChoice(name) => show_choice(context, name),
         _ => {}

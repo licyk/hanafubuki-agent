@@ -418,3 +418,20 @@ fn fork_asks_where_it_runs_when_a_worktree_can_be_made() {
         assert_eq!(sent(&events), [call(expected)]);
     }
 }
+
+/// Like `/effort`'s announcement, the fork's message reaches the
+/// conversation itself, not a report over the composer.
+#[test]
+fn a_forked_session_announces_itself_in_the_conversation() {
+    let (mut chat, events) = chat(false);
+    reply(
+        &mut chat,
+        SessionReply::Forked(Some("experiment".to_string())),
+    );
+    assert_eq!(
+        sent(&events),
+        [Sent::Cell(
+            "• Forked into a new session, \"experiment\"".to_string()
+        )]
+    );
+}
