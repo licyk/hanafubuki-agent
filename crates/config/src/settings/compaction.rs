@@ -134,29 +134,11 @@ impl Default for AgentHierarchicalCompactionSettings {
 }
 
 pub(crate) fn section() -> SettingsSection {
-    let under = |strategy: AgentCompactionStrategy, spec: SettingSpec| SettingSpec {
-        visible_if: Some(SettingCondition {
-            key: "compaction.strategy".into(),
-            equals: SettingValue::Text(strategy.as_str().into()),
-            one_of: Vec::new(),
-        }),
-        ..spec
-    };
-    let background = |spec| under(AgentCompactionStrategy::Background, spec);
-    let hierarchical = |spec| under(AgentCompactionStrategy::Hierarchical, spec);
-    let advanced = |spec: SettingSpec| SettingSpec {
-        advanced: true,
-        ..spec
-    };
     let percent = || integer(1, 100);
     let text = || SettingKind::Text {
         maximum_chars: None,
         nullable: true,
         secret: false,
-    };
-    let tools = || SettingKind::TextList {
-        maximum_items: None,
-        maximum_item_chars: None,
     };
     SettingsSection::new(
         COMPACTION,
@@ -218,23 +200,61 @@ pub(crate) fn section() -> SettingsSection {
                 SettingSpec::new("compaction.promptFile", "Summary prompt file", text()),
                 "UTF-8 file relative to the session workspace or absolute; its text takes precedence over the summary prompt",
             ),
-            background(described(
-                SettingSpec::new(
-                    "compaction.background.thresholdPercent",
-                    "Background threshold (%)",
-                    percent(),
-                ),
-                "The share of the window that starts a compaction in the background",
-            )),
-            background(described(
-                SettingSpec::new(
-                    "compaction.background.childSessions",
-                    "Child sessions too",
-                    SettingKind::Boolean,
-                ),
-                "Whether child sessions compact in the background too",
-            )),
-            hierarchical(described(
+        ]
+        .into_iter()
+        .chain(background_options())
+        .chain(hierarchical_options())
+        .collect(),
+    )
+}
+
+fn strategy_visible(strategy: AgentCompactionStrategy, spec: SettingSpec) -> SettingSpec {
+    SettingSpec {
+        visible_if: Some(SettingCondition {
+            key: "compaction.strategy".into(),
+            equals: SettingValue::Text(strategy.as_str().into()),
+            one_of: Vec::new(),
+        }),
+        ..spec
+    }
+}
+
+fn background_options() -> Vec<SettingSpec> {
+    let background = |spec| strategy_visible(AgentCompactionStrategy::Background, spec);
+    let percent = || integer(1, 100);
+    vec![
+        background(described(
+            SettingSpec::new(
+                "compaction.background.thresholdPercent",
+                "Background threshold (%)",
+                percent(),
+            ),
+            "The share of the window that starts a compaction in the background",
+        )),
+        background(described(
+            SettingSpec::new(
+                "compaction.background.childSessions",
+                "Child sessions too",
+                SettingKind::Boolean,
+            ),
+            "Whether child sessions compact in the background too",
+        )),
+    ]
+}
+
+fn hierarchical_options() -> Vec<SettingSpec> {
+    let hierarchical = |spec| strategy_visible(AgentCompactionStrategy::Hierarchical, spec);
+    let advanced = |spec: SettingSpec| SettingSpec {
+        advanced: true,
+        ..spec
+    };
+    let percent = || integer(1, 100);
+    let tools = || SettingKind::TextList {
+        maximum_items: None,
+        maximum_item_chars: None,
+    };
+    vec![
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.maxContextLimitPercent",
                     "Fold at (%)",
@@ -242,7 +262,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "Past this share of the window, the model is asked to fold its history at once",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.emergencyThresholdPercent",
                     "Emergency at (%)",
@@ -250,7 +270,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "Past this share of the window, oversized tool outputs are cut",
             )),
-            advanced(hierarchical(described(
+        advanced(hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.nudgeGrowthTokens",
                     "Nudge growth (tokens)",
@@ -258,7 +278,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The model is asked to fold only once a foldable stretch has grown by this many tokens",
             ))),
-            advanced(hierarchical(described(
+        advanced(hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.preserveRecentMessages",
                     "Recent messages kept",
@@ -266,7 +286,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The latest messages are kept out of folds",
             ))),
-            advanced(hierarchical(described(
+        advanced(hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.preserveRecentTokens",
                     "Recent tokens kept",
@@ -274,7 +294,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The latest tokens are kept out of folds",
             ))),
-            advanced(hierarchical(described(
+        advanced(hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.minCompressRangeChars",
                     "Smallest fold (characters)",
@@ -282,7 +302,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The smallest stretch of history worth folding, in characters",
             ))),
-            advanced(hierarchical(described(
+        advanced(hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.minSummaryLength",
                     "Shortest summary (characters)",
@@ -290,7 +310,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The shortest summary the model may write; at most the longest",
             ))),
-            advanced(hierarchical(described(
+        advanced(hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.maxSummaryLength",
                     "Longest summary (characters)",
@@ -298,7 +318,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The longest summary the model may write",
             ))),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.tiers",
                     "Tiers",
@@ -306,7 +326,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "Whether older summaries are distilled again, in tiers",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.protectedTools",
                     "Protected tools",
@@ -314,7 +334,7 @@ pub(crate) fn section() -> SettingsSection {
                 ).with_picker(crate::SettingPicker::AgentTools),
                 "Tools whose results are never folded",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.messageTimestamps",
                     "Message timestamps",
@@ -322,7 +342,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "Each message's tag shows the local time a request first showed it",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.absorb",
                     "Absorb",
@@ -330,7 +350,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "A large tool result asks the model to distil it",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.contentStore",
                     "Content store",
@@ -338,7 +358,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "A large tool result is replaced by a placeholder the model can retrieve",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.crush",
                     "Crush",
@@ -346,7 +366,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "JSON, code and logs in large tool results are folded before absorbing; only with absorb",
             )),
-            hierarchical(described(
+        hierarchical(described(
                 SettingSpec::new(
                     "compaction.hierarchical.rules",
                     "Rules",
@@ -354,8 +374,7 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "The model records lasting reminders shown in every request's instructions",
             )),
-        ],
-    )
+    ]
 }
 
 /// An integer from `minimum` to `maximum`, as far as a setting's bound
