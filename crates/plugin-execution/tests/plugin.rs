@@ -355,7 +355,7 @@ async fn a_command_takes_the_timeout_at_its_call_and_a_change_restarts_nothing()
     let progress = Arc::new(RecordingProgress::default());
     let invocation = || command("serve", ToolCallOrigin::Model, progress.clone());
     let first = mounted.run(invocation()).await;
-    assert_eq!(mounted.process.starts()[0].timeout_ms, Some(10 * MINUTE_MS));
+    assert_eq!(mounted.process.starts()[0].timeout_ms, Some(60 * MINUTE_MS));
     let tool = mounted.exec_command();
 
     mounted
@@ -385,7 +385,7 @@ async fn a_command_takes_the_timeout_at_its_call_and_a_change_restarts_nothing()
     let next = mounted.run(invocation()).await;
     let starts = mounted.process.starts();
     assert_eq!(starts.len(), 2, "nothing started again");
-    assert_eq!(starts[0].timeout_ms, Some(10 * MINUTE_MS));
+    assert_eq!(starts[0].timeout_ms, Some(60 * MINUTE_MS));
     assert_eq!(starts[1].timeout_ms, Some(90 * MINUTE_MS));
     assert_eq!(mounted.process.session_count(), 2, "the first still runs");
     assert_ne!(
@@ -455,7 +455,61 @@ async fn a_typed_command_takes_the_options_timeout() {
         .run(command("ls", ToolCallOrigin::User, progress))
         .await;
     assert_eq!(action.origin, ApprovalOrigin::User);
-    assert_eq!(mounted.process.starts()[0].timeout_ms, Some(2 * MINUTE_MS));
+    assert_eq!(mounted.process.starts()[0].timeout_ms, Some(60 * MINUTE_MS));
+    mounted.root.fiber().dispose().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn typed_commands_take_their_own_timeout_and_change_updates_in_place() {
+    let mounted = mount_with(json!({
+        "commandTimeoutMinutes": 25,
+        "userCommandTimeoutMinutes": 120,
+        "shell": "sh",
+    }))
+    .await;
+    let progress = || Arc::new(RecordingProgress::default()) as Arc<dyn AgentToolProgressSink>;
+
+    mounted.process.finish_on_start("typed\n", 0);
+    mounted
+        .run(command("ls", ToolCallOrigin::User, progress()))
+        .await;
+    mounted
+        .run(command("ls", ToolCallOrigin::Model, progress()))
+        .await;
+    mounted.process.finish_on_start("typed\n", 0);
+    let first_starts = mounted.process.starts();
+    assert_eq!(first_starts[0].timeout_ms, Some(120 * MINUTE_MS));
+    assert_eq!(first_starts[1].timeout_ms, Some(25 * MINUTE_MS));
+
+    #[cfg(unix)]
+    {
+        let shell_name = std::path::Path::new(&first_starts[1].command[0])
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .into_owned();
+        assert!(shell_name.contains("sh"), "{shell_name}");
+    }
+
+    mounted
+        .fiber
+        .update(json!({
+            "commandTimeoutMinutes": 2000,
+            "userCommandTimeoutMinutes": 3000,
+            "shell": "default",
+        }))
+        .unwrap()
+        .await
+        .unwrap();
+    mounted
+        .run(command("ls", ToolCallOrigin::User, progress()))
+        .await;
+    mounted
+        .run(command("ls", ToolCallOrigin::Model, progress()))
+        .await;
+    let starts = mounted.process.starts();
+    assert_eq!(starts[2].timeout_ms, Some(3_000 * MINUTE_MS));
+    assert_eq!(starts[3].timeout_ms, Some(2_000 * MINUTE_MS));
     mounted.root.fiber().dispose().await.unwrap();
 }
 

@@ -51,13 +51,17 @@ impl ExecToolKind {
 
 /// The services every execution tool shares: the executions, the workers
 /// that stream their output, the blocking boundary, and the command
-/// timeout the options set now, which a change of them replaces.
+/// timeouts the options set now, the default shell and the shell environment,
+/// which a change of them replaces.
 #[derive(Clone)]
 pub(crate) struct ExecServices {
     pub(crate) executions: AgentExecutionService,
     pub(crate) workers: BackgroundWorkerGroup,
     pub(crate) blocking: Arc<BlockingService>,
     pub(crate) command_timeout_ms: Arc<AtomicU64>,
+    pub(crate) user_command_timeout_ms: Arc<AtomicU64>,
+    pub(crate) default_shell:
+        Arc<parking_lot::RwLock<Option<hanafubuki_agent_execution::PlatformShell>>>,
     pub(crate) shell_environment:
         Arc<parking_lot::RwLock<hanafubuki_agent_execution::ShellEnvironment>>,
 }
@@ -189,17 +193,25 @@ impl AgentToolHandler for ExecTool {
 /// The call `invocation` makes, its command confined by the sandbox its
 /// turn froze. A turn without one (restored after a restart, which keeps no
 /// turn data) runs no command, rather than one unconfined. A command the
-/// person typed is the person's (`ApprovalOrigin::User`). Its timeout is
-/// the options' at the call: one set between its approval and its start
-/// fails the start's exact-approval check, and the model calls again.
+/// person typed is the person's (`ApprovalOrigin::User`) and takes the `!`
+/// timeout, while a model's takes the command timeout. Its timeout and
+/// default shell are read at the call: a change between its approval and its
+/// start fails the start's exact-approval check, and the model calls again.
 fn parse_call(
     kind: ExecToolKind,
     invocation: &ToolInvocation,
     services: &ExecServices,
 ) -> Result<(ExecCall, ArgumentNotes), AgentToolError> {
-    let command_timeout_ms = services.command_timeout_ms.load(Ordering::Relaxed);
+    let command_timeout_ms = if invocation.context.origin == ToolCallOrigin::User {
+        services.user_command_timeout_ms.load(Ordering::Relaxed)
+    } else {
+        services.command_timeout_ms.load(Ordering::Relaxed)
+    };
     let (mut call, notes) = parse(kind, &invocation.arguments, command_timeout_ms)?;
     if let ExecCall::ExecCommand(request) = &mut call {
+        if request.shell.is_none() {
+            request.shell = *services.default_shell.read();
+        }
         request.shell_environment = services.shell_environment.read().clone();
         request.shell_environment.context =
             Some(hanafubuki_agent_execution::ExecutionEnvironmentContext {

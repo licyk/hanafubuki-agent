@@ -2,6 +2,27 @@ use super::*;
 use std::collections::BTreeMap;
 
 #[test]
+fn command_timeouts_and_default_shell_have_the_declared_defaults() {
+    let options = ExecutionOptions::default();
+    assert_eq!(options.command_timeout_ms(), 60 * 60_000);
+    assert_eq!(options.user_command_timeout_ms(), 60 * 60_000);
+    assert_eq!(options.default_shell(), None);
+}
+
+#[test]
+fn command_timeouts_are_unbounded_above_and_shell_names_map_to_platform_shells() {
+    let options: ExecutionOptions = serde_json::from_value(serde_json::json!({
+        "commandTimeoutMinutes": 2_000,
+        "userCommandTimeoutMinutes": 3_000,
+        "shell": "sh",
+    }))
+    .unwrap();
+    assert_eq!(options.command_timeout_ms(), 2_000 * 60_000);
+    assert_eq!(options.user_command_timeout_ms(), 3_000 * 60_000);
+    assert_eq!(options.default_shell(), Some(PlatformShell::Sh));
+}
+
+#[test]
 fn environment_overrides_preserve_hidden_names_and_values() {
     let options: ExecutionOptions = serde_json::from_value(serde_json::json!({
         "environmentSet": [

@@ -6,7 +6,7 @@ use hanafubuki_agent_contracts::{
     ApprovalRuleRegistry, BlockingService, ContextRendererRegistry, PromptContributorRegistry,
     Register, ToolPresenterRegistry, ToolRegistry,
 };
-use hanafubuki_agent_execution::AgentExecutionService;
+use hanafubuki_agent_execution::{AgentExecutionService, PlatformShell};
 use hanafubuki_agent_foundation::background_worker::BackgroundWorkerGroup;
 use kardia_core::{Context, Disposer, Inject, PluginDef, Service};
 
@@ -40,6 +40,9 @@ pub fn execution_plugin(executions: AgentExecutionService) -> PluginDef {
             // Agent threads: a panicking monitor ends only itself.
             let workers = BackgroundWorkerGroup::contained();
             let command_timeout_ms = Arc::new(AtomicU64::new(options.command_timeout_ms()));
+            let user_command_timeout_ms =
+                Arc::new(AtomicU64::new(options.user_command_timeout_ms()));
+            let default_shell = Arc::new(parking_lot::RwLock::new(options.default_shell()));
             let shell_environment = Arc::new(parking_lot::RwLock::new(
                 options
                     .shell_environment()
@@ -51,14 +54,21 @@ pub fn execution_plugin(executions: AgentExecutionService) -> PluginDef {
                 workers: workers.clone(),
                 blocking: blocking.clone(),
                 command_timeout_ms: command_timeout_ms.clone(),
+                user_command_timeout_ms: user_command_timeout_ms.clone(),
+                default_shell: default_shell.clone(),
             };
             let updated = command_timeout_ms.clone();
+            let updated_user = user_command_timeout_ms.clone();
+            let updated_shell: Arc<parking_lot::RwLock<Option<PlatformShell>>> =
+                default_shell.clone();
             ctx.on_update(move |options: &ExecutionOptions| {
                 let Ok(environment) = options.shell_environment() else {
                     return false;
                 };
                 *shell_environment.write() = environment;
                 updated.store(options.command_timeout_ms(), Ordering::Relaxed);
+                updated_user.store(options.user_command_timeout_ms(), Ordering::Relaxed);
+                *updated_shell.write() = options.default_shell();
                 true
             })?;
             ctx.defer(

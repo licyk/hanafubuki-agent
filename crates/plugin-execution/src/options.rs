@@ -1,15 +1,17 @@
 //! The `execution` plugin's options (`[pluginOptions.execution]`): command
-//! timeout, environment selection and shell startup. The facade owns the
-//! settings schema and uses the timeout bounds and default declared here.
+//! timeouts, default shell, environment selection and shell startup. The
+//! facade owns the settings schema and uses the timeout minimum and defaults
+//! declared here.
 
-use hanafubuki_agent_execution::ShellEnvironment;
+use hanafubuki_agent_execution::{PlatformShell, ShellEnvironment};
 use hanafubuki_agent_foundation::environment_policy::{EnvironmentInherit, EnvironmentPolicy};
 use serde::Deserialize;
 
-/// The range of `commandTimeoutMinutes`: a minute to a day.
-pub const COMMAND_TIMEOUT_MINUTES_LIMITS: (u64, u64) = (1, 24 * 60);
-/// Ten minutes, the limit before it was an option.
-pub const DEFAULT_COMMAND_TIMEOUT_MINUTES: u64 = 10;
+pub const MIN_COMMAND_TIMEOUT_MINUTES: u64 = 1;
+pub const DEFAULT_COMMAND_TIMEOUT_MINUTES: u64 = 60;
+pub const DEFAULT_USER_COMMAND_TIMEOUT_MINUTES: u64 = 60;
+
+const DEFAULT_SHELL_OPTION: &str = "default";
 
 /// The configuration the row derives from the settings, which checked each
 /// value against the schema.
@@ -17,6 +19,8 @@ pub const DEFAULT_COMMAND_TIMEOUT_MINUTES: u64 = 10;
 #[serde(rename_all = "camelCase", default)]
 pub(crate) struct ExecutionOptions {
     command_timeout_minutes: u64,
+    user_command_timeout_minutes: u64,
+    shell: String,
     environment_inherit: EnvironmentInherit,
     environment_ignore_default_excludes: bool,
     environment_exclude: Vec<String>,
@@ -30,6 +34,8 @@ impl Default for ExecutionOptions {
     fn default() -> Self {
         Self {
             command_timeout_minutes: DEFAULT_COMMAND_TIMEOUT_MINUTES,
+            user_command_timeout_minutes: DEFAULT_USER_COMMAND_TIMEOUT_MINUTES,
+            shell: DEFAULT_SHELL_OPTION.to_string(),
             environment_inherit: EnvironmentInherit::All,
             environment_ignore_default_excludes: true,
             environment_exclude: Vec::new(),
@@ -73,9 +79,28 @@ impl ExecutionOptions {
         })
     }
 
-    /// The command timeout as a command's request carries it.
+    /// The model command's timeout as a command's request carries it.
     pub(crate) fn command_timeout_ms(&self) -> u64 {
         self.command_timeout_minutes.saturating_mul(60_000)
+    }
+
+    pub(crate) fn user_command_timeout_ms(&self) -> u64 {
+        self.user_command_timeout_minutes.saturating_mul(60_000)
+    }
+
+    /// The shell commands take when they name none; `None` leaves the
+    /// platform default to the execution layer.
+    pub(crate) fn default_shell(&self) -> Option<PlatformShell> {
+        match self.shell.as_str() {
+            "posix" => Some(PlatformShell::Posix),
+            "bash" => Some(PlatformShell::Bash),
+            "sh" => Some(PlatformShell::Sh),
+            "power_shell" => Some(PlatformShell::PowerShell),
+            "pwsh" => Some(PlatformShell::Pwsh),
+            "powershell" => Some(PlatformShell::WindowsPowerShell),
+            "cmd" => Some(PlatformShell::Cmd),
+            _ => None,
+        }
     }
 }
 

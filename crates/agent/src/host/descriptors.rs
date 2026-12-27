@@ -10,7 +10,8 @@ use hanafubuki_agent_config::{
     SettingPicker, SettingSpec, SettingValue,
 };
 use hanafubuki_agent_plugin_execution::{
-    COMMAND_TIMEOUT_MINUTES_LIMITS, DEFAULT_COMMAND_TIMEOUT_MINUTES,
+    DEFAULT_COMMAND_TIMEOUT_MINUTES, DEFAULT_USER_COMMAND_TIMEOUT_MINUTES,
+    MIN_COMMAND_TIMEOUT_MINUTES,
 };
 use serde::{Deserialize, Serialize};
 
@@ -63,22 +64,39 @@ pub(super) fn trajectory_option_schema() -> PluginOptionSchema {
 /// may not depend on the one that defines the schema, from the bounds and
 /// default the plugin decodes with.
 pub(super) fn execution_option_schema() -> PluginOptionSchema {
-    let (minimum, maximum) = COMMAND_TIMEOUT_MINUTES_LIMITS;
     PluginOptionSchema {
-        options: vec![SettingSpec {
-            summary: "How long a command may run before it is stopped (minutes)".to_string(),
-            default: Some(SettingValue::Integer(
-                DEFAULT_COMMAND_TIMEOUT_MINUTES as i64,
-            )),
-            ..SettingSpec::new(
-                "commandTimeoutMinutes",
-                "Command timeout",
-                SettingKind::Integer {
-                    minimum: Some(minimum as i64),
-                    maximum: Some(maximum as i64),
-                },
-            )
-        }]
+        options: vec![
+            SettingSpec {
+                summary: "How long a command the model runs may run before it is stopped (minutes)"
+                    .to_string(),
+                default: Some(SettingValue::Integer(
+                    DEFAULT_COMMAND_TIMEOUT_MINUTES as i64,
+                )),
+                ..SettingSpec::new(
+                    "commandTimeoutMinutes",
+                    "Command timeout",
+                    SettingKind::Integer {
+                        minimum: Some(MIN_COMMAND_TIMEOUT_MINUTES as i64),
+                        maximum: None,
+                    },
+                )
+            },
+            SettingSpec {
+                summary: "How long a ! command you type may run before it is stopped (minutes)"
+                    .to_string(),
+                default: Some(SettingValue::Integer(
+                    DEFAULT_USER_COMMAND_TIMEOUT_MINUTES as i64,
+                )),
+                ..SettingSpec::new(
+                    "userCommandTimeoutMinutes",
+                    "! command timeout",
+                    SettingKind::Integer {
+                        minimum: Some(MIN_COMMAND_TIMEOUT_MINUTES as i64),
+                        maximum: None,
+                    },
+                )
+            },
+        ]
         .into_iter()
         .chain(execution_environment_options())
         .collect(),
@@ -396,8 +414,32 @@ fn tunnel_options() -> Vec<SettingSpec> {
 
 fn execution_environment_options() -> Vec<SettingSpec> {
     use hanafubuki_agent_foundation::settings::SettingChoice;
-    let mut options = vec![SettingSpec {
-        summary: "unfiltered inherits every UTF-8 environment variable without filtering; explicit values and automatic additions still apply".into(),
+    let mut options = vec![
+        SettingSpec {
+            summary: "Shell for commands that do not name one; default uses posix off Windows and power_shell on Windows".into(),
+            default: Some(SettingValue::Text("default".into())),
+            ..SettingSpec::new(
+                "shell",
+                "Default shell",
+                SettingKind::Choice {
+                    values: [
+                        "default",
+                        "posix",
+                        "bash",
+                        "sh",
+                        "power_shell",
+                        "pwsh",
+                        "powershell",
+                        "cmd",
+                    ]
+                    .into_iter()
+                    .map(|value| SettingChoice::new(value, value))
+                    .collect(),
+                },
+            )
+        },
+        SettingSpec {
+            summary: "unfiltered inherits every UTF-8 environment variable without filtering; explicit values and automatic additions still apply".into(),
         default: Some(SettingValue::Text("all".into())),
         ..SettingSpec::new(
             "environmentInherit",
@@ -409,7 +451,8 @@ fn execution_environment_options() -> Vec<SettingSpec> {
                     .collect(),
             },
         )
-    }];
+        },
+    ];
     for (key, label, default) in [
         (
             "environmentIgnoreDefaultExcludes",

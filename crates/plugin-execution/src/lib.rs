@@ -16,5 +16,8 @@ mod prompt;
 mod specs;
 mod tool;
 
-pub use options::{COMMAND_TIMEOUT_MINUTES_LIMITS, DEFAULT_COMMAND_TIMEOUT_MINUTES};
+pub use options::{
+    DEFAULT_COMMAND_TIMEOUT_MINUTES, DEFAULT_USER_COMMAND_TIMEOUT_MINUTES,
+    MIN_COMMAND_TIMEOUT_MINUTES,
+};
 pub use plugin::execution_plugin;
