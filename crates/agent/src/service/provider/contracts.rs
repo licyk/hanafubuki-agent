@@ -113,7 +113,7 @@ pub(crate) struct ResolvedModelPolicy {
     pub input_capabilities: hanafubuki_agent_kernel::ModelInputCapabilityPolicy,
     pub context_window_tokens: Option<u64>,
     pub auto_compaction_enabled: bool,
-    pub auto_compact_threshold_percent: u8,
+    pub auto_compact_threshold_percent: Option<u8>,
     pub compaction_capability: hanafubuki_agent_kernel::ModelCompactionCapability,
     pub turn_budget: hanafubuki_agent_kernel::AgentTurnBudgetPolicy,
 }

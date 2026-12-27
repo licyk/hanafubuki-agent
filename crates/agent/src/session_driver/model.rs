@@ -263,8 +263,18 @@ impl AgentSessionDriver {
         self.discovery.request(Some(&resolved.definition.id));
         let policy = resolved.policy;
         let provider = resolved.definition;
-        let configured_facts =
-            configured_model_facts(&provider, policy.context_window_tokens, &model);
+        let compaction = self
+            .config
+            .settings()
+            .map_err(|error| error.to_string())?
+            .compaction;
+        let context_window_tokens = compaction
+            .context_window_tokens
+            .or(policy.context_window_tokens);
+        let auto_compact_threshold_percent = compaction
+            .threshold_percent
+            .or(policy.auto_compact_threshold_percent);
+        let configured_facts = configured_model_facts(&provider, context_window_tokens, &model);
         let model_info = AgentModelInfo::from_provider(
             model.clone(),
             provider.protocol,
@@ -296,7 +306,7 @@ impl AgentSessionDriver {
                         configured_facts,
                         input_capabilities: policy.input_capabilities,
                         auto_compaction_enabled: policy.auto_compaction_enabled,
-                        auto_compact_threshold_percent: policy.auto_compact_threshold_percent,
+                        auto_compact_threshold_percent,
                         compaction_capability: policy.compaction_capability,
                         turn_budget: policy.turn_budget,
                     },

@@ -166,6 +166,39 @@ impl AgentService {
         Ok(true)
     }
 
+    /// Updates the threshold a compacting session compacts at; unset falls
+    /// back to the built-in default when the status is calculated. Like
+    /// `set_session_compaction_strategy`, not a snapshot revision. Off the
+    /// async runtime only.
+    pub fn set_session_auto_compact_threshold(
+        &self,
+        session_id: AgentSessionId,
+        threshold_percent: Option<u8>,
+    ) -> Result<(), AgentError> {
+        let cell = self.session(session_id)?;
+        let mut guard = cell.lock_after_persistence_blocking()?;
+        let record = &mut *guard;
+        if record.settings.config.auto_compact_threshold_percent == threshold_percent {
+            return Ok(());
+        }
+        ensure_no_staged_commit(record)?;
+        if record
+            .runtime
+            .turn
+            .as_ref()
+            .is_some_and(|turn| !turn.phase.is_terminal())
+            || has_active_operation(record)
+        {
+            return Ok(());
+        }
+        let previous = record.rollback_state();
+        record.cancel_background_compaction();
+        record.settings.config.auto_compact_threshold_percent = threshold_percent;
+        let staged = StagedPersistence::commit(&cell, record, previous);
+        drop(guard);
+        self.persist_staged_blocking(staged)
+    }
+
     /// The session's capability scope.
     pub fn session_scope(
         &self,

@@ -104,7 +104,8 @@ pub struct AgentModelPolicySettings {
     pub input_capabilities: AgentInputCapabilitiesSettings,
     pub context_window_tokens: Option<u64>,
     pub auto_compaction_enabled: bool,
-    pub auto_compact_threshold_percent: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact_threshold_percent: Option<u8>,
     pub remote_compaction: AgentRemoteCompactionCapability,
     pub turn_budget: Option<AgentTurnBudgetSettings>,
 }
@@ -118,7 +119,7 @@ impl Default for AgentModelPolicySettings {
             input_capabilities: AgentInputCapabilitiesSettings::default(),
             context_window_tokens: None,
             auto_compaction_enabled: true,
-            auto_compact_threshold_percent: DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT,
+            auto_compact_threshold_percent: None,
             remote_compaction: AgentRemoteCompactionCapability::Disabled,
             turn_budget: None,
         }

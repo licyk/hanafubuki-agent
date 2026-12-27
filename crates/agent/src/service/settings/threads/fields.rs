@@ -193,6 +193,7 @@ fn conditional(mut field: SettingSpec, key: &str, equals: SettingValue) -> Setti
     field.visible_if = Some(SettingCondition {
         key: key.into(),
         equals,
+        one_of: Vec::new(),
     });
     field
 }

@@ -31,7 +31,8 @@ pub struct AgentSessionConfig {
     pub bytes_per_token_millis: Option<u64>,
     pub input_capabilities: hanafubuki_agent_model_api::ModelInputCapabilityPolicy,
     pub auto_compaction_enabled: bool,
-    pub auto_compact_threshold_percent: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_compact_threshold_percent: Option<u8>,
     pub compaction_capability: hanafubuki_agent_model_api::ModelCompactionCapability,
     pub sampling_retry_policy: AgentSamplingRetryPolicy,
     /// Where `context_window_tokens` came from; `None` while it is unknown.
@@ -227,7 +228,7 @@ pub struct AgentSessionModelConfigurationUpdate {
     pub configured_facts: super::AgentConfiguredModelFacts,
     pub input_capabilities: hanafubuki_agent_model_api::ModelInputCapabilityPolicy,
     pub auto_compaction_enabled: bool,
-    pub auto_compact_threshold_percent: u8,
+    pub auto_compact_threshold_percent: Option<u8>,
     pub compaction_capability: hanafubuki_agent_model_api::ModelCompactionCapability,
     pub turn_budget: AgentTurnBudgetPolicy,
 }

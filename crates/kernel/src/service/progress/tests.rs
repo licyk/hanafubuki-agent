@@ -195,7 +195,7 @@ fn a_report_on_a_runtime_that_has_shut_down_frees_the_consumer_slot() {
                 bytes_per_token_millis: None,
                 input_capabilities: Default::default(),
                 auto_compaction_enabled: true,
-                auto_compact_threshold_percent: 80,
+                auto_compact_threshold_percent: Some(80),
                 compaction_capability:
                     hanafubuki_agent_model_api::ModelCompactionCapability::LocalSummary,
                 sampling_retry_policy: crate::AgentSamplingRetryPolicy::default(),

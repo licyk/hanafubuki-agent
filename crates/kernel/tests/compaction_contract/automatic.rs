@@ -63,7 +63,7 @@ async fn auto_compaction_runs_mid_turn_only_before_followup_sampling() {
     );
     let mut config = config();
     config.context_window_tokens = Some(15_000);
-    config.auto_compact_threshold_percent = 67;
+    config.auto_compact_threshold_percent = Some(67);
     let session = service.create_session(config).unwrap();
 
     assert_eq!(
@@ -116,7 +116,7 @@ async fn auto_compaction_runs_once_at_sampling_admission_and_uses_new_history() 
     );
     let mut config = config();
     config.context_window_tokens = Some(15_000);
-    config.auto_compact_threshold_percent = 67;
+    config.auto_compact_threshold_percent = Some(67);
     let session = service.create_session(config).unwrap();
     service
         .start_turn(session.id, "first".to_string())
@@ -175,7 +175,7 @@ async fn a_pre_turn_compaction_keeps_the_turns_world_state_removal() {
     );
     let mut config = config();
     config.context_window_tokens = Some(15_000);
-    config.auto_compact_threshold_percent = 67;
+    config.auto_compact_threshold_percent = Some(67);
     let session = service.create_session(config).unwrap();
     let mut first = AgentTurnInput::from("first");
     first.world_state = hanafubuki_agent_kernel::AgentWorldStateSnapshot {
@@ -429,7 +429,7 @@ async fn automatic_compaction_that_does_not_reduce_context_fails_without_opening
     let service = AgentService::new(Arc::new(model), FakeTools::new([]).await.registries());
     let mut config = config();
     config.context_window_tokens = Some(100_000);
-    config.auto_compact_threshold_percent = 10;
+    config.auto_compact_threshold_percent = Some(10);
     let session = service.create_session(config).unwrap();
     service.start_turn(session.id, "first").await.unwrap();
     let before = test_session_view(&service, session.id).unwrap();
@@ -462,7 +462,7 @@ async fn auto_compaction_does_not_run_below_threshold_or_without_usage() {
     );
     let mut config = config();
     config.context_window_tokens = Some(10_000);
-    config.auto_compact_threshold_percent = 80;
+    config.auto_compact_threshold_percent = Some(80);
     let session = service.create_session(config).unwrap();
 
     // The first sampling has no prior usage; the second remains below policy.
@@ -836,7 +836,7 @@ async fn the_admission_estimate_counts_the_steps_memory_context() {
     let service = AgentService::new(Arc::new(model.clone()), tools.registries());
     let mut config = config();
     config.context_window_tokens = Some(20_000);
-    config.auto_compact_threshold_percent = 80;
+    config.auto_compact_threshold_percent = Some(80);
     let session = service.create_session(config).unwrap();
     service.start_turn(session.id, "first").await.unwrap();
 

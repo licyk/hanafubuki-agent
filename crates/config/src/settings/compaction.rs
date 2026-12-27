@@ -53,6 +53,10 @@ impl AgentCompactionStrategy {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AgentCompactionSettings {
     pub strategy: AgentCompactionStrategy,
+    #[serde(default)]
+    pub threshold_percent: Option<u8>,
+    #[serde(default)]
+    pub context_window_tokens: Option<u64>,
     pub prompt: Option<String>,
     pub prompt_file: Option<String>,
     pub background: AgentBackgroundCompactionSettings,
@@ -134,6 +138,7 @@ pub(crate) fn section() -> SettingsSection {
         visible_if: Some(SettingCondition {
             key: "compaction.strategy".into(),
             equals: SettingValue::Text(strategy.as_str().into()),
+            one_of: Vec::new(),
         }),
         ..spec
     };
@@ -172,6 +177,36 @@ pub(crate) fn section() -> SettingsSection {
                 ),
                 "What reduces a session's context",
             ),
+            SettingSpec {
+                default: Some(SettingValue::Null),
+                visible_if: Some(SettingCondition {
+                    key: "compaction.strategy".into(),
+                    equals: SettingValue::Text("standard".into()),
+                    one_of: vec![SettingValue::Text("background".into())],
+                }),
+                ..described(
+                    SettingSpec::new(
+                        "compaction.thresholdPercent",
+                        "Compaction threshold (%)",
+                        percent(),
+                    ),
+                    "Used by standard and background; unset uses modelPolicy.autoCompactThresholdPercent, or 80% when that is unset too; hierarchical uses its own thresholds",
+                )
+            },
+            SettingSpec {
+                default: Some(SettingValue::Null),
+                ..described(
+                    SettingSpec::new(
+                        "compaction.contextWindowTokens",
+                        "Context window (tokens)",
+                        SettingKind::Integer {
+                            minimum: Some(1),
+                            maximum: None,
+                        },
+                    ),
+                    "Overrides modelPolicy.contextWindowTokens when set; a per-model contextWindowTokens still wins",
+                )
+            },
             SettingSpec {
                 multiline: true,
                 ..described(

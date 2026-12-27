@@ -61,11 +61,19 @@ impl AgentSessionDriver {
             Default::default()
         };
         let protocol = model_api_protocol(provider.protocol);
+        let context_window_tokens = settings
+            .compaction
+            .context_window_tokens
+            .or(policy.context_window_tokens);
         let configured_facts = if model_configured {
-            configured_model_facts(&provider, policy.context_window_tokens, &policy.model)
+            configured_model_facts(&provider, context_window_tokens, &policy.model)
         } else {
             Default::default()
         };
+        let auto_compact_threshold_percent = settings
+            .compaction
+            .threshold_percent
+            .or(policy.auto_compact_threshold_percent);
         let compaction_capability = policy.compaction_capability;
         let turn_budget = policy.turn_budget;
         let config = AgentSessionConfig {
@@ -87,7 +95,7 @@ impl AgentSessionDriver {
             bytes_per_token_millis: None,
             input_capabilities: policy.input_capabilities,
             auto_compaction_enabled: policy.auto_compaction_enabled,
-            auto_compact_threshold_percent: policy.auto_compact_threshold_percent,
+            auto_compact_threshold_percent,
             compaction_capability: if model_configured {
                 compaction_capability
             } else {

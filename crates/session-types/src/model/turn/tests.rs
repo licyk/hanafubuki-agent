@@ -62,3 +62,21 @@ fn a_compaction_counts_the_installed_context_alone() {
     assert_eq!(usage.context_size_reported(), Some(240_000));
     assert_eq!(usage.calibrated_context_tokens(250_000), Some(250_000));
 }
+
+#[test]
+fn an_unset_threshold_falls_back_to_eighty_percent() {
+    let unset = AgentContextTokenStatus::calculate(80_000, Some(100_000), Some(10_000), true, None);
+    assert_eq!(unset.auto_compact_threshold_percent, Some(80));
+    assert_eq!(unset.proactive_compaction_token_limit, Some(80_000));
+    assert!(unset.token_limit_reached);
+
+    let custom =
+        AgentContextTokenStatus::calculate(70_000, Some(100_000), Some(10_000), true, Some(70));
+    assert_eq!(custom.auto_compact_threshold_percent, Some(70));
+    assert!(custom.token_limit_reached);
+
+    let disabled =
+        AgentContextTokenStatus::calculate(90_000, Some(100_000), Some(10_000), false, None);
+    assert_eq!(disabled.auto_compact_threshold_percent, None);
+    assert!(!disabled.token_limit_reached);
+}

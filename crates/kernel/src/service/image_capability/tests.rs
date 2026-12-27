@@ -159,7 +159,7 @@ fn config(image_input: ModelImageInputPolicy) -> AgentSessionConfig {
         bytes_per_token_millis: None,
         input_capabilities: ModelInputCapabilityPolicy { image_input },
         auto_compaction_enabled: true,
-        auto_compact_threshold_percent: 80,
+        auto_compact_threshold_percent: Some(80),
         compaction_capability: ModelCompactionCapability::LocalSummary,
         sampling_retry_policy: crate::AgentSamplingRetryPolicy::default(),
         context_window_source: None,
@@ -503,7 +503,7 @@ fn creation_and_model_selection_take_what_is_known_of_the_route() {
             configured_facts: Default::default(),
             input_capabilities: Default::default(),
             auto_compaction_enabled: true,
-            auto_compact_threshold_percent: 80,
+            auto_compact_threshold_percent: Some(80),
             compaction_capability: ModelCompactionCapability::LocalSummary,
             turn_budget: Default::default(),
         };

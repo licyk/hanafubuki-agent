@@ -81,7 +81,7 @@ async fn reported_usage_prevents_early_compaction_of_large_history_after_restart
     let session = service
         .create_session(AgentSessionConfig {
             context_window_tokens: Some(1_000_000),
-            auto_compact_threshold_percent: 80,
+            auto_compact_threshold_percent: Some(80),
             ..config()
         })
         .unwrap();

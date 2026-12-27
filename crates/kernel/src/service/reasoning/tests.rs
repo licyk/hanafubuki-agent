@@ -161,7 +161,7 @@ fn config(reasoning_effort: Option<&str>) -> AgentSessionConfig {
             image_input: ModelImageInputPolicy::Auto,
         },
         auto_compaction_enabled: true,
-        auto_compact_threshold_percent: 80,
+        auto_compact_threshold_percent: Some(80),
         compaction_capability: ModelCompactionCapability::LocalSummary,
         sampling_retry_policy: crate::AgentSamplingRetryPolicy::default(),
         context_window_source: None,

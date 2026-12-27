@@ -172,6 +172,7 @@ fn fields(registry: &AgentProviderRegistrySettings) -> Vec<SettingSpec> {
         visible_if: Some(SettingCondition {
             key: CUSTOM_BUDGET.into(),
             equals: SettingValue::Boolean(true),
+            one_of: Vec::new(),
         }),
         ..SettingSpec::new(
             format!("turnBudget.{key}"),

@@ -356,10 +356,12 @@ pub(in crate::service) fn normalize_session_config(config: &mut AgentSessionConf
     if config.context_window_tokens.is_none() {
         config.context_window_source = None;
     }
-    let threshold = config.auto_compact_threshold_percent.clamp(1, 100);
-    if threshold != config.auto_compact_threshold_percent {
-        config.auto_compact_threshold_percent = threshold;
-        repaired.push("auto compact threshold percent (clamped to 1..=100)");
+    if let Some(percent) = config.auto_compact_threshold_percent {
+        let threshold = percent.clamp(1, 100);
+        if threshold != percent {
+            config.auto_compact_threshold_percent = Some(threshold);
+            repaired.push("auto compact threshold percent (clamped to 1..=100)");
+        }
     }
     let retry = config.sampling_retry_policy;
     let initial_backoff_millis = retry.initial_backoff_millis.clamp(1, 60_000);
@@ -421,7 +423,10 @@ pub(in crate::service) fn validate_session_config(
             "context window tokens must be positive".to_string(),
         ));
     }
-    if !(1..=100).contains(&config.auto_compact_threshold_percent) {
+    if config
+        .auto_compact_threshold_percent
+        .is_some_and(|percent| !(1..=100).contains(&percent))
+    {
         return Err(AgentError::InvalidInput(
             "auto compact threshold percent must be between 1 and 100".to_string(),
         ));

@@ -296,6 +296,7 @@ pub struct AgentContextTokenStatus {
 /// The largest output assumed of a model whose own is unknown, as Hoshimi
 /// assumes (`context_window.py`).
 const FALLBACK_MAX_OUTPUT_TOKENS: u64 = 32_768;
+const DEFAULT_AUTO_COMPACT_THRESHOLD_PERCENT: u8 = 80;
 
 impl AgentContextTokenStatus {
     /// The status of `active_context_tokens` in a window of
@@ -306,14 +307,14 @@ impl AgentContextTokenStatus {
         full_context_window_limit: Option<u64>,
         max_output_tokens: Option<u64>,
         auto_compaction_enabled: bool,
-        auto_compact_threshold_percent: u8,
+        auto_compact_threshold_percent: Option<u8>,
     ) -> Self {
+        let percent =
+            auto_compact_threshold_percent.unwrap_or(DEFAULT_AUTO_COMPACT_THRESHOLD_PERCENT);
         let proactive_compaction_token_limit = auto_compaction_enabled
             .then_some(full_context_window_limit)
             .flatten()
-            .map(|window| {
-                proactive_limit(window, max_output_tokens, auto_compact_threshold_percent)
-            });
+            .map(|window| proactive_limit(window, max_output_tokens, percent));
         let base_window_tokens_remaining = [
             proactive_compaction_token_limit
                 .map(|limit| limit.saturating_sub(active_context_tokens)),
@@ -328,8 +329,7 @@ impl AgentContextTokenStatus {
                 || full_context_window_limit.is_some_and(|limit| active_context_tokens >= limit));
         Self {
             active_context_tokens,
-            auto_compact_threshold_percent: auto_compaction_enabled
-                .then_some(auto_compact_threshold_percent),
+            auto_compact_threshold_percent: auto_compaction_enabled.then_some(percent),
             proactive_compaction_token_limit,
             full_context_window_limit,
             base_window_tokens_remaining,

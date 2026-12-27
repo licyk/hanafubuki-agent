@@ -81,7 +81,7 @@ async fn live_hoshimi_reported_context_and_images_compact_at_threshold() {
             config
                 .mutate_providers(1, |registry| {
                     registry.model_policy.model = "DeepSeek-Flash".into();
-                    registry.model_policy.auto_compact_threshold_percent = 80;
+                    registry.model_policy.auto_compact_threshold_percent = Some(80);
                     Ok(())
                 })
                 .unwrap();

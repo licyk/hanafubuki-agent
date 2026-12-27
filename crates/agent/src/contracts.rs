@@ -183,14 +183,16 @@ pub(crate) fn session_compaction_strategy(
 pub(crate) fn warn_unreachable_background_threshold(
     strategy: hanafubuki_agent_kernel::AgentCompactionStrategy,
     settings: &hanafubuki_agent_config::AgentCompactionSettings,
-    auto_compact_threshold_percent: u8,
+    auto_compact_threshold_percent: Option<u8>,
 ) {
     let background = settings.background.threshold_percent;
+    let effective = auto_compact_threshold_percent
+        .unwrap_or(hanafubuki_agent_config::DEFAULT_AGENT_AUTO_COMPACT_THRESHOLD_PERCENT);
     if strategy == hanafubuki_agent_kernel::AgentCompactionStrategy::Background
-        && background >= auto_compact_threshold_percent
+        && background >= effective
     {
         log::warn!(
-            "compaction.background.thresholdPercent ({background}) is at or above the model policy's autoCompactThresholdPercent ({auto_compact_threshold_percent}): background compaction never starts"
+            "compaction.background.thresholdPercent ({background}) is at or above the effective compaction threshold ({effective}%): background compaction never starts"
         );
     }
 }

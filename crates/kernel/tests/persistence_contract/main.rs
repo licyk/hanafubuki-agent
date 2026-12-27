@@ -218,7 +218,7 @@ fn text_session_config() -> AgentSessionConfig {
             image_input: hanafubuki_agent_model_api::ModelImageInputPolicy::Disabled,
         },
         auto_compaction_enabled: true,
-        auto_compact_threshold_percent: 80,
+        auto_compact_threshold_percent: Some(80),
         compaction_capability: ModelCompactionCapability::LocalSummary,
         sampling_retry_policy: hanafubuki_agent_kernel::AgentSamplingRetryPolicy::default(),
         context_window_source: None,

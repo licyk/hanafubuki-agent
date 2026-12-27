@@ -313,7 +313,7 @@ async fn list_tools() -> FakeTools {
 fn background_config(capability: ModelCompactionCapability) -> AgentSessionConfig {
     AgentSessionConfig {
         context_window_tokens: Some(WINDOW),
-        auto_compact_threshold_percent: 80,
+        auto_compact_threshold_percent: Some(80),
         compaction_capability: capability,
         compaction_strategy: AgentCompactionStrategy::Background,
         ..config()

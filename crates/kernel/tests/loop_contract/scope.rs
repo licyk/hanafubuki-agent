@@ -668,7 +668,7 @@ async fn the_model_changes_during_a_turn() {
             configured_facts: AgentConfiguredModelFacts::default(),
             input_capabilities: Default::default(),
             auto_compaction_enabled: true,
-            auto_compact_threshold_percent: 80,
+            auto_compact_threshold_percent: Some(80),
             compaction_capability: ModelCompactionCapability::LocalSummary,
             turn_budget: Default::default(),
         };
@@ -782,7 +782,7 @@ async fn a_provider_switch_during_a_turn_waits_for_its_end() {
             configured_facts: AgentConfiguredModelFacts::default(),
             input_capabilities: Default::default(),
             auto_compaction_enabled: true,
-            auto_compact_threshold_percent: 80,
+            auto_compact_threshold_percent: Some(80),
             compaction_capability: ModelCompactionCapability::LocalSummary,
             turn_budget: Default::default(),
         };

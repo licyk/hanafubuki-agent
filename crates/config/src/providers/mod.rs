@@ -108,7 +108,10 @@ pub fn validate_agent_model_policy(policy: &AgentModelPolicySettings) -> Result<
     if policy.context_window_tokens == Some(0) {
         return Err("agentProviders.modelPolicy.contextWindowTokens must be positive".to_string());
     }
-    if !(1..=100).contains(&policy.auto_compact_threshold_percent) {
+    if policy
+        .auto_compact_threshold_percent
+        .is_some_and(|percent| !(1..=100).contains(&percent))
+    {
         return Err(
             "agentProviders.modelPolicy.autoCompactThresholdPercent must be between 1 and 100"
                 .to_string(),

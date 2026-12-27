@@ -12,7 +12,7 @@ fn responses_only_policy() -> AgentModelPolicySettings {
         input_capabilities: AgentInputCapabilitiesSettings::default(),
         context_window_tokens: Some(128_000),
         auto_compaction_enabled: true,
-        auto_compact_threshold_percent: 70,
+        auto_compact_threshold_percent: Some(70),
         remote_compaction: AgentRemoteCompactionCapability::ResponsesCompact,
         turn_budget: None,
     }
@@ -32,5 +32,5 @@ fn the_policy_is_resolved_unchanged_for_the_kernel_to_narrow() {
     );
     assert_eq!(resolved.context_window_tokens, Some(128_000));
     assert!(resolved.auto_compaction_enabled);
-    assert_eq!(resolved.auto_compact_threshold_percent, 70);
+    assert_eq!(resolved.auto_compact_threshold_percent, Some(70));
 }

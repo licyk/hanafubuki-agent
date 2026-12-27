@@ -26,7 +26,7 @@ async fn restart_repairs_a_turn_whose_items_were_all_compacted() {
     );
     let mut settings = config();
     settings.context_window_tokens = Some(15_000);
-    settings.auto_compact_threshold_percent = 67;
+    settings.auto_compact_threshold_percent = Some(67);
     let session = service.create_session(settings).unwrap();
     let running = tokio::spawn({
         let service = service.clone();
@@ -90,7 +90,8 @@ async fn restart_repairs_a_turn_whose_items_were_all_compacted() {
 fn token_status_percentage_is_saturating_and_boundary_exact() {
     use hanafubuki_agent_kernel::AgentContextTokenStatus;
     // The share saturates, and the room for a reply still comes off it.
-    let maximum = AgentContextTokenStatus::calculate(u64::MAX, Some(u64::MAX), None, true, 100);
+    let maximum =
+        AgentContextTokenStatus::calculate(u64::MAX, Some(u64::MAX), None, true, Some(100));
     assert_eq!(
         maximum.proactive_compaction_token_limit,
         Some(u64::MAX - 32_768)
@@ -98,21 +99,21 @@ fn token_status_percentage_is_saturating_and_boundary_exact() {
     assert_eq!(maximum.base_window_tokens_remaining, Some(0));
     assert!(maximum.token_limit_reached);
 
-    let boundary = AgentContextTokenStatus::calculate(80_000, Some(100_000), None, true, 80);
+    let boundary = AgentContextTokenStatus::calculate(80_000, Some(100_000), None, true, Some(80));
     assert_eq!(boundary.proactive_compaction_token_limit, Some(80_000));
     assert_eq!(boundary.base_window_tokens_remaining, Some(0));
     assert!(boundary.token_limit_reached);
     assert!(
-        !AgentContextTokenStatus::calculate(79_999, Some(100_000), None, true, 80)
+        !AgentContextTokenStatus::calculate(79_999, Some(100_000), None, true, Some(80))
             .token_limit_reached
     );
 
-    let disabled = AgentContextTokenStatus::calculate(100, Some(100), None, false, 80);
+    let disabled = AgentContextTokenStatus::calculate(100, Some(100), None, false, Some(80));
     assert_eq!(disabled.auto_compact_threshold_percent, None);
     assert_eq!(disabled.proactive_compaction_token_limit, None);
     assert!(!disabled.token_limit_reached);
 
-    let unknown_window = AgentContextTokenStatus::calculate(100, None, None, true, 80);
+    let unknown_window = AgentContextTokenStatus::calculate(100, None, None, true, Some(80));
     assert_eq!(unknown_window.proactive_compaction_token_limit, None);
     assert_eq!(unknown_window.base_window_tokens_remaining, None);
     assert!(!unknown_window.token_limit_reached);
@@ -124,13 +125,13 @@ fn token_status_percentage_is_saturating_and_boundary_exact() {
 /// and never more than half the window.
 #[test]
 fn the_proactive_limit_leaves_room_for_a_reply() {
-    let limit = |window, max_output, percent| {
+    let limit = |window, max_output, percent: u8| {
         hanafubuki_agent_kernel::AgentContextTokenStatus::calculate(
             0,
             Some(window),
             max_output,
             true,
-            percent,
+            Some(percent),
         )
         .proactive_compaction_token_limit
         .unwrap()

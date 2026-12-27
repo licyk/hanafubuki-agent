@@ -99,7 +99,11 @@ pub(super) fn holds(
     condition: Option<&SettingCondition>,
     value_of: impl Fn(&str) -> Option<SettingValue>,
 ) -> bool {
-    condition.is_none_or(|condition| value_of(&condition.key).as_ref() == Some(&condition.equals))
+    condition.is_none_or(|condition| {
+        value_of(&condition.key)
+            .as_ref()
+            .is_some_and(|value| condition.matches(value))
+    })
 }
 
 /// A URL's credentials hidden (`http://***@proxy:8080`); other text as it is.

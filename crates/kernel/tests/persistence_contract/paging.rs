@@ -21,7 +21,7 @@ fn opening_a_completed_session_reads_only_runtime_and_the_requested_transcript_p
                 bytes_per_token_millis: None,
                 input_capabilities: Default::default(),
                 auto_compaction_enabled: true,
-                auto_compact_threshold_percent: 80,
+                auto_compact_threshold_percent: Some(80),
                 compaction_capability: ModelCompactionCapability::LocalSummary,
                 sampling_retry_policy: hanafubuki_agent_kernel::AgentSamplingRetryPolicy::default(),
                 context_window_source: None,

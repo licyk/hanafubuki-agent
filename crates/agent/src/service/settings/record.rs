@@ -90,7 +90,15 @@ pub(super) fn merged<R: DeserializeOwned>(
         // Only commit what the user reviewed. A hidden field can still
         // have an invalid draft from a different connection mode.
         if !spec.visible_in(fields, |gate| {
-            values.get(&gate.key).or_else(|| at(&record, &gate.key)) == Some(&gate.equals.to_json())
+            values
+                .get(&gate.key)
+                .or_else(|| at(&record, &gate.key))
+                .and_then(|value| {
+                    serde_json::from_value::<hanafubuki_agent_config::SettingValue>(value.clone())
+                        .ok()
+                })
+                .as_ref()
+                .is_some_and(|value| gate.matches(value))
         }) {
             continue;
         }

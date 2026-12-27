@@ -392,6 +392,7 @@ fn an_add_starts_from_its_defaults() {
         visible_if: Some(SettingCondition {
             key: "enabled".into(),
             equals: SettingValue::Boolean(true),
+            one_of: Vec::new(),
         }),
         default: Some(SettingValue::Text("stdio".into())),
         ..SettingSpec::new(
@@ -409,6 +410,7 @@ fn an_add_starts_from_its_defaults() {
         visible_if: Some(SettingCondition {
             key: "transport.type".into(),
             equals: SettingValue::Text("stdio".into()),
+            one_of: Vec::new(),
         }),
         ..SettingSpec::new(
             "transport.program",

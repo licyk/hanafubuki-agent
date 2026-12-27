@@ -477,10 +477,12 @@ async fn an_add_starts_from_the_values_it_writes() {
     let mcp = collection(&catalog, "mcp");
     let record = &mcp.records[0];
     for spec in &mcp.record {
-        let shown = spec
-            .visible_if
-            .as_ref()
-            .is_none_or(|condition| record.values.get(&condition.key) == Some(&condition.equals));
+        let shown = spec.visible_if.as_ref().is_none_or(|condition| {
+            record
+                .values
+                .get(&condition.key)
+                .is_some_and(|value| condition.matches(value))
+        });
         if spec.key == "transport.program" || !shown {
             continue;
         }

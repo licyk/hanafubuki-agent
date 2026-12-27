@@ -230,7 +230,9 @@ impl FormPage {
             .collection(catalog)
             .map_or(&[][..], |c| c.record.as_slice());
         spec.visible_in(fields, |gate| {
-            self.value(catalog, &gate.key).as_ref() == Some(&gate.equals)
+            self.value(catalog, &gate.key)
+                .as_ref()
+                .is_some_and(|value| gate.matches(value))
         })
     }
 

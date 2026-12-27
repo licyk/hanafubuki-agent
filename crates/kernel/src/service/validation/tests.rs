@@ -247,7 +247,7 @@ fn skills_read_output_and_context_round_trip_as_a_valid_persisted_group() {
         bytes_per_token_millis: None,
         input_capabilities: Default::default(),
         auto_compaction_enabled: true,
-        auto_compact_threshold_percent: 80,
+        auto_compact_threshold_percent: Some(80),
         compaction_capability: hanafubuki_agent_model_api::ModelCompactionCapability::LocalSummary,
         sampling_retry_policy: AgentSamplingRetryPolicy::default(),
         context_window_source: None,
@@ -398,7 +398,7 @@ fn responses_only_config(
         bytes_per_token_millis: None,
         input_capabilities: Default::default(),
         auto_compaction_enabled: true,
-        auto_compact_threshold_percent: 70,
+        auto_compact_threshold_percent: Some(70),
         compaction_capability:
             hanafubuki_agent_model_api::ModelCompactionCapability::ResponsesCompact,
         sampling_retry_policy: AgentSamplingRetryPolicy::default(),
@@ -444,7 +444,11 @@ fn only_a_responses_session_keeps_remote_compaction_and_every_one_its_effort() {
         );
         assert_eq!(config.context_window_tokens, Some(128_000), "{protocol:?}");
         assert!(config.auto_compaction_enabled, "{protocol:?}");
-        assert_eq!(config.auto_compact_threshold_percent, 70, "{protocol:?}");
+        assert_eq!(
+            config.auto_compact_threshold_percent,
+            Some(70),
+            "{protocol:?}"
+        );
         validate_session_config(&config, crate::FIRST_BATCH_HARD_LIMITS).unwrap();
     }
 

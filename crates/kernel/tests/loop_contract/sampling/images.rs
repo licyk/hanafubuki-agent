@@ -98,7 +98,7 @@ async fn large_view_image_output_does_not_trigger_compaction_from_base64_size() 
     );
     let mut session_config = config();
     session_config.context_window_tokens = Some(1_250_000);
-    session_config.auto_compact_threshold_percent = 80;
+    session_config.auto_compact_threshold_percent = Some(80);
     let session = service.create_session(session_config).unwrap();
 
     let outcome = service

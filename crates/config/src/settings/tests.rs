@@ -1,5 +1,6 @@
 use super::*;
 use crate::sections::LayerRead;
+use crate::{SettingKind, SettingValue};
 
 fn patch(value: serde_json::Value) -> Result<AgentSettingsPatch, serde_json::Error> {
     serde_json::from_value(value)
@@ -163,6 +164,110 @@ fn a_compaction_patch_replaces_the_table_once_it_holds() {
     assert!(
         patch(serde_json::json!({"compaction": {"strategy": "standard", "extra": 1}})).is_err()
     );
+}
+
+#[test]
+fn compaction_threshold_and_window_default_to_none_and_fall_back_alone() {
+    let defaults = AgentSettings::default().compaction;
+    assert_eq!(defaults.threshold_percent, None);
+    assert_eq!(defaults.context_window_tokens, None);
+
+    let below = AgentCompactionSettings {
+        threshold_percent: Some(75),
+        context_window_tokens: Some(128_000),
+        ..AgentCompactionSettings::default()
+    };
+    let below_settings = AgentSettings {
+        compaction: below,
+        ..AgentSettings::default()
+    };
+    let object = serde_json::json!({
+        "compaction": { "thresholdPercent": 70, "contextWindowTokens": 200_000 }
+    });
+    let mut read = LayerRead::default();
+    let settings = decode_settings(
+        object.as_object().unwrap(),
+        &below_settings,
+        "config.toml",
+        &mut read,
+    );
+    assert_eq!(settings.compaction.threshold_percent, Some(70));
+    assert_eq!(settings.compaction.context_window_tokens, Some(200_000));
+    assert!(read.repairs.is_empty(), "{:?}", read.repairs);
+
+    for bad in [
+        serde_json::json!({"thresholdPercent": 0}),
+        serde_json::json!({"thresholdPercent": 101}),
+        serde_json::json!({"contextWindowTokens": 0}),
+    ] {
+        let mut read = LayerRead::default();
+        let doc = serde_json::json!({"compaction": bad})
+            .as_object()
+            .unwrap()
+            .clone();
+        let settings = decode_settings(&doc, &below_settings, "config.toml", &mut read);
+        assert_eq!(settings.compaction.threshold_percent, Some(75), "{bad}");
+        assert_eq!(
+            settings.compaction.context_window_tokens,
+            Some(128_000),
+            "{bad}"
+        );
+        assert_eq!(read.repairs.len(), 1, "{bad}: {:?}", read.repairs);
+    }
+
+    let section = super::compaction::section();
+    let threshold = section
+        .settings
+        .iter()
+        .find(|spec| spec.key == "compaction.thresholdPercent")
+        .unwrap();
+    assert_eq!(threshold.default, Some(SettingValue::Null));
+    let window = section
+        .settings
+        .iter()
+        .find(|spec| spec.key == "compaction.contextWindowTokens")
+        .unwrap();
+    assert_eq!(window.default, Some(SettingValue::Null));
+    assert_eq!(
+        window.kind,
+        SettingKind::Integer {
+            minimum: Some(1),
+            maximum: None
+        }
+    );
+
+    for (strategy, visible) in [
+        ("standard", true),
+        ("background", true),
+        ("hierarchical", false),
+    ] {
+        let values = std::collections::BTreeMap::from([(
+            "compaction.strategy".to_string(),
+            SettingValue::Text(strategy.into()),
+        )]);
+        assert_eq!(
+            threshold.visible_in(&section.settings, |gate| {
+                values.get(&gate.key).is_some_and(|v| gate.matches(v))
+            }),
+            visible,
+            "{strategy}"
+        );
+    }
+}
+
+#[test]
+fn model_policy_threshold_is_optional_and_bounded_when_set() {
+    let mut policy = hanafubuki_agent_settings_types::AgentModelPolicySettings::default();
+    assert_eq!(policy.auto_compact_threshold_percent, None);
+    assert!(crate::validate_agent_model_policy(&policy).is_ok());
+    for percent in [Some(1), Some(100), None] {
+        policy.auto_compact_threshold_percent = percent;
+        assert!(crate::validate_agent_model_policy(&policy).is_ok());
+    }
+    for percent in [Some(0), Some(101)] {
+        policy.auto_compact_threshold_percent = percent;
+        assert!(crate::validate_agent_model_policy(&policy).is_err());
+    }
 }
 
 #[test]

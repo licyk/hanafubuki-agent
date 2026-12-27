@@ -261,4 +261,12 @@ pub enum SettingApply {
 pub struct SettingCondition {
     pub key: String,
     pub equals: SettingValue,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub one_of: Vec<SettingValue>,
+}
+
+impl SettingCondition {
+    pub fn matches(&self, value: &SettingValue) -> bool {
+        value == &self.equals || self.one_of.contains(value)
+    }
 }

@@ -61,6 +61,7 @@ fn fields() -> Vec<SettingSpec> {
         Some(SettingCondition {
             key: "transport.type".into(),
             equals: SettingValue::Text(transport.into()),
+            one_of: Vec::new(),
         })
     };
     let timeout = |key: &str, label: &str| SettingSpec {

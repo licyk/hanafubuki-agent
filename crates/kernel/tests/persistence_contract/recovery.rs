@@ -21,7 +21,7 @@ async fn request_retry_exhaustion_reason_survives_durable_runtime_reload() {
             bytes_per_token_millis: None,
             input_capabilities: Default::default(),
             auto_compaction_enabled: true,
-            auto_compact_threshold_percent: 80,
+            auto_compact_threshold_percent: Some(80),
             compaction_capability: ModelCompactionCapability::LocalSummary,
             sampling_retry_policy: hanafubuki_agent_kernel::AgentSamplingRetryPolicy::default(),
             context_window_source: None,
@@ -519,7 +519,7 @@ fn a_quarantined_session_does_not_stop_the_others_and_keeps_its_stored_state() {
 #[test]
 fn recovery_re_normalizes_a_config_an_older_rule_allowed() {
     let (store, session_id) = store_with_corrupted_session(|runtime| {
-        runtime.config.auto_compact_threshold_percent = 0;
+        runtime.config.auto_compact_threshold_percent = Some(0);
         runtime.config.context_window_tokens = Some(0);
         runtime.config.sampling_retry_policy = hanafubuki_agent_kernel::AgentSamplingRetryPolicy {
             maximum_retries: 50,
@@ -543,7 +543,7 @@ fn recovery_re_normalizes_a_config_an_older_rule_allowed() {
 #[test]
 fn recovery_still_quarantines_what_it_cannot_repair() {
     let (store, _) = store_with_corrupted_session(|runtime| {
-        runtime.config.auto_compact_threshold_percent = 0;
+        runtime.config.auto_compact_threshold_percent = Some(0);
         runtime.config.provider_id = String::new();
     });
     let service = AgentService::without_default_model_with_history_store(
@@ -625,7 +625,7 @@ async fn the_context_window_is_resolved_at_creation_and_model_selection_and_reco
                 configured_facts: Default::default(),
                 input_capabilities: Default::default(),
                 auto_compaction_enabled: true,
-                auto_compact_threshold_percent: 80,
+                auto_compact_threshold_percent: Some(80),
                 compaction_capability: ModelCompactionCapability::LocalSummary,
                 turn_budget: Default::default(),
             },

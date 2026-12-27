@@ -480,13 +480,17 @@ impl AgentSessionDriver {
             snapshot.ephemeral,
             snapshot.parent_session_id.is_some(),
         );
-        let auto_compact_threshold_percent = resolved.policy.auto_compact_threshold_percent;
+        let auto_compact_threshold_percent = settings
+            .compaction
+            .threshold_percent
+            .or(resolved.policy.auto_compact_threshold_percent);
+        let context_window_tokens = settings
+            .compaction
+            .context_window_tokens
+            .or(resolved.policy.context_window_tokens);
         let protocol = model_api_protocol(resolved.definition.protocol);
-        let configured_facts = configured_model_facts(
-            &resolved.definition,
-            resolved.policy.context_window_tokens,
-            &snapshot.model,
-        );
+        let configured_facts =
+            configured_model_facts(&resolved.definition, context_window_tokens, &snapshot.model);
         if protocol != snapshot.provider_protocol {
             return Err(format!(
                 "Agent Provider {} protocol changed; select a model explicitly before continuing",
@@ -507,6 +511,10 @@ impl AgentSessionDriver {
                     resolved.policy.compaction_capability,
                     configured_facts,
                     session_id,
+                )?;
+                core.set_session_auto_compact_threshold(
+                    session_id,
+                    auto_compact_threshold_percent,
                 )?;
                 core.set_session_turn_budget_policy(session_id, resolved.policy.turn_budget)?;
                 let changed = core.set_session_compaction_strategy(session_id, strategy)?;
