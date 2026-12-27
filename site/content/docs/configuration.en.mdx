@@ -112,11 +112,11 @@ A nonempty file takes precedence. An empty or unreadable file produces a log war
 
 A session's context grows with every turn; `compaction.strategy` decides how it is kept within the model's window. Each session takes the strategy at its next turn.
 
-| Strategy         | What reduces the context                                                                                                                                                                                                                                |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `"standard"`     | The default. Once the context uses `autoCompactThresholdPercent` of the window, the earlier conversation becomes a summary, before a turn or during one ([The context window and compaction](/docs/providers-models#compaction))                        |
-| `"background"`   | The same summary, started earlier (`compaction.background.thresholdPercent`, 65% by default) and written in the background while the session goes on; it is installed before the next request. The session waits only when the context has no room left |
-| `"hierarchical"` | The model folds stretches of its history into summaries it writes, and can open them again; the stored history is never changed. The standard compaction runs only once nothing is left to fold                                                         |
+| Strategy         | What reduces the context                                                                                                                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `"standard"`     | The default. Once the context uses the foreground threshold (`compaction.thresholdPercent` or `autoCompactThresholdPercent`, else 80%) of the window, the earlier conversation becomes a summary, before a turn or during one ([The context window and compaction](/docs/providers-models#compaction)) |
+| `"background"`   | The same summary, started earlier (`compaction.background.thresholdPercent`, 65% by default) and written in the background while the session goes on; it is installed before the next request. The session waits only when the context has no room left                                                |
+| `"hierarchical"` | The model folds stretches of its history into summaries it writes, and can open them again; the stored history is never changed. The standard compaction runs only once nothing is left to fold                                                                                                        |
 
 ```sh
 hanafubuki-agent config set compaction.strategy hierarchical
