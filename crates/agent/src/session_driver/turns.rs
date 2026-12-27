@@ -2,11 +2,13 @@
 
 use std::sync::Arc;
 
-use hanafubuki_agent_contracts::TurnExtensions;
+use hanafubuki_agent_config::SettingValue;
+use hanafubuki_agent_contracts::{TurnExtensions, UserCommandTimeout};
 use hanafubuki_agent_kernel::{
     AgentError, AgentEventSink, AgentPermissionMode, AgentSessionId, AgentTurnInput,
     AgentTurnOrigin, AgentTurnOutcome, AgentWakePolicy,
 };
+use hanafubuki_agent_plugin_execution::DEFAULT_USER_COMMAND_TIMEOUT_MINUTES;
 
 use super::{admission_cancellation, hierarchical_compression, AgentSessionDriver};
 use hanafubuki_agent_contracts::{TurnAdmissionRequest, TurnWake};
@@ -29,6 +31,15 @@ impl AgentSessionDriver {
             percent: settings.compaction.background.threshold_percent,
         };
         let hierarchical = hierarchical_compression(&settings.compaction.hierarchical);
+        let user_command_timeout_minutes = settings
+            .plugin_options
+            .resolve("execution", &crate::host::execution_option_schema())
+            .value("userCommandTimeoutMinutes")
+            .and_then(|value| match value {
+                SettingValue::Integer(minutes) => u64::try_from(*minutes).ok(),
+                _ => None,
+            })
+            .unwrap_or(DEFAULT_USER_COMMAND_TIMEOUT_MINUTES);
         let sandbox = self.sandbox_settings(session_id, settings)?;
         let workspace = hanafubuki_agent_contracts::TurnWorkspace {
             roots: self.workspace_roots_async(session_id).await?.into_vec(),
@@ -69,6 +80,9 @@ impl AgentSessionDriver {
         turn.insert(Arc::new(sandbox));
         turn.insert(Arc::new(background));
         turn.insert(Arc::new(hierarchical));
+        turn.insert(Arc::new(UserCommandTimeout(
+            std::time::Duration::from_secs(user_command_timeout_minutes.saturating_mul(60)),
+        )));
         let on = mode != AgentSessionMode::Plan
             && self.core.snapshot(session_id)?.wake_policy == AgentWakePolicy::On;
         turn.insert(Arc::new(TurnWake { on }));

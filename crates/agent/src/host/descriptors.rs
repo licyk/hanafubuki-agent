@@ -63,7 +63,7 @@ pub(super) fn trajectory_option_schema() -> PluginOptionSchema {
 /// The `execution` row's options. Built here, since the plugin's crate
 /// may not depend on the one that defines the schema, from the bounds and
 /// default the plugin decodes with.
-pub(super) fn execution_option_schema() -> PluginOptionSchema {
+pub(crate) fn execution_option_schema() -> PluginOptionSchema {
     PluginOptionSchema {
         options: vec![
             SettingSpec {

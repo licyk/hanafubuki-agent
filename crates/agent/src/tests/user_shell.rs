@@ -672,3 +672,65 @@ async fn resume_standalone_shell_turns_with_either_exit_status() {
     shutdown_service(restarted).await;
     let _ = std::fs::remove_dir_all(&paths.app_data_dir);
 }
+
+/// A `!` command's outer call timeout follows `userCommandTimeoutMinutes`,
+/// not the turn's `toolIdleTimeoutSeconds` (a short sleep crossing the 1 s
+/// tool idle timeout still runs to exit).
+#[tokio::test(flavor = "multi_thread")]
+async fn a_typed_command_is_not_cut_short_by_the_tool_idle_timeout() {
+    let server = FakeServer::start(Vec::new()).await;
+    let (service, paths, config) =
+        super::tools::service_with_config("user-shell-own-timeout", |_, config| {
+            configure_test_provider(config, &server.base_url, None);
+        });
+    config
+        .mutate_providers(1, |registry| {
+            registry.model_policy.turn_budget = Some(
+                serde_json::from_value(serde_json::json!({
+                    "maximumPendingInputItems": 64,
+                    "modelStreamIdleTimeoutSeconds": 120,
+                    "toolIdleTimeoutSeconds": 1,
+                    "approvalTimeoutSeconds": 900,
+                }))
+                .unwrap(),
+            );
+            Ok(())
+        })
+        .unwrap();
+    service
+        .write_setting_values(crate::SettingsWrite {
+            changes: vec![crate::SettingChange {
+                key: "pluginOptions.execution.userCommandTimeoutMinutes".to_string(),
+                op: crate::SettingWriteOp::Set(serde_json::json!(5)),
+            }],
+        })
+        .await
+        .unwrap();
+    let session = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    let sleep = if cfg!(windows) {
+        "Start-Sleep -Milliseconds 2500"
+    } else {
+        "sleep 2.5"
+    };
+
+    let (_, _, end) = run(&service, session.id, sleep).await;
+    assert!(matches!(end, AgentEventKind::TurnCompleted { .. }));
+    let items = transcript(&service, session.id);
+    assert!(
+        matches!(
+            items
+                .iter()
+                .find(|item| matches!(item, ConversationItem::UserShellCommand { .. })),
+            Some(ConversationItem::UserShellCommand {
+                exit_code: Some(0),
+                ..
+            })
+        ),
+        "{items:#?}"
+    );
+    shutdown_service(service).await;
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}

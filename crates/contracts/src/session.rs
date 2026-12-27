@@ -65,3 +65,9 @@ pub struct TurnWake {
 pub struct PlanReasoningEffort(
     pub hanafubuki_agent_foundation::agent_settings::ModelReasoningEffort,
 );
+
+/// How long a `!` command's process may run (not including shutdown grace).
+/// Set by the host from its command-timeout option at turn admission; when
+/// absent, a `!` command's tool call uses the turn's tool idle timeout.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UserCommandTimeout(pub std::time::Duration);

@@ -145,10 +145,12 @@ impl AgentService {
                 log::warn!("could not persist memory exclusion: {error}");
             }
         }
-        let timeout = match handler.descriptor().timeout {
-            Some(timeout) => timeout,
-            None => self.turn_budget_policy(identity)?.tool_idle_timeout(),
-        };
+        let timeout = self.tool_call_timeout(
+            identity,
+            handler.descriptor(),
+            &invocation.turn,
+            invocation.context.origin,
+        )?;
         let invoked = tokio::time::timeout(
             timeout,
             binding.guard_async(ExtensionPoint::ToolInvoke, |handler| {
@@ -175,6 +177,29 @@ impl AgentService {
             Ok(result) => Ok(handler_output(result)),
             Err(error) => handler_failure(error, &cancellation),
         }
+    }
+
+    fn tool_call_timeout(
+        &self,
+        identity: TurnIdentity,
+        descriptor: &hanafubuki_agent_contracts::ToolDescriptor,
+        turn: &hanafubuki_agent_contracts::TurnExtensions,
+        origin: hanafubuki_agent_contracts::ToolCallOrigin,
+    ) -> Result<std::time::Duration, AgentError> {
+        if let (hanafubuki_agent_contracts::ToolCallOrigin::User, Some(command_timeout)) = (
+            origin,
+            turn.get::<hanafubuki_agent_contracts::UserCommandTimeout>(),
+        ) {
+            // Let the command's own timeout stop the process and report its
+            // exit before the outer wrapper gives up on the call.
+            return Ok(command_timeout
+                .0
+                .saturating_add(std::time::Duration::from_secs(30)));
+        }
+        Ok(match descriptor.timeout {
+            Some(timeout) => timeout,
+            None => self.turn_budget_policy(identity)?.tool_idle_timeout(),
+        })
     }
 }
 
