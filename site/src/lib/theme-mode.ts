@@ -1,16 +1,8 @@
-/**
- * The three theme modes the site cycles through.
- *
- * `system` comes first because it is the default: `RootProvider` hands
- * `next-themes` a `defaultTheme` of `system`, so an untouched visit follows the
- * operating system. Keeping it in the cycle is what lets a visitor get back to
- * that state after choosing light or dark.
- */
-export const THEME_MODES = ["system", "light", "dark"] as const;
+export const THEME_MODES = ["dark", "system", "light"] as const;
 
 export type ThemeMode = (typeof THEME_MODES)[number];
 
-export const DEFAULT_THEME_MODE: ThemeMode = "system";
+export const DEFAULT_THEME_MODE: ThemeMode = "dark";
 
 export function isThemeMode(value: unknown): value is ThemeMode {
   return typeof value === "string" && (THEME_MODES as readonly string[]).includes(value);

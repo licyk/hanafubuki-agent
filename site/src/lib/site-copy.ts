@@ -66,6 +66,8 @@ const zhCN = {
     installation: "下载与安装",
     quickStart: "快速开始",
     scroll: "向下探索",
+    pause: "暂停动画",
+    play: "播放动画",
     back: "回到开头",
     sections: "章节导航",
     chapters: {
@@ -194,6 +196,8 @@ const en = {
     installation: "Download",
     quickStart: "Quick start",
     scroll: "Scroll to explore",
+    pause: "Pause motion",
+    play: "Play motion",
     back: "Back to the start",
     sections: "Chapters",
     chapters: {

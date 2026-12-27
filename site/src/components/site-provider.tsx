@@ -2,6 +2,7 @@ import { i18nProvider } from "fumadocs-ui/i18n";
 import { RootProvider } from "fumadocs-ui/provider/tanstack";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { DEFAULT_THEME_MODE } from "@/lib/theme-mode";
 import SearchDialog from "@/components/search";
 import { SiteLink } from "@/components/site-link";
 import {
@@ -34,6 +35,7 @@ export function SiteProvider({ children }: { children: ReactNode }) {
 
   return (
     <RootProvider
+      theme={{ defaultTheme: DEFAULT_THEME_MODE }}
       components={{ Link: SiteLink }}
       i18n={{ ...provider, locale, onLocaleChange: changeLocale }}
       search={{ SearchDialog }}

@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 
 import CommandBlock from "@/components/command-block";
 import { SiteHeader } from "@/components/site-header";
-import { CraneDrawing, PaperCrane } from "@/components/tour/crane";
 import { useDocumentMetadata } from "@/lib/document-metadata";
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { CARGO_INSTALL, POWERSHELL_INSTALL, SHELL_INSTALL, SOURCE_INSTALL } from "@/lib/install";
@@ -53,10 +52,6 @@ function DownloadPage() {
       <SiteHeader />
       <main className="download-page">
         <header className="download-header">
-          <CraneDrawing />
-          <div className="download-crane" aria-hidden="true">
-            <PaperCrane />
-          </div>
           <span className="download-eyebrow">Hanafubuki Agent</span>
           <h1>{text.heading}</h1>
           <p>{text.description}</p>

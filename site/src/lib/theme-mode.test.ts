@@ -10,11 +10,11 @@ import {
 
 describe("theme modes", () => {
   it("offers follow-system alongside light and dark", () => {
-    expect(THEME_MODES).toEqual(["system", "light", "dark"]);
+    expect(THEME_MODES).toEqual(["dark", "system", "light"]);
   });
 
-  it("defaults to following the system", () => {
-    expect(DEFAULT_THEME_MODE).toBe("system");
+  it("opens in dark mode by default", () => {
+    expect(DEFAULT_THEME_MODE).toBe("dark");
     expect(THEME_MODES[0]).toBe(DEFAULT_THEME_MODE);
   });
 
@@ -50,7 +50,7 @@ describe("nextThemeMode", () => {
       visited.push(mode);
     }
 
-    expect(visited).toEqual(["system", "light", "dark", "system"]);
+    expect(visited).toEqual(["dark", "system", "light", "dark"]);
   });
 
   it("reaches follow-system from every other mode", () => {
@@ -59,7 +59,7 @@ describe("nextThemeMode", () => {
   });
 
   it("treats an unknown or unread value as the default", () => {
-    expect(nextThemeMode(undefined)).toBe("light");
-    expect(nextThemeMode("sepia")).toBe("light");
+    expect(nextThemeMode(undefined)).toBe("system");
+    expect(nextThemeMode("sepia")).toBe("system");
   });
 });

@@ -1,0 +1,85 @@
+.cosmos,
+.tour::after {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.cosmos {
+  mask-image: linear-gradient(90deg, #0008, #0009 40%, black 58%);
+}
+.light .cosmos {
+  filter: invert(1) hue-rotate(180deg);
+}
+.tour::after {
+  content: "";
+  background: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' width='180' height='180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' filter='url(%23grain)' d='M0 0h180v180H0z'/%3E%3C/svg%3E");
+  opacity: 0.065;
+}
+.motion-switch {
+  position: fixed;
+  right: var(--page-edge);
+  bottom: clamp(1.25rem, 5svh, 3.5rem);
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: 2.55rem;
+  height: 2.55rem;
+  border: 1px solid var(--page-line);
+  border-radius: 50%;
+  background: var(--page-surface);
+}
+@media (any-hover: hover) {
+  .motion-switch:hover {
+    color: var(--page-accent);
+    border-color: currentColor;
+  }
+}
+@media (max-width: 640px), (orientation: portrait) {
+  .cosmos {
+    mask-image: linear-gradient(black 32%, #0007 52%);
+  }
+  .motion-switch {
+    width: 2.1rem;
+    height: 2.1rem;
+    bottom: 1.35rem;
+    right: 0.4rem;
+  }
+  #install .chapter-copy {
+    background: linear-gradient(transparent, var(--paper) 22%);
+  }
+  .home-footer {
+    gap: 0.7rem;
+    max-width: calc(100% - 2.4rem);
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-switch {
+    display: none;
+  }
+}
+.warp-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+  z-index: 100;
+  background: radial-gradient(ellipse at center, #20103d, #050510 65%);
+}
+.tour::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 42% 52% at 75% 48%, #7220ab25, transparent);
+}
+@media (min-width: 641px) and (orientation: landscape) {
+  #install .chapter-copy {
+    grid-column: 1/-1;
+    width: min(100%, 46rem);
+    margin-inline: auto;
+  }
+}

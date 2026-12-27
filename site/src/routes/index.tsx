@@ -1,19 +1,28 @@
 import { createFileRoute } from "@tanstack/react-router";
 import Link from "fumadocs-core/link";
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, Download } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  ArrowUpRight,
+  Download,
+  Scan,
+  SquareTerminal,
+  Network,
+  History,
+  Blocks,
+} from "lucide-react";
 
 import PlatformInstall from "@/components/platform-install";
 import { SiteHeader } from "@/components/site-header";
 import {
   AgentsScene,
   IntegrateScene,
-  Landing,
-  Opening,
   SessionsScene,
   TerminalScene,
 } from "@/components/tour/scenes";
-import { Sky } from "@/components/tour/sky";
-import { useFlight } from "@/components/tour/use-flight";
+import { Space } from "@/components/tour/space";
+import { useJourney } from "@/components/tour/use-journey";
 import { useDocumentMetadata } from "@/lib/document-metadata";
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { getSiteCopy, useSiteCopy } from "@/lib/site-copy";
@@ -28,9 +37,10 @@ export const Route = createFileRoute("/")({
   component: Home,
 });
 
+const markers = [Scan, SquareTerminal, Network, History, Blocks, Download];
 function Home() {
   const copy = useSiteCopy().home;
-  const { tour, current } = useFlight();
+  const { tour, current, position } = useJourney();
   const { terminal, agents, sessions, integrate } = copy;
   useDocumentMetadata(copy);
 
@@ -72,23 +82,30 @@ function Home() {
     <div className="paged home">
       <SiteHeader chapter={chapters[current]} />
       <main className="tour" ref={tour}>
-        <Sky />
+        <Space position={position} />
         <nav className="chapter-nav" aria-label={copy.sections}>
-          {chapters.map((id, i) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              aria-label={copy.chapters[id]}
-              aria-current={i === current ? "step" : undefined}
-            >
-              <span>{copy.chapters[id]}</span>
-            </a>
-          ))}
+          {chapters.map((id, i) => {
+            const Icon = markers[i];
+            return (
+              <a
+                key={id}
+                href={`#${id}`}
+                aria-label={copy.chapters[id]}
+                aria-current={i === current ? "step" : undefined}
+              >
+                <Icon size={19} strokeWidth={1.5} aria-hidden="true" />
+                <small aria-hidden="true">0{i + 1}</small>
+                <span>{copy.chapters[id]}</span>
+              </a>
+            );
+          })}
         </nav>
 
         <section className="chapter" id="overview" aria-labelledby="home-title">
           <div className="chapter-copy">
-            <div className="eyebrow">Open source · Built with Rust</div>
+            <div className="eyebrow">
+              Open source <i /> Built with Rust
+            </div>
             <h1 id="home-title">
               Hanafubuki <em>Agent</em>
             </h1>
@@ -104,9 +121,7 @@ function Home() {
               </a>
             </div>
           </div>
-          <div className="chapter-art" aria-hidden="true">
-            <Opening />
-          </div>
+
           <a className="explore page-interactive" href="#terminal">
             <ArrowDown className="explore-arrow" aria-hidden="true" />
             {copy.scroll}
@@ -119,7 +134,7 @@ function Home() {
             <section className="chapter" key={id} id={id} aria-labelledby={`${id}-title`}>
               <div className="chapter-copy">
                 <div className="eyebrow">
-                  0{index + 1} / {copy.chapters[id]}
+                  0{index + 2} / {copy.chapters[id]}
                 </div>
                 <h2 id={`${id}-title`}>
                   {text.title[0]} <em>{text.title[1]}</em>
@@ -134,7 +149,7 @@ function Home() {
                   ))}
                 </div>
               </div>
-              <div className="chapter-art" aria-hidden="true">
+              <div className="instrument" aria-hidden="true">
                 {scene}
               </div>
             </section>
@@ -143,7 +158,7 @@ function Home() {
 
         <section className="chapter" id="install" aria-labelledby="install-title">
           <div className="chapter-copy">
-            <div className="eyebrow">Hanafubuki Agent</div>
+            <div className="eyebrow">06 / {copy.chapters.install}</div>
             <h2 id="install-title">{copy.install.title}</h2>
             <PlatformInstall />
             <div className="home-actions">
@@ -156,9 +171,7 @@ function Home() {
               </Link>
             </div>
           </div>
-          <div className="chapter-art" aria-hidden="true">
-            <Landing />
-          </div>
+
           <footer className="home-footer">
             <p suppressHydrationWarning>© {new Date().getFullYear()} licyk · GPL-3.0-only</p>
             <a href="#overview" className="page-interactive">

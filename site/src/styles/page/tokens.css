@@ -8,40 +8,40 @@
 }
 
 .paged {
-  --paper: #faf7f0;
-  --page-ink: #202222;
-  --page-muted: #505452;
-  --page-accent: #ce3927;
-  --page-accent-strong: #ad291b;
+  --paper: #f7f6ff;
+  --page-ink: #141224;
+  --page-muted: #524f68;
+  --page-accent: #af1675;
+  --page-accent-strong: #8e125d;
   --page-on-accent: #fff;
-  --page-line: rgb(58 48 33 / 19%);
-  --page-surface: rgb(255 254 250 / 75%);
-  --page-surface-strong: #fffdf8;
-  --page-serif: "Newsreader Variable", Georgia, "Songti SC", "STSong", serif;
+  --page-line: rgb(65 55 96 / 19%);
+  --page-surface: rgb(255 255 255 / 75%);
+  --page-surface-strong: #ffffff;
+  --page-display: "Space Grotesk Variable", system-ui, sans-serif;
   --page-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --page-edge: max(5vw, (100% - 98rem) / 2);
+  --page-edge: max(3.6vw, (100% - 108rem) / 2);
   --nav-height: clamp(4.75rem, 10vh, 6.25rem);
-  --page-shadow: 0 1.25rem 4rem -1.5rem rgb(57 33 21 / 17%);
+  --page-shadow: 0 1.25rem 4rem -1.5rem rgb(51 30 88 / 17%);
   position: relative;
   isolation: isolate;
   min-height: 100svh;
   overflow-x: clip;
   background: var(--paper);
   color: var(--page-ink);
-  font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: "Space Grotesk Variable", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 .dark .paged {
-  --paper: #17191e;
-  --page-ink: #fff6e5;
-  --page-muted: #c8c4bd;
-  --page-accent: #ff7156;
-  --page-accent-strong: #ff947b;
-  --page-on-accent: #27150e;
-  --page-line: rgb(247 228 207 / 23%);
-  --page-surface: rgb(41 42 46 / 85%);
-  --page-surface-strong: #26272c;
+  --paper: #06060c;
+  --page-ink: #faf9ff;
+  --page-muted: #c4c2d3;
+  --page-accent: #ff64bd;
+  --page-accent-strong: #ff96d5;
+  --page-on-accent: #190719;
+  --page-line: rgb(214 206 255 / 18%);
+  --page-surface: rgb(19 18 35 / 88%);
+  --page-surface-strong: #131220;
   --page-shadow: 0 1.25rem 4rem -1.5rem rgb(0 0 0 / 55%);
 }
 

@@ -1,5 +1,6 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 
+import { WarpOverlay } from "@/components/warp-overlay";
 import { SiteProvider } from "@/components/site-provider";
 import { DEFAULT_LOCALE } from "@/lib/i18n";
 import { SITE_NAME } from "@/lib/layout.shared";
@@ -47,6 +48,7 @@ function RootComponent() {
       <body className="flex min-h-screen flex-col">
         <SiteProvider>
           <Outlet />
+          <WarpOverlay />
         </SiteProvider>
         <Scripts />
       </body>

@@ -1,13 +1,13 @@
 @import "tailwindcss";
 @import "fumadocs-ui/css/neutral.css";
 @import "fumadocs-ui/css/preset.css";
-@import "@fontsource-variable/newsreader/wght.css";
-@import "@fontsource-variable/newsreader/wght-italic.css";
+@import "@fontsource-variable/space-grotesk/wght.css";
+
 @import "./page/tokens.css";
 @import "./page/section.css";
 @import "./page/motion.css";
 @import "./home.css";
-@import "./flight.css";
+@import "./space.css";
 @import "./scenes.css";
 @import "./download.css";
 @import "./controls.css";

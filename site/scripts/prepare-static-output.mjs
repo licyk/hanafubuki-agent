@@ -22,6 +22,6 @@ await Promise.all(requiredFiles.map((file) => access(join(publicDirectory, file)
 
 await copyFile(join(publicDirectory, "_shell.html"), join(publicDirectory, "404.html"));
 await copyFile(
-  fileURLToPath(import.meta.resolve("@fontsource-variable/newsreader/LICENSE")),
-  join(publicDirectory, "newsreader-license.txt"),
+  fileURLToPath(import.meta.resolve("@fontsource-variable/space-grotesk/LICENSE")),
+  join(publicDirectory, "space-grotesk-license.txt"),
 );

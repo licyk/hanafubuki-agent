@@ -30,7 +30,7 @@
   margin-block: 0.8rem;
   overflow: hidden;
   border: 1px solid var(--page-line);
-  border-radius: 0.9rem;
+  border-radius: 0.5rem;
   background: var(--page-surface-strong);
 }
 
@@ -70,7 +70,7 @@
 
 .download {
   background:
-    radial-gradient(ellipse 40rem 30rem at 80% 14rem, rgb(248 112 71 / 13%), transparent),
+    radial-gradient(ellipse 40rem 30rem at 80% 14rem, rgb(167 70 245 / 13%), transparent),
     var(--paper);
 }
 
@@ -82,23 +82,13 @@
 
 .download-header {
   position: relative;
-  padding-right: 27%;
-  margin-bottom: 2.5rem;
-}
 
-.download-crane {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  width: 24%;
-  translate: 0 -50%;
-  rotate: -8deg;
-  animation: glide 5s ease-in-out infinite;
+  margin-bottom: 2.5rem;
 }
 
 .download-header h1 {
   margin-block: 1.4rem 1rem;
-  font: 520 clamp(2.25rem, 6vw, 5rem) / 1 var(--page-serif);
+  font: 650 clamp(2.25rem, 6vw, 5rem) / 1 var(--page-display);
   letter-spacing: -0.045em;
 }
 
@@ -127,7 +117,7 @@
 .download-nav a {
   padding: 0.55rem 0.85rem;
   border: 1px solid var(--page-line);
-  border-radius: 999px;
+  border-radius: 0.45rem;
   background: var(--page-surface);
   font-size: 0.9rem;
 }
@@ -182,7 +172,7 @@
 .download-asset {
   padding: 1.1rem;
   border: 1px solid var(--page-line);
-  border-radius: 0.9rem;
+  border-radius: 0.5rem;
   background: var(--page-surface-strong);
 }
 
@@ -218,16 +208,6 @@
 }
 
 @media (max-width: 700px) {
-  .download-header {
-    padding-right: 0;
-  }
-
-  .download-crane {
-    width: 21%;
-    top: 0;
-    translate: 0 -12%;
-  }
-
   .download-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

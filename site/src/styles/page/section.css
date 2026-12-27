@@ -183,14 +183,14 @@
   justify-content: center;
   gap: 0.65rem;
   padding: 0.75rem 1.45rem;
-  border-radius: 999px;
+  border-radius: 0.45rem;
   font-size: 0.95rem;
   font-weight: 600;
 }
 
 .home-primary-link {
-  background: var(--page-ink);
-  color: var(--paper);
+  background: var(--page-accent);
+  color: var(--page-on-accent);
 }
 
 .home-secondary-link {
@@ -226,7 +226,8 @@
 
   .home-primary-link:hover {
     color: var(--page-on-accent);
-    background: var(--page-accent);
+    background: var(--page-accent-strong);
+    box-shadow: 0 0 2rem color-mix(in srgb, var(--page-accent) 25%, transparent);
   }
 
   .home-secondary-link:hover {
@@ -268,7 +269,7 @@
   width: 2.5rem;
   height: 2px;
   margin-bottom: 0.8rem;
-  background: var(--page-accent, #db4831);
+  background: var(--page-accent, var(--color-fd-primary));
   transform-origin: left;
   content: "";
 }
