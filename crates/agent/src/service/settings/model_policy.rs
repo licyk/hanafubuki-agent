@@ -125,21 +125,28 @@ fn fields(registry: &AgentProviderRegistrySettings) -> Vec<SettingSpec> {
                 (name_of(&AgentImageInputPolicy::Disabled), "Never sent"),
             ]),
         ),
-        SettingSpec::new(
-            "contextWindowTokens",
-            "Context window",
-            integer(Some(1), None),
-        ),
+        SettingSpec {
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "contextWindowTokens",
+                "Context window",
+                integer(Some(1), None),
+            )
+        },
         SettingSpec::new(
             "autoCompactionEnabled",
             "Automatic compaction",
             SettingKind::Boolean,
         ),
-        SettingSpec::new(
-            "autoCompactThresholdPercent",
-            "Compaction threshold",
-            integer(Some(1), Some(100)),
-        ),
+        SettingSpec {
+            summary: "Unset, the compaction section's threshold or the default 80%".into(),
+            default: Some(SettingValue::Null),
+            ..SettingSpec::new(
+                "autoCompactThresholdPercent",
+                "Compaction threshold",
+                integer(Some(1), Some(100)),
+            )
+        },
         SettingSpec::new(
             "remoteCompaction",
             "Remote compaction",

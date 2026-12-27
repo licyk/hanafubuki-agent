@@ -5,6 +5,17 @@ use super::*;
 #[tokio::test(flavor = "multi_thread")]
 async fn the_model_policy_is_one_record() {
     let (service, paths, config) = service_with_config("settings-catalog-policy", with_token);
+    {
+        let catalog = service.settings_catalog().await.unwrap();
+        let fields = &collection(&catalog, "modelPolicy").record;
+        for key in ["contextWindowTokens", "autoCompactThresholdPercent"] {
+            assert_eq!(
+                fields.iter().find(|spec| spec.key == key).unwrap().default,
+                Some(SettingValue::Null),
+                "{key}"
+            );
+        }
+    }
     service
         .run_settings_action(action(
             "modelPolicy",
@@ -108,6 +119,27 @@ async fn the_model_policy_is_one_record() {
         .await
         .unwrap();
     assert_eq!(config.providers().unwrap().model_policy.turn_budget, None);
+    for (threshold, expected) in [(json!(85), Some(85)), (json!(null), None)] {
+        let revision = config.providers().unwrap().revision;
+        service
+            .run_settings_action(action(
+                "modelPolicy",
+                Some("policy"),
+                "save",
+                Some(revision),
+                json!({"autoCompactThresholdPercent": threshold}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            config
+                .providers()
+                .unwrap()
+                .model_policy
+                .auto_compact_threshold_percent,
+            expected
+        );
+    }
     done(service, paths);
 }
 

@@ -243,10 +243,15 @@ impl LineEditor {
 }
 
 /// The text typed as a value of `spec`'s kind: empty is `null` for a
-/// nullable text.
+/// nullable text or a setting with `default: Null`.
 fn typed(spec: &SettingSpec, text: &str) -> Result<Value, String> {
     let trimmed = text.trim();
     match &spec.kind {
+        SettingKind::Integer { .. }
+            if trimmed.is_empty() && spec.default == Some(SettingValue::Null) =>
+        {
+            Ok(Value::Null)
+        }
         SettingKind::Integer { .. } => trimmed
             .parse::<i64>()
             .map(Value::from)

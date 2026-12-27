@@ -128,6 +128,29 @@ fn reset_removes_what_the_user_set() {
 }
 
 #[test]
+fn an_integer_with_a_null_default_clears_to_null_when_emptied() {
+    let mut catalog = catalog();
+    for state in catalog.sections.iter_mut().flat_map(|s| &mut s.values) {
+        if state.key == "compaction.thresholdPercent" {
+            state.value = Some(SettingValue::Integer(70));
+        }
+    }
+    let mut center = center_with(catalog, None);
+    show_tab(&mut center, "Context");
+    select(&mut center, "Compaction threshold (%)");
+    press(&mut center, KeyCode::Enter);
+    for _ in 0..4 {
+        press(&mut center, KeyCode::Backspace);
+    }
+    press(&mut center, KeyCode::Enter);
+    let sent = calls(&mut center);
+    let [(_, CatalogCall::Write(write))] = sent.as_slice() else {
+        panic!("{sent:?}\n{}", screen(&mut center, 140, 40));
+    };
+    assert_eq!(write.changes[0].key, "compaction.thresholdPercent");
+    assert_eq!(write.changes[0].op, SettingWriteOp::Set(json!(null)));
+}
+#[test]
 fn a_record_field_is_saved_at_the_revision_and_a_refused_one_goes_with_the_next() {
     let mut center = center_with(catalog(), Some("providers"));
     press(&mut center, KeyCode::Enter);

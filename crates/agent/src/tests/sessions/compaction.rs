@@ -429,3 +429,129 @@ async fn compacting_a_reopened_idle_session_allocates_a_fresh_id() {
     assert!(second.compaction.id.value() > first.compaction.id.value());
     finish(service, paths);
 }
+
+/// `compaction.thresholdPercent` and `compaction.contextWindowTokens` reach a
+/// new session and an already existing one on its next activation, ahead of
+/// `modelPolicy`'s pair, falling back to `None` (80% at trigger time) when
+/// both are unset. Per-model context window overrides still beat both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn compaction_threshold_and_window_reach_existing_sessions_on_activation() {
+    let server = FakeServer::start(Vec::new()).await;
+    let (service, paths, config) =
+        service_with_config("compaction-threshold-priority", |_, config| {
+            configure_test_provider(config, &server.base_url, None);
+            config
+                .mutate_providers(1, |registry| {
+                    registry.model_policy.context_window_tokens = Some(100_000);
+                    registry.model_policy.auto_compact_threshold_percent = Some(85);
+                    Ok(())
+                })
+                .unwrap();
+        });
+    let session = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    let config_of = |id| service.core.recovered_session_config(id).unwrap();
+    assert_eq!(
+        config_of(session.id).auto_compact_threshold_percent,
+        Some(85)
+    );
+    assert_eq!(config_of(session.id).context_window_tokens, Some(100_000));
+
+    service
+        .write_setting_values(crate::SettingsWrite {
+            changes: [
+                ("compaction.thresholdPercent", serde_json::json!(70)),
+                ("compaction.contextWindowTokens", serde_json::json!(150_000)),
+            ]
+            .into_iter()
+            .map(|(key, value)| crate::SettingChange {
+                key: key.to_string(),
+                op: crate::SettingWriteOp::Set(value),
+            })
+            .collect(),
+        })
+        .await
+        .unwrap();
+    service
+        .test_session_driver()
+        .activate_provider_session(session.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        config_of(session.id).auto_compact_threshold_percent,
+        Some(70)
+    );
+    assert_eq!(
+        config_of(session.id).configured_facts.context_window_tokens,
+        Some(150_000)
+    );
+
+    // A per-model override still beats the compaction section's window.
+    config
+        .mutate_providers(2, |registry| {
+            registry
+                .providers
+                .get_mut(0)
+                .unwrap()
+                .models
+                .entry("fixture-model".to_string())
+                .or_default()
+                .context_window_tokens = Some(220_000);
+            Ok(())
+        })
+        .unwrap();
+    service
+        .test_session_driver()
+        .activate_provider_session(session.id)
+        .await
+        .unwrap();
+    assert_eq!(
+        config_of(session.id).configured_facts.context_window_tokens,
+        Some(220_000)
+    );
+
+    // Both unset: the session stores None, and the trigger line falls back to 80%.
+    service
+        .write_setting_values(crate::SettingsWrite {
+            changes: [("compaction.thresholdPercent", serde_json::json!(null))]
+                .into_iter()
+                .map(|(key, value)| crate::SettingChange {
+                    key: key.to_string(),
+                    op: crate::SettingWriteOp::Set(value),
+                })
+                .collect(),
+        })
+        .await
+        .unwrap();
+    config
+        .mutate_providers(3, |registry| {
+            registry.model_policy.auto_compact_threshold_percent = None;
+            Ok(())
+        })
+        .unwrap();
+    service
+        .test_session_driver()
+        .activate_provider_session(session.id)
+        .await
+        .unwrap();
+    assert_eq!(config_of(session.id).auto_compact_threshold_percent, None);
+    let status = hanafubuki_agent_kernel::AgentContextTokenStatus::calculate(
+        80_000,
+        config_of(session.id).context_window_tokens,
+        None,
+        true,
+        config_of(session.id).auto_compact_threshold_percent,
+    );
+    assert_eq!(status.auto_compact_threshold_percent, Some(80));
+
+    // A new session takes the cleared values too.
+    let fresh = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap();
+    assert_eq!(config_of(fresh.id).auto_compact_threshold_percent, None);
+
+    finish(service, paths);
+}

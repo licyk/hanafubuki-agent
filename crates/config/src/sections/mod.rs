@@ -47,9 +47,11 @@ pub fn config_sections() -> Vec<SettingsSection> {
         .flat_map(|section| section.settings.iter_mut())
     {
         let path = spec.key.split('.').map(str::to_string).collect::<Vec<_>>();
-        spec.default = lookup(&defaults, &path)
-            .filter(|value| !value.is_null())
-            .and_then(|value| spec.read(value).ok());
+        if spec.default != Some(SettingValue::Null) {
+            spec.default = lookup(&defaults, &path)
+                .filter(|value| !value.is_null())
+                .and_then(|value| spec.read(value).ok());
+        }
     }
     sections
 }
