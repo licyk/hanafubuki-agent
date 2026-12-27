@@ -59,6 +59,8 @@ shellSnapshot = true
 
 ### Shell 启动 [#shell-startup]
 
+命令没有指定 Shell 时（包括所有 `!` 命令），使用 [`pluginOptions.execution.shell`](/docs/config-reference#plugin-options)：`"default"`（默认）在非 Windows 上取 `posix`（依次找 `bash`、`sh`）、Windows 上取 `power_shell`（依次找 `pwsh`、`powershell`）；也可设为 `bash`、`sh`、`power_shell`、`pwsh`、`powershell` 或 `cmd`。模型在 `exec_command` 参数中显式传入 `shell` 时优先于该配置。
+
 Unix 优先选择 `SHELL` 指定且支持的 Shell（`bash`、`zsh`、`sh` 或 `dash`），随后尝试 bash 和 sh。`shellSnapshot = true` 时，首条获批的登录 POSIX 命令会通过 Agent 管理的进程，在该命令的沙箱中捕获启动状态；同一会话后续命令复用其中的函数、别名、选项及经过选择的导出变量。Bash/zsh 捕获时还会加载交互 rc 文件。`login = false` 跳过快照。
 
 `exec_command` 的 `login` 参数也控制 Windows PowerShell（`powershell`）和 PowerShell 7（`pwsh`）的 Profile 加载：`true` 加载 Profile，`false` 添加 `-NoProfile`。省略 `login` 或传入 `null` 时，PowerShell 遵循全局 `shellUseProfile` 设置（默认 `false`），POSIX 则默认使用登录模式。显式值会覆盖该次命令的 PowerShell 全局设置。UTF-8 初始化仍然执行，`tty` 不影响此行为。CMD 忽略 `login`。嵌入调用方通过 `ExecCommandRequest.login` 的 `Some(true)`、`Some(false)` 或 `None` 使用相同语义。

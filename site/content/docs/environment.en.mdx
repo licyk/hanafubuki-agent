@@ -59,6 +59,8 @@ Non-interactive defaults, command-specific overrides and runtime identity follow
 
 ### Shell startup [#shell-startup]
 
+When a command names no shell (every `!` command included), it uses [`pluginOptions.execution.shell`](/docs/config-reference#plugin-options): `"default"` (the default) picks `posix` (`bash` then `sh`) off Windows and `power_shell` (`pwsh` then `powershell`) on Windows; it can also be `bash`, `sh`, `power_shell`, `pwsh`, `powershell` or `cmd`. A `shell` the model passes explicitly to `exec_command` takes precedence over this setting.
+
 On Unix, the Agent prefers the supported shell named by `SHELL` (`bash`, `zsh`, `sh` or `dash`), then tries bash and sh. With `shellSnapshot = true` and a login POSIX command, the first approved command captures startup state using an Agent-owned process under the command's sandbox. Subsequent commands in that session reuse its functions, aliases, options and selected exports. Bash/zsh capture also loads the interactive rc file. `login = false` bypasses snapshots.
 
 The `exec_command` argument `login` also controls profile loading for both Windows PowerShell (`powershell`) and PowerShell 7 (`pwsh`): `true` loads profiles, and `false` adds `-NoProfile`. When `login` is omitted or `null`, PowerShell follows the global `shellUseProfile` setting (default `false`), while POSIX defaults to login mode. An explicit value overrides the PowerShell setting for that command. UTF-8 initialization still runs, and `tty` does not change this behavior. CMD ignores `login`. Embedded callers use `Some(true)`, `Some(false)` or `None` in `ExecCommandRequest.login` with the same semantics.

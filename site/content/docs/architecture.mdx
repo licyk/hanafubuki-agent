@@ -152,8 +152,9 @@ schema 遵循同样的按协议规则：支持 `strict_json_schema` 的协议（
     允许）。等待中的决定释放门，批准后再取回，所以同一步骤的其他调用可以继续。
   </Step>
   <Step>
-    **调用**在条目租约和子取消令牌下进行，受 `ToolDescriptor::timeout` 或轮次的工具空闲超时（10
-    分钟）限制。`invoke` 重新检查审批与它要运行的调用一致。
+    **调用**在条目租约和子取消令牌下进行，受 `ToolDescriptor::timeout`、轮次的工具空闲超时（10
+    分钟）限制（`!` 命令则受 `userCommandTimeoutMinutes` 加收尾宽限限制）。`invoke`
+    重新检查审批与它要运行的调用一致。
   </Step>
   <Step>
     **按调用顺序提交，每个尽早提交。**

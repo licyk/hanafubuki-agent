@@ -134,7 +134,7 @@ Type `!` at the start of the draft, then type the command, for example `!git sta
 
 To send literal text, put a space before `!` or `/`. Revealing a `!` by deleting the preceding character, expanding a large paste on submission, or recalling a stored message does not grant permission to run it. Literal messages beginning with `!` wait if a task is running. To put long pasted arguments in a command, enter shell mode first. A command with images stays in the composer so you can remove them.
 
-Commands run on the **session server**, in its workspace and [sandbox](/docs/permissions#sandbox), including over `--connect`. Enter authorizes the command under the normal approval rules. A plugin can still require a prompt. The [execution timeout](/docs/tools#commands), tool timeout and any host deadline still apply. A failed command stays visible as a result. The TUI never retries it on the client.
+Commands run on the **session server**, in its workspace and [sandbox](/docs/permissions#sandbox), including over `--connect`. Enter authorizes the command under the normal approval rules. A plugin can still require a prompt. The [`!` command timeout](/docs/tools#commands) (`userCommandTimeoutMinutes`) and any host deadline still apply; `toolIdleTimeoutSeconds` does not bound them. A failed command stays visible as a result. The TUI never retries it on the client.
 
 Each command gets its own **You ran** entry. An idle command makes no model request. During a model step, a finished command can supply its command line, output, duration and exit code to the next request. If the model has already answered and there is unread output before the turn stops accepting input, it can answer again. Results that arrive after that cutoff stay in history for the next turn.
 

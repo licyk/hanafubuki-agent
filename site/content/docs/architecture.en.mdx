@@ -159,8 +159,9 @@ The kernel owns the pipeline, and plugins cannot reorder it:
   </Step>
   <Step>
     **Invoke** under an entry lease and a child cancellation, bounded by `ToolDescriptor::timeout`
-    or the turn's tool idle timeout (10 min). `invoke` re-checks that the approval matches the call
-    it runs.
+    or the turn's tool idle timeout (10 min), except that a `!` command uses
+    `userCommandTimeoutMinutes` plus a cleanup grace. `invoke` re-checks that the approval matches
+    the call it runs.
   </Step>
   <Step>
     **Commit in call order, each as soon as possible.** An output commits once every earlier call's
