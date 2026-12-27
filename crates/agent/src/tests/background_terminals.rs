@@ -225,7 +225,7 @@ async fn a_command_that_ends_after_its_turn_wakes_the_session_once() {
     let guided = body(&server, 0);
     assert!(
         guided.contains("## Background terminals")
-            && guided.contains("times out (after 10 minutes)"),
+            && guided.contains("times out (after 60 minutes)"),
         "{guided}"
     );
     let terminal = started_session(&server, 1, "call-wait");

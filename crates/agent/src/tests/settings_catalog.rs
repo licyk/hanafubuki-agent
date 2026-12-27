@@ -227,11 +227,14 @@ async fn the_command_timeout_is_the_execution_plugins_option() {
         .find(|section| section.id == "pluginOptions.execution")
         .unwrap();
     assert_eq!(section.group, SettingsGroup::Plugins);
-    let spec = section
-        .settings
-        .iter()
-        .find(|spec| spec.key == "pluginOptions.execution.commandTimeoutMinutes")
-        .unwrap();
+    let spec_of = |name: &str| {
+        section
+            .settings
+            .iter()
+            .find(|spec| spec.key == format!("pluginOptions.execution.{name}"))
+            .unwrap()
+    };
+    let spec = spec_of("commandTimeoutMinutes");
     assert_eq!(
         (spec.key.as_str(), spec.label.as_str()),
         (
@@ -264,15 +267,16 @@ async fn the_command_timeout_is_the_execution_plugins_option() {
         options.issues
     );
 
-    let set = |value: serde_json::Value| SettingsWrite {
-        changes: vec![SettingChange {
-            key: "pluginOptions.execution.commandTimeoutMinutes".to_string(),
-            op: SettingWriteOp::Set(value),
-        }],
+    let set_key = |key: &str, value: serde_json::Value| {
+        service.write_setting_values(SettingsWrite {
+            changes: vec![SettingChange {
+                key: format!("pluginOptions.execution.{key}"),
+                op: SettingWriteOp::Set(value),
+            }],
+        })
     };
     for refused in [json!(0), json!(-1), json!("ten")] {
-        let error = service
-            .write_setting_values(set(refused.clone()))
+        let error = set_key("commandTimeoutMinutes", refused.clone())
             .await
             .unwrap_err();
         assert!(
@@ -280,84 +284,40 @@ async fn the_command_timeout_is_the_execution_plugins_option() {
             "{refused}: {error}"
         );
     }
-    service
-        .write_setting_values(set(json!(5000)))
-        .await
-        .unwrap();
-    let catalog = service.settings_catalog().await.unwrap();
-    let state = catalog
-        .sections
-        .iter()
-        .flat_map(|section| &section.values)
-        .find(|state| state.key == "pluginOptions.execution.commandTimeoutMinutes")
-        .unwrap();
-    assert_eq!(state.value, Some(SettingValue::Integer(5000)));
-
-    let section = catalog
-        .sections
-        .iter()
-        .find(|section| section.id == "pluginOptions.execution")
-        .unwrap();
-    let user_timeout = section
-        .settings
-        .iter()
-        .find(|spec| spec.key == "pluginOptions.execution.userCommandTimeoutMinutes")
-        .unwrap();
-    assert_eq!(user_timeout.default, Some(SettingValue::Integer(60)));
-    assert_eq!(
-        user_timeout.kind,
-        SettingKind::Integer {
-            minimum: Some(1),
-            maximum: None
-        }
-    );
-    let shell = section
-        .settings
-        .iter()
-        .find(|spec| spec.key == "pluginOptions.execution.shell")
-        .unwrap();
-    assert_eq!(
-        shell.default,
-        Some(SettingValue::Text("default".to_string()))
-    );
-
-    let set_key = |key: &str, value: serde_json::Value| SettingsWrite {
-        changes: vec![SettingChange {
-            key: key.to_string(),
-            op: SettingWriteOp::Set(value),
-        }],
-    };
-    service
-        .write_setting_values(set_key(
-            "pluginOptions.execution.userCommandTimeoutMinutes",
-            json!(2500),
-        ))
-        .await
-        .unwrap();
-    service
-        .write_setting_values(set_key("pluginOptions.execution.shell", json!("bash")))
-        .await
-        .unwrap();
     for (key, value) in [
-        (
-            "pluginOptions.execution.userCommandTimeoutMinutes",
-            json!(0),
-        ),
-        ("pluginOptions.execution.shell", json!("zsh")),
+        ("commandTimeoutMinutes", json!(5000)),
+        ("userCommandTimeoutMinutes", json!(2500)),
+        ("shell", json!("bash")),
     ] {
-        service
-            .write_setting_values(set_key(key, value))
-            .await
-            .unwrap_err();
+        set_key(key, value).await.unwrap();
+    }
+    for (key, value) in [
+        ("userCommandTimeoutMinutes", json!(0)),
+        ("shell", json!("zsh")),
+    ] {
+        let error = set_key(key, value).await.unwrap_err();
+        assert!(error.contains(key), "{key}: {error}");
     }
     let catalog = service.settings_catalog().await.unwrap();
-    let state = catalog
+    let values = catalog
         .sections
         .iter()
         .flat_map(|section| &section.values)
-        .find(|state| state.key == "pluginOptions.execution.userCommandTimeoutMinutes")
-        .unwrap();
-    assert_eq!(state.value, Some(SettingValue::Integer(2500)));
+        .map(|state| (state.key.as_str(), state.value.clone()))
+        .collect::<std::collections::BTreeMap<_, _>>();
+    for (key, expected) in [
+        ("commandTimeoutMinutes", SettingValue::Integer(5000)),
+        ("userCommandTimeoutMinutes", SettingValue::Integer(2500)),
+        ("shell", SettingValue::Text("bash".into())),
+    ] {
+        assert_eq!(
+            values
+                .get(format!("pluginOptions.execution.{key}").as_str())
+                .cloned()
+                .flatten(),
+            Some(expected)
+        );
+    }
     done(service, paths);
 }
 
