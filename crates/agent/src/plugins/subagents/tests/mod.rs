@@ -35,6 +35,7 @@ use hanafubuki_agent_kernel::{
 };
 use serde_json::{json, Value};
 
+use self::models::settle;
 use super::service::{AgentRunStatus, AgentUpdate, Delivery, SpawnRequest, WaitOutcome};
 use super::tools::{SubagentTool, SubagentToolKind};
 use super::{AgentSubagentState, AgentSubagentStatus, SubagentService, SUBAGENTS_PLUGIN};
@@ -540,6 +541,96 @@ async fn a_configured_seventeenth_slot_is_reusable_and_scoped_to_one_main_sessio
         interrupt(first, n).await.unwrap();
     }
     interrupt(second, 1).await.unwrap();
+    finish(service, paths);
+}
+
+/// A task name is any non-empty single-line text of at most 64 characters:
+/// uppercase, spaces, punctuation, Chinese and emoji all spawn, the name
+/// resolves as `target` afterwards, and an empty, an over-long or a
+/// control-character name is refused with nothing left behind.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_task_name_takes_any_printable_text_and_refuses_the_rest() {
+    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 8]).await;
+    let (service, paths) = started("subagents-names", &server).await;
+    let agents = subagents(&service).await;
+    let parent = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    for name in [
+        "Helper 2",
+        "build-and-test",
+        "final.check",
+        "助手",
+        "🚀 launch",
+    ] {
+        let spawned = call(
+            &agents,
+            SubagentToolKind::SpawnAgent,
+            parent,
+            json!({ "task_name": name, "message": "Do it.", "fork_turns": "none" }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(spawned["task_name"], name);
+        settle(&agents, parent).await;
+    }
+    let listed = call(&agents, SubagentToolKind::ListAgents, parent, json!({}))
+        .await
+        .unwrap();
+    let listed: Vec<_> = listed["agents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|agent| agent["agent_name"].as_str().unwrap())
+        .collect();
+    for name in [
+        "Helper 2",
+        "build-and-test",
+        "final.check",
+        "助手",
+        "🚀 launch",
+    ] {
+        assert!(listed.contains(&name), "{listed:?}");
+        let interrupted = call(
+            &agents,
+            SubagentToolKind::InterruptAgent,
+            parent,
+            json!({ "target": name }),
+        )
+        .await
+        .unwrap();
+        let _ = interrupted;
+    }
+    let long = "a".repeat(65);
+    for bad in [
+        json!({ "task_name": "  ", "message": "x" }),
+        json!({ "task_name": long, "message": "x" }),
+        json!({ "task_name": "two\nlines", "message": "x" }),
+        json!({ "task_name": "null\0byte", "message": "x" }),
+    ] {
+        assert!(
+            call(&agents, SubagentToolKind::SpawnAgent, parent, bad)
+                .await
+                .is_err(),
+            "the name is refused"
+        );
+    }
+    let agents_of = agents.agents(parent).await.unwrap();
+    assert_eq!(agents_of.len(), 5, "a refused spawn leaves nothing behind");
+    assert_eq!(
+        call(
+            &agents,
+            SubagentToolKind::SpawnAgent,
+            parent,
+            json!({ "task_name": "Helper 2", "message": "Again.", "fork_turns": "none" }),
+        )
+        .await,
+        Err(AgentToolError::Failed(
+            "an agent named `Helper 2` already exists; send it a follow-up task or choose another task_name".into()
+        ))
+    );
     finish(service, paths);
 }
 

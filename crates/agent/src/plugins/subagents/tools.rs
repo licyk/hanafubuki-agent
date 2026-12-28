@@ -252,12 +252,12 @@ fn spawn_arguments(
     roles: &AgentRoleCatalogReader,
 ) -> Result<SpawnRequest, AgentToolError> {
     let task_name = required_text(arguments, "task_name", MAXIMUM_TASK_NAME_CHARS, false)?;
-    if !task_name.chars().all(|character| {
-        character.is_ascii_lowercase() || character.is_ascii_digit() || character == '_'
-    }) {
+    // A title normalizes whitespace, so a newline would silently become a
+    // space; a task name stays single-line.
+    if task_name.chars().any(char::is_control) {
         return Err(ToolCallValidationError::InvalidArgumentAt {
             path: "task_name".to_string(),
-            reason: "use lowercase letters, digits, and underscores".to_string(),
+            reason: "no control characters: a task name is single-line text".to_string(),
         }
         .into());
     }
@@ -453,7 +453,7 @@ fn spec(kind: SubagentToolKind, waits: WaitBounds) -> (String, Value) {
             json!({
                 "task_name": {
                     "type": "string",
-                    "description": "Task name for the new agent. Use lowercase letters, digits, and underscores."
+                    "description": "Task name for the new agent: non-empty single-line text of at most 64 characters, no control characters. It must be unique among the agents of this conversation."
                 },
                 "message": {
                     "type": "string",

@@ -39,8 +39,8 @@ use hanafubuki_agent_contracts::{BlockingService, CancellationToken};
 use hanafubuki_agent_foundation::panic::catch_panic_async;
 use hanafubuki_agent_kernel::{
     AgentChildSessionBase, AgentChildSessionRequest, AgentError, AgentSessionId,
-    AgentSessionOrigin, AgentSessionPersistence, AgentSessionRuntimeSnapshot, AgentSubagentWake,
-    AgentWakeFilter, AgentWakeQueued, AgentWakeSource, ModelReasoningEffort,
+    AgentSessionOrigin, AgentSessionPersistence, AgentSessionRuntimeSnapshot, AgentSessionTitle,
+    AgentSubagentWake, AgentWakeFilter, AgentWakeQueued, AgentWakeSource, ModelReasoningEffort,
 };
 use parking_lot::Mutex;
 
@@ -191,6 +191,9 @@ impl SubagentService {
             AgentChildSessionBase::Empty
         };
         let name = request.task_name.clone();
+        // The name is the child's title: the same rules apply, and one that
+        // cannot be a title is refused before the child exists.
+        AgentSessionTitle::user(name.as_str()).map_err(refused)?;
         let (child, child_role) = self
             .blocking(move |driver| {
                 let child = driver.create_child(AgentChildSessionRequest {

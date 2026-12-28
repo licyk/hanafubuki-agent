@@ -55,7 +55,7 @@ pub(super) async fn list(service: &AgentApplicationService, provider_id: &str) {
 }
 
 /// Waits until none of `parent`'s agents runs.
-async fn settle(subagents: &Arc<SubagentService>, parent: AgentSessionId) {
+pub(super) async fn settle(subagents: &Arc<SubagentService>, parent: AgentSessionId) {
     loop {
         match subagents
             .wait(parent, NO_WAIT, &CancellationToken::default())
