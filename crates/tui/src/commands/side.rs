@@ -26,6 +26,8 @@ pub(crate) const SECOND_CONVERSATION_COMMANDS: &[&str] = &[
     "close",
     "subagents",
     "sidebar",
+    "model",
+    "effort",
 ];
 
 pub(crate) fn side_commands(saved: bool) -> Vec<&'static str> {

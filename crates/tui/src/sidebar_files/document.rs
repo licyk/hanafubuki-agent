@@ -523,8 +523,12 @@ fn error_lines(path: &Path, error: &str, width: u16) -> Vec<Line<'static>> {
     let reason = error
         .split_once(" (os error ")
         .map_or(error, |(reason, _)| reason);
-    // Resolution errors include the attempted path; a read error carries the OS reason directly.
-    let reason = if reason.starts_with("resolve filesystem target: path does not exist: ") {
+    // A resolution error names the attempted path after its reason; a read
+    // error carries the OS reason directly.
+    let reason = reason
+        .strip_prefix("resolve filesystem target: ")
+        .unwrap_or(reason);
+    let reason = if reason.starts_with("path does not exist: ") {
         "No such file or directory"
     } else {
         reason.rsplit(": ").next().unwrap_or(reason)

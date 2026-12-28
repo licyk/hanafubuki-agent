@@ -124,15 +124,33 @@ fn a_side_conversation_takes_its_own_messages_and_esc_returns_to_the_main_one() 
         "the side reads the main history"
     );
 
-    // Only its commands run there.
-    harness.type_and_submit("/model");
-    harness.pump_until_screen_shows("'/model' is unavailable here");
-    assert_eq!(harness.app.chat_widget.composer_text(), "/model");
+    // Its composer offers its own commands: /model and /effort run there
+    // now, /role does not. Nothing is submitted, so no request is made.
+    for (typed, offered) in [("/mo", "/model"), ("/ef", "/effort")] {
+        for character in typed.chars() {
+            harness.key(KeyCode::Char(character));
+        }
+        let popup = harness.pump_until_screen_shows("esc close");
+        assert!(popup.contains(offered), "{typed}: {popup}");
+        harness.key_with(
+            KeyCode::Char('u'),
+            ratatui::crossterm::event::KeyModifiers::CONTROL,
+        );
+        assert_eq!(harness.app.chat_widget.composer_text(), "", "{typed}");
+    }
+    for character in "/ro".chars() {
+        harness.key(KeyCode::Char(character));
+    }
+    harness.app.draw(&mut harness.tui).unwrap();
+    assert!(
+        harness.app.chat_widget.no_modal_or_popup_active(),
+        "{}",
+        harness.screen()
+    );
     harness.key_with(
         KeyCode::Char('u'),
         ratatui::crossterm::event::KeyModifiers::CONTROL,
     );
-
     harness.key(KeyCode::Esc);
     harness.pump_until_screen_shows("Main conversation");
     assert_eq!(harness.session(), parent);

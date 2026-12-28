@@ -3,8 +3,8 @@ source: crates/tui/src/commands/tests/mod.rs
 expression: "inventory.join(\"\\n\")"
 ---
 advisor |  | main | -
-model |  | main | provider-model-overrides
-effort |  | main | -
+model |  | main + side | provider-model-overrides
+effort |  | main + side | -
 providers |  | main | provider-model, default-model
 mode |  | main | -
 plan |  | main | -

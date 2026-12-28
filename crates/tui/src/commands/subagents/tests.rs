@@ -169,20 +169,13 @@ fn side_and_agents_ask_the_app() {
 #[test]
 fn a_second_conversation_runs_only_its_commands() {
     let (chat, _events) = chat(true);
-    let (sender, events) = std::sync::mpsc::channel();
+    let (sender, _events) = std::sync::mpsc::channel();
     let mut second = chat.second(AppEventSender::new(sender));
-    second.set_composer_text("/model".to_string());
-    key(&mut second, KeyCode::Enter);
-    let said: Vec<Sent> = sent(&events);
-    assert!(
-        said.contains(&Sent::Cell(
-            "■ '/model' is unavailable here; Esc returns to the main conversation.".to_string()
-        )),
-        "{said:?}"
-    );
     // The popup offers only what runs there.
     second.set_composer_text("/".to_string());
     let popup = screen(&second, 80);
     assert!(popup.contains("/copy"), "{popup}");
-    assert!(!popup.contains("/model"), "{popup}");
+    assert!(popup.contains("/model"), "{popup}");
+    assert!(popup.contains("/effort"), "{popup}");
+    assert!(!popup.contains("/role"), "{popup}");
 }
