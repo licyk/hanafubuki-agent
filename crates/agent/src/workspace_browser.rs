@@ -1,11 +1,14 @@
-//! Read-only browsing in the workspace selected for a session or for the host.
+//! Read-only browsing for a person: any existing path, whatever the
+//! conversation's workspace is. A model's file tools keep the workspace
+//! boundary of `workspace-fs`; this layer is the interface's documents and
+//! directory lists, and its only refusal is the application's protected
+//! roots. Relative requests resolve against the first workspace root.
 
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use hanafubuki_agent_foundation::paths::ResolvedPath;
-use hanafubuki_agent_workspace_fs::WorkspaceFsPolicy;
+use hanafubuki_agent_foundation::paths::{expand_home, ResolvedPath};
 
 use crate::{AgentApplicationService, AgentSessionId};
 
@@ -28,13 +31,47 @@ pub struct AgentWorkspaceDocument {
 }
 
 impl AgentApplicationService {
-    fn browser_policy(&self, session: Option<AgentSessionId>) -> Result<WorkspaceFsPolicy, String> {
+    /// The base relative browse requests resolve against, and the resolved
+    /// protected roots a request must stay out of.
+    fn browser_base(
+        &self,
+        session: Option<AgentSessionId>,
+    ) -> Result<(ResolvedPath, Vec<ResolvedPath>), String> {
         let roots = match session {
             Some(session) => self.session_workspace_roots(session)?,
             None => self.workspace_roots()?,
         };
-        WorkspaceFsPolicy::new(roots.into_vec(), self.workspace.protected_roots())
-            .map_err(|error| error.to_string())
+        let base = ResolvedPath::resolve(roots.primary()).map_err(|error| error.to_string())?;
+        let protected = self
+            .workspace
+            .protected_roots()
+            .iter()
+            .filter_map(|root| ResolvedPath::resolve(root).ok())
+            .collect();
+        Ok((base, protected))
+    }
+
+    /// Resolves a request the person's browser made: relative against the
+    /// first root, absolute taken as it is, `~` expanded, symlinks
+    /// followed, and the application's protected roots refused. The path
+    /// must exist, as any listing or preview of it does.
+    fn resolve_browser_entry(
+        base: &ResolvedPath,
+        protected: &[ResolvedPath],
+        value: &Path,
+    ) -> Result<ResolvedPath, String> {
+        let value = expand_home(value)?;
+        let joined = base
+            .join_request(&value)
+            .map_err(|error| error.to_string())?;
+        let resolved = ResolvedPath::resolve(joined).map_err(|error| error.to_string())?;
+        if protected.iter().any(|root| resolved.starts_with(root)) {
+            return Err(format!(
+                "{} is an application-owned path",
+                resolved.native_text()
+            ));
+        }
+        Ok(resolved)
     }
 
     /// A single directory, with its accessible children. A disappearing child
@@ -44,15 +81,13 @@ impl AgentApplicationService {
         session: Option<AgentSessionId>,
         path: &Path,
     ) -> Result<AgentDirectoryListing, String> {
-        let policy = self.browser_policy(session)?;
-        let directory = policy
-            .resolve_browser_path(path)
-            .map_err(|e| e.to_string())?;
+        let (base, protected) = self.browser_base(session)?;
+        let directory = Self::resolve_browser_entry(&base, &protected, path)?;
         let children = fs::read_dir(directory.system()).map_err(|e| e.to_string())?;
         let mut entries = Vec::new();
         for entry in children.flatten() {
             let child = directory.native().join(entry.file_name());
-            let Ok(path) = policy.resolve_browser_path(&child) else {
+            let Ok(path) = Self::resolve_browser_entry(&base, &protected, &child) else {
                 continue;
             };
             let Ok(meta) = fs::metadata(path.system()) else {
@@ -73,7 +108,7 @@ impl AgentApplicationService {
         let parent = directory
             .native()
             .parent()
-            .and_then(|p| policy.resolve_browser_path(p).ok())
+            .and_then(|p| Self::resolve_browser_entry(&base, &protected, p).ok())
             .map(|p| p.native().to_owned());
         Ok(AgentDirectoryListing {
             path: directory.native().to_owned(),
@@ -157,16 +192,13 @@ impl AgentApplicationService {
         document: &Path,
         link: &Path,
     ) -> Result<PathBuf, String> {
-        let policy = self.browser_policy(session)?;
-        let source = policy
-            .resolve_browser_path(document)
-            .map_err(|e| e.to_string())?;
+        let (base, protected) = self.browser_base(session)?;
+        let source = Self::resolve_browser_entry(&base, &protected, document)?;
         let parent = source
             .native()
             .parent()
             .ok_or("document has no parent directory")?;
-        policy
-            .resolve_browser_path(&parent.join(link))
+        Self::resolve_browser_entry(&base, &protected, &parent.join(link))
             .map(|p| p.native().to_owned())
             .map_err(|e| e.to_string())
     }
@@ -179,10 +211,8 @@ impl AgentApplicationService {
         path: &Path,
         max_bytes: usize,
     ) -> Result<AgentWorkspaceDocument, String> {
-        let policy = self.browser_policy(session)?;
-        let path: ResolvedPath = policy
-            .resolve_browser_path(path)
-            .map_err(|e| e.to_string())?;
+        let (base, protected) = self.browser_base(session)?;
+        let path: ResolvedPath = Self::resolve_browser_entry(&base, &protected, path)?;
         let meta = fs::metadata(path.system()).map_err(|e| e.to_string())?;
         if !meta.is_file() {
             return Err("Choose a regular file to preview".into());
@@ -227,10 +257,8 @@ impl AgentApplicationService {
         use hanafubuki_agent_foundation::paths::PathKey;
         use notify::{Event, EventKind, RecursiveMode, Watcher};
 
-        let policy = self.browser_policy(session)?;
-        let document = policy
-            .resolve_browser_path(path)
-            .map_err(|e| e.to_string())?;
+        let (base, protected) = self.browser_base(session)?;
+        let document = Self::resolve_browser_entry(&base, &protected, path)?;
         let parent = document
             .system()
             .parent()

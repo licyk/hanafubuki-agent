@@ -279,7 +279,7 @@ async fn clipboard_images_are_normalized_staged_and_readable_without_a_file_path
 }
 
 #[tokio::test]
-async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outside_children() {
+async fn workspace_browser_reads_outside_the_workspace_and_filters_protected_children() {
     use hanafubuki_agent_foundation::paths::{PathKey, ResolvedPath};
     let parent = tempfile::tempdir().unwrap();
     let extra = tempfile::tempdir().unwrap();
@@ -329,9 +329,28 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     let entries = service
         .browse_workspace_directory(Some(id), parent.path())
         .unwrap();
-    assert!(entries.parent.is_none());
-    assert_eq!(entries.entries.len(), 1);
-    assert_eq!(entries.entries[0].path.file_name().unwrap(), "main.txt");
+    let names: Vec<_> = entries
+        .entries
+        .iter()
+        .map(|entry| {
+            entry
+                .path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    // Even the workspace root's parent is reachable now.
+    assert_eq!(entries.parent.as_deref(), parent.path().parent());
+    assert!(names.iter().any(|name| name == "main.txt"), "{names:?}");
+    // The protected directory is hidden, whatever the workspace allows.
+    assert!(!names.iter().any(|name| name == "private"), "{names:?}");
+    #[cfg(unix)]
+    assert!(
+        !names.iter().any(|name| name == "alias"),
+        "a symlink into the protected roots is filtered: {names:?}"
+    );
     assert_eq!(
         service
             .read_workspace_document(Some(id), std::path::Path::new("main.txt"), 5)
@@ -350,6 +369,7 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
         &PathKey::of(&linked),
         ResolvedPath::resolve(&source).unwrap().key()
     );
+    // A document link may leave the workspace; the protected roots do not.
     assert!(service
         .resolve_document_link(Some(id), &source, &secret.join("credential"))
         .is_err());
@@ -361,14 +381,52 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     assert!(service
         .read_workspace_document(Some(id), &secret.join("credential"), 100)
         .is_err());
-    assert!(service
-        .browse_workspace_directory(Some(id), outside.path())
-        .is_err());
-    // `/cd`'s picker reaches a directory outside the workspace, which is
-    // what it is for: `browse_workspace_directory` stays closed to it, so a
-    // conversation's documents and a session's next home are two answers.
+    // Outside the workspace is readable like anything else: the boundary
+    // is the model tools' (`workspace-fs`), not the person's browser's.
     std::fs::create_dir_all(outside.path().join("a-project")).unwrap();
     std::fs::write(outside.path().join("a-file"), "x").unwrap();
+    let outside_file = outside.path().join("a-file");
+    let entries = service
+        .browse_workspace_directory(Some(id), outside.path())
+        .unwrap();
+    let names: Vec<_> = entries
+        .entries
+        .iter()
+        .map(|entry| {
+            entry
+                .path
+                .file_name()
+                .unwrap()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert!(names.iter().any(|name| name == "a-project"), "{names:?}");
+    assert!(names.iter().any(|name| name == "a-file"), "{names:?}");
+    assert_eq!(
+        service
+            .read_workspace_document(Some(id), &outside_file, 100)
+            .unwrap()
+            .bytes,
+        b"x"
+    );
+    let linked = service
+        .resolve_document_link(Some(id), &outside_file, std::path::Path::new("."))
+        .unwrap();
+    assert_eq!(
+        &PathKey::of(&linked),
+        ResolvedPath::resolve(outside.path()).unwrap().key()
+    );
+    let (tx, rx) = std::sync::mpsc::channel();
+    let _watch = service
+        .watch_workspace_document(Some(id), &outside_file, move || {
+            let _ = tx.send(());
+        })
+        .unwrap();
+    let replacement = outside.path().join("replacement");
+    std::fs::write(&replacement, "changed").unwrap();
+    std::fs::rename(replacement, &outside_file).unwrap();
+    rx.recv_timeout(Duration::from_secs(5)).unwrap();
     let listed = service.list_directories(outside.path()).unwrap();
     let names: Vec<_> = listed
         .entries
@@ -387,9 +445,6 @@ async fn workspace_browser_uses_all_bound_roots_and_filters_protected_and_outsid
     // row that cannot be chosen.
     assert!(!names.iter().any(|name| name == "a-file"), "{names:?}");
     assert!(listed.entries.iter().all(|entry| entry.directory));
-    assert!(service
-        .read_workspace_document(None, &sibling, 100)
-        .is_err());
     let (tx, rx) = std::sync::mpsc::channel();
     let _watch = service
         .watch_workspace_document(Some(id), &sibling, move || {

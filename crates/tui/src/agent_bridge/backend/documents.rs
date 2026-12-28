@@ -26,11 +26,10 @@ pub trait DocumentBackend {
         path: std::path::PathBuf,
     ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::FsListResult>;
 
-    /// The directories `path` holds, files left out and no workspace
-    /// boundary, so `/cd`'s picker can reach any directory a session could
-    /// be moved to. [`Self::list_directory`] stays inside the workspace: a
-    /// conversation's documents are not the same question as where it could
-    /// work.
+    /// The directories `path` holds, files left out, so `/cd`'s picker can
+    /// reach any directory a session could be moved to. Unlike
+    /// [`Self::list_directory`] it lists directories only: a conversation's
+    /// documents and where it could work are not the same question.
     fn list_directories(
         &self,
         path: std::path::PathBuf,
