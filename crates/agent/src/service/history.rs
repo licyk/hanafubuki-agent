@@ -7,10 +7,16 @@ use hanafubuki_agent_kernel::{
 };
 
 impl AgentApplicationService {
+    /// The session as the interface reads it, activating one whose process
+    /// is gone first: a durable session still on disk answers every
+    /// display query instead of failing at its first read. Only this
+    /// process's model state is restored, so a query about a session
+    /// another Agent process still owns stays refused.
     pub fn snapshot(
         &self,
         session_id: AgentSessionId,
     ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
+        self.activate_session(session_id)?;
         self.core.snapshot(session_id)
     }
 

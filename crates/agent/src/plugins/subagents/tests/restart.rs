@@ -2,8 +2,10 @@
 
 use super::wake::{held, queued, spawn_on_second, waking};
 use super::*;
-use crate::test_support::reopen_service_waking;
-use hanafubuki_agent_kernel::{AgentSubagentWake, AgentWakeFilter, AgentWakeSource};
+use crate::test_support::{reopen_service, reopen_service_waking};
+use hanafubuki_agent_kernel::{
+    AgentSessionPersistence, AgentSubagentWake, AgentWakeFilter, AgentWakeSource,
+};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_waiting_subtree_is_lost_once_without_waking_during_restart() {
@@ -86,5 +88,72 @@ async fn a_waiting_subtree_is_lost_once_without_waking_during_restart() {
             .shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE)
             .is_empty());
     }
+    let _ = std::fs::remove_dir_all(paths.app_data_dir);
+}
+
+/// A cold start that restores the main conversation alone answers every
+/// display query about its saved side chat and its agents: the queries
+/// activate what they read from the disk, and a session that does not
+/// exist is still refused.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cold_start_answers_queries_about_children_it_has_not_opened() {
+    let server = FakeServer::start(vec![(assistant_events("Done."), Duration::ZERO); 2]).await;
+    let (service, paths, config) =
+        service_with_host("subagents-cold-queries", test_host, |_, config| {
+            configure_test_provider(config, &server.base_url, None);
+        });
+    service.start_plugins().await;
+    let agents = subagents(&service).await;
+    let root = service
+        .create_session(AgentSessionMode::Default, None)
+        .await
+        .unwrap()
+        .id;
+    service
+        .start_turn(root, "Introduce yourself.".into())
+        .await
+        .unwrap();
+    let side = service
+        .create_side_conversation(root, AgentSessionPersistence::Durable)
+        .unwrap();
+    let child = agents
+        .spawn(root, spawn("helper", "Work."))
+        .await
+        .unwrap()
+        .id;
+    assert!(matches!(
+        agents
+            .wait(root, NO_WAIT, &CancellationToken::default())
+            .await
+            .unwrap(),
+        WaitOutcome::Updates(_)
+    ));
+    assert!(service
+        .shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE)
+        .is_empty());
+    drop(agents);
+    drop(service);
+
+    let restarted = reopen_service(config, test_host(&paths), &paths);
+    restarted.start_plugins().await;
+    // Nothing has been opened: each query activates what it reads.
+    assert_eq!(restarted.side_prompt(root, side.id).unwrap(), None);
+    let statuses = restarted.subagents(root).await.unwrap();
+    assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].title, "helper");
+    assert_eq!(statuses[0].session_id, child);
+    assert_eq!(statuses[0].model, "fixture-model");
+    assert_eq!(statuses[0].last_answer.as_deref(), Some("Done."));
+    let tasks = restarted.background_tasks(root).await.unwrap();
+    assert_eq!(tasks.agents.len(), 1);
+    assert_eq!(tasks.agents[0].session_id, child);
+    restarted.session_status_view(root).unwrap();
+    assert!(matches!(
+        restarted.snapshot(AgentSessionId::new(8)),
+        Err(AgentError::SessionNotFound)
+    ));
+    assert!(restarted
+        .shutdown(Instant::now() + TEST_SHUTDOWN_DEADLINE)
+        .is_empty());
     let _ = std::fs::remove_dir_all(paths.app_data_dir);
 }
