@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::Duration;
 
 fn command(directory: &Path, data: &str, action: &str) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_hanafubuki-agent"));
@@ -24,6 +25,17 @@ fn text(output: Output) -> String {
     String::from_utf8(output.stdout).unwrap()
 }
 
+async fn start(command: Command) -> Output {
+    let mut command = tokio::process::Command::from(command);
+    command.kill_on_drop(true);
+    // Include pipe EOF in the deadline: a detached daemon retaining a write
+    // handle can keep output capture waiting after the launcher itself exits.
+    tokio::time::timeout(Duration::from_secs(45), command.output())
+        .await
+        .expect("daemon start did not exit and close its output pipes")
+        .expect("could not run daemon start")
+}
+
 fn pid(report: &str) -> u32 {
     report
         .trim()
@@ -35,14 +47,14 @@ fn pid(report: &str) -> u32 {
         .unwrap()
 }
 
-#[test]
-fn concurrent_starts_share_one_detached_process_per_instance() {
+#[tokio::test]
+async fn concurrent_starts_share_one_detached_process_per_instance() {
     // Keep the absolute AF_UNIX address below the platform's sun_path size.
     let root = tempfile::Builder::new().prefix("hd").tempdir().unwrap();
     #[cfg(windows)]
     if let Err(error) = hanafubuki_agent_local_socket::ensure_daemon_launcher() {
         assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
-        let result = command(root.path(), "a", "start").output().unwrap();
+        let result = start(command(root.path(), "a", "start")).await;
         assert!(!result.status.success());
         assert!(String::from_utf8_lossy(&result.stderr).contains("non-elevated"));
         return;
@@ -58,18 +70,12 @@ fn concurrent_starts_share_one_detached_process_per_instance() {
     let _cleanup = Cleanup(root.path());
     let measurements = root.path().join("timings");
     std::fs::File::create(&measurements).unwrap();
-    let mut start = command(root.path(), "a", "start");
-    start.env("HANAFUBUKI_AGENT_STARTUP_TIMINGS", &measurements);
-    let first = start
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    let second = command(root.path(), "a", "start")
-        .env("HANAFUBUKI_AGENT_STARTUP_TIMINGS", &measurements)
-        .output()
-        .unwrap();
-    let pid_a = pid(&text(first.wait_with_output().unwrap()));
+    let mut first = command(root.path(), "a", "start");
+    let mut second = command(root.path(), "a", "start");
+    first.env("HANAFUBUKI_AGENT_STARTUP_TIMINGS", &measurements);
+    second.env("HANAFUBUKI_AGENT_STARTUP_TIMINGS", &measurements);
+    let (first, second) = tokio::join!(start(first), start(second));
+    let pid_a = pid(&text(first));
     assert_eq!(pid_a, pid(&text(second)));
     let measured = std::fs::read_to_string(measurements).unwrap();
     for stage in ["spawn", "recover", "listening"] {
@@ -79,23 +85,21 @@ fn concurrent_starts_share_one_detached_process_per_instance() {
             .count();
         assert_eq!(count, 1, "{measured}");
     }
-    let incompatible = command(root.path(), "a", "start")
-        .arg("--safe-mode")
-        .output()
-        .unwrap();
+    let mut incompatible = command(root.path(), "a", "start");
+    incompatible.arg("--safe-mode");
+    let incompatible = start(incompatible).await;
     assert!(!incompatible.status.success());
     assert!(String::from_utf8_lossy(&incompatible.stderr).contains("different --safe-mode"));
-    let rebinding = command(root.path(), "a", "start")
-        .args(["--thread-node", "another"])
-        .output()
-        .unwrap();
+    let mut rebinding = command(root.path(), "a", "start");
+    rebinding.args(["--thread-node", "another"]);
+    let rebinding = start(rebinding).await;
     assert!(!rebinding.status.success());
     assert!(String::from_utf8_lossy(&rebinding.stderr).contains("different --thread-node"));
     assert_eq!(
         pid_a,
         pid(&text(command(root.path(), "a", "status").output().unwrap()))
     );
-    let pid_b = pid(&text(command(root.path(), "b", "start").output().unwrap()));
+    let pid_b = pid(&text(start(command(root.path(), "b", "start")).await));
     assert_ne!(pid_a, pid_b);
     #[cfg(unix)]
     assert_eq!(unsafe { libc::getsid(pid_a as _) }, pid_a as i32);
@@ -149,8 +153,8 @@ fn a_socket_child_keeps_serving_when_the_launch_pipe_is_closed() {
 
 /// `daemon socket` prints the control socket's path on one line, the same
 /// path `daemon status` reports, whether or not the daemon is running.
-#[test]
-fn daemon_socket_prints_the_path_status_reports() {
+#[tokio::test]
+async fn daemon_socket_prints_the_path_status_reports() {
     let root = tempfile::Builder::new().prefix("hs").tempdir().unwrap();
     let printed = text(command(root.path(), "a", "socket").output().unwrap());
     let path = printed.trim();
@@ -171,7 +175,7 @@ fn daemon_socket_prints_the_path_status_reports() {
         }
     }
     let _cleanup = Cleanup(root.path());
-    text(command(root.path(), "a", "start").output().unwrap());
+    text(start(command(root.path(), "a", "start")).await);
     let status = text(command(root.path(), "a", "status").output().unwrap());
     assert!(
         status.contains(&format!("listening at {path} ")),

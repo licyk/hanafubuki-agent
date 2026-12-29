@@ -238,6 +238,19 @@ fn detach(command: &mut tokio::process::Command) {
 }
 #[cfg(windows)]
 fn detach(command: &mut tokio::process::Command) {
+    use windows_sys::Win32::Foundation::{SetHandleInformation, HANDLE_FLAG_INHERIT};
+    use windows_sys::Win32::System::Console::{
+        GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
+    };
     use windows_sys::Win32::System::Threading::{CREATE_NEW_PROCESS_GROUP, DETACHED_PROCESS};
+
+    // Redirecting stdio selects the child's standard handles, but Windows can
+    // still inherit the originals as extra handles and keep capture pipes open.
+    // Rust duplicates any standard handles an explicitly inheriting spawn needs.
+    for stream in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        unsafe {
+            SetHandleInformation(GetStdHandle(stream), HANDLE_FLAG_INHERIT, 0);
+        }
+    }
     command.creation_flags(CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS);
 }
