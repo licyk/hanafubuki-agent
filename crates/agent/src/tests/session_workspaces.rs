@@ -342,7 +342,11 @@ async fn workspace_browser_reads_outside_the_workspace_and_filters_protected_chi
         })
         .collect();
     // Even the workspace root's parent is reachable now.
-    assert_eq!(entries.parent.as_deref(), parent.path().parent());
+    let expected_parent = ResolvedPath::resolve(parent.path().parent().unwrap()).unwrap();
+    assert_eq!(
+        &PathKey::of(entries.parent.as_deref().unwrap()),
+        expected_parent.key()
+    );
     assert!(names.iter().any(|name| name == "main.txt"), "{names:?}");
     // The protected directory is hidden, whatever the workspace allows.
     assert!(!names.iter().any(|name| name == "private"), "{names:?}");
