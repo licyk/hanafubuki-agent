@@ -332,8 +332,10 @@ fn a_side_terminal_is_accessible_here_and_from_the_parent_even_while_hidden() {
         h.key(KeyCode::Char('X'));
         h.pump_until_screen_shows("Stop the listed terminal?");
         h.key(KeyCode::Char('y'));
+        h.pump_until("the side terminal is disposed", |_| {
+            agent.list_background_terminals(side).unwrap().is_empty()
+        });
         h.pump_until_screen_shows("Terminals (0)");
-        assert!(agent.list_background_terminals(side).unwrap().is_empty());
         assert_eq!(agent.snapshot(root).unwrap().pending_wake_events, 0);
     }
 }
