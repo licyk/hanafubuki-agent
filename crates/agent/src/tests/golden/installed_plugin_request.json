@@ -956,7 +956,7 @@
             "type": "string"
           },
           "task_name": {
-            "description": "Task name for the new agent. Use lowercase letters, digits, and underscores.",
+            "description": "Task name for the new agent: non-empty single-line text of at most 64 characters, no control characters. It must be unique among the agents of this conversation.",
             "type": "string"
           }
         },
