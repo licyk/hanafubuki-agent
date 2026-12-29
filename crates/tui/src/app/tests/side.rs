@@ -376,7 +376,7 @@ fn in_fullscreen_the_side_conversation_is_a_pane_the_leader_and_pointer_focus() 
     let side = harness.session();
     harness.settle_sidebar();
     harness.disable_composer_stars_for_snapshot();
-    let screen = harness.screen();
+    let screen = harness.pump_until_screen_shows("Side conversation · fixture-model");
     insta::assert_snapshot!("side_pane_beside_the_transcript", harness.snapshot_screen());
     let layout = harness.app.workspace.last_layout().unwrap();
     assert_eq!(layout.strip.unwrap().y, 0);
