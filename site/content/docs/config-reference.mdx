@@ -252,6 +252,8 @@ icon: ListTree
 
 ### 插件选项 [#plugin-options]
 
+**输入框预测**默认启用，每个成功的用户回合可能额外发起一次模型请求。将 `pluginOptions.composer-prediction.predictions` 设为 `false` 可停用请求；`predictionAlternatives` 设为 `true` 可提供最多四个候选（默认 `false`）；`predictionTimeoutMs` 设置请求超时（默认 `15000`，范围 1000–60000 毫秒）。
+
 **会话轨迹**默认开启。`/config plugins` 中的 `trajectory` 是服务端总开关，也可将它加入 `disabledPlugins`。只想暂停额外记录时，在 `/config pluginOptions.trajectory` 关闭 **Record trajectory measurements**，或运行 `hanafubuki-agent config set pluginOptions.trajectory.recordMeasurements false`。设置作用于该实例后续开始的操作，包括子会话。已开始的操作仍可能随原提交写完。恢复记录不会补写空缺，旧数据随原会话一起保留或删除。
 
 只想隐藏命令时，将 `trajectory:open` 加入 `tui.hiddenComponents`，短名和限定名都会隐藏。终端安全模式也会跳过该入口，两种方式都保留后台的记录策略。服务器安全模式会停用整个功能。

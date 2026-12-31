@@ -46,6 +46,9 @@ impl ChatComposer {
         if self.access == access {
             return;
         }
+        if access != Access::Ready {
+            self.clear_composer_prediction();
+        }
         self.before_switch = (access == Access::Switching).then_some(self.access);
         self.access = access;
         let selected = match &self.active_popup {

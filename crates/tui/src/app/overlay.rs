@@ -34,6 +34,7 @@ impl App {
         capture_mouse: bool,
     ) {
         self.cancel_workspace_gesture();
+        self.chat_widget.clear_composer_prediction();
         if self.alt_screen_open() {
             return;
         }

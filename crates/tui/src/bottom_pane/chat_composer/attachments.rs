@@ -120,6 +120,7 @@ impl ChatComposer {
     /// cursor at the end. The draft's own images are let go, not removed:
     /// the history may hold them.
     pub(crate) fn set_message(&mut self, message: UserMessage) {
+        self.clear_composer_prediction();
         self.finish_insert();
         self.direct_edit(|c| c.replace_message(message));
     }

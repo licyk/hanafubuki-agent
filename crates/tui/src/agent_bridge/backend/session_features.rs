@@ -9,8 +9,22 @@ use hanafubuki_agent_client_types::{AdvisorAnswer, AgentSessionStatusView};
 use hanafubuki_agent_session_types::trajectory::{
     TrajectoryDetail, TrajectoryDetailRequest, TrajectoryPage, TrajectoryPageRequest,
 };
-use hanafubuki_agent_session_types::AgentSessionId;
+use hanafubuki_agent_session_types::{
+    AgentComposerPrediction, AgentComposerPredictionRequest, AgentSessionId,
+};
 pub trait SessionFeatures {
+    fn composer_prediction(
+        &self,
+        _request: AgentComposerPredictionRequest,
+    ) -> BackendFuture<'_, Option<AgentComposerPrediction>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn cancel_composer_prediction(
+        &self,
+        _request: AgentComposerPredictionRequest,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async { Ok(()) })
+    }
     fn supports_trajectory(&self) -> bool;
     fn trajectory_page(
         &self,
@@ -31,6 +45,25 @@ pub trait SessionFeatures {
 }
 #[cfg(test)]
 impl SessionFeatures for Local {
+    fn composer_prediction(
+        &self,
+        request: AgentComposerPredictionRequest,
+    ) -> BackendFuture<'_, Option<AgentComposerPrediction>> {
+        Box::pin(async move {
+            self.agent
+                .composer_prediction(request)
+                .await
+                .map_err(|e| e.to_string())
+        })
+    }
+    fn cancel_composer_prediction(
+        &self,
+        request: AgentComposerPredictionRequest,
+    ) -> BackendFuture<'_, ()> {
+        self.agent
+            .cancel_composer_prediction(request.session_id, request.composer_epoch);
+        Box::pin(async { Ok(()) })
+    }
     fn supports_trajectory(&self) -> bool {
         true
     }
@@ -95,6 +128,37 @@ fn local_feature<T>(
 }
 
 impl SessionFeatures for Remote {
+    fn composer_prediction(
+        &self,
+        mut request: AgentComposerPredictionRequest,
+    ) -> BackendFuture<'_, Option<AgentComposerPrediction>> {
+        Box::pin(async move {
+            let local = request.session_id;
+            request.session_id = AgentSessionId::new(self.peer_of(local)?);
+            let mut answer: Option<AgentComposerPrediction> = self
+                .service
+                .request(method::METHOD_SESSION_COMPOSER_PREDICTION, &request)
+                .await?;
+            if let Some(prediction) = answer.as_mut() {
+                if prediction.request != request {
+                    return Ok(None);
+                }
+                prediction.request.session_id = local;
+            }
+            Ok(answer)
+        })
+    }
+    fn cancel_composer_prediction(
+        &self,
+        mut request: AgentComposerPredictionRequest,
+    ) -> BackendFuture<'_, ()> {
+        Box::pin(async move {
+            request.session_id = AgentSessionId::new(self.peer_of(request.session_id)?);
+            self.service
+                .request(method::METHOD_SESSION_COMPOSER_PREDICTION_CANCEL, &request)
+                .await
+        })
+    }
     fn supports_trajectory(&self) -> bool {
         self.service
             .server()

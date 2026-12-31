@@ -252,6 +252,8 @@ The marketplaces you added, by name: where the Agent finds their packages.
 
 ### Plugin options [#plugin-options]
 
+**Composer prediction** is on by default and can use one extra model request per successful user turn. Set `pluginOptions.composer-prediction.predictions` to `false` to disable requests, `predictionAlternatives` to `true` for up to four candidates (default `false`), or `predictionTimeoutMs` to adjust the request timeout (default `15000`, range 1000–60000 ms).
+
 **Session trajectory** is on by default. Toggle `trajectory` in `/config plugins` or add it to `disabledPlugins` on the server. To pause just the extra measurements, turn off **Record trajectory measurements** in `/config pluginOptions.trajectory` or run `hanafubuki-agent config set pluginOptions.trajectory.recordMeasurements false`. This affects future operations on the instance, including child sessions. Work already underway can still commit its measurements. Resuming collection leaves gaps intact. Existing data follows the session's retention and deletion rules.
 
 To hide both command names, add `trajectory:open` to `tui.hiddenComponents`. Terminal safe mode also skips that command. Both leave the daemon's recording policy alone. Server safe mode disables the feature.

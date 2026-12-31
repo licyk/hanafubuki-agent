@@ -64,6 +64,7 @@ impl ChatComposer {
     }
 
     pub fn handle_paste(&mut self, pasted: String) -> bool {
+        self.clear_composer_prediction();
         self.textarea.terminal_paste();
         self.flush_pending_paste();
         self.apply_paste(pasted);

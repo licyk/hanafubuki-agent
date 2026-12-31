@@ -15,6 +15,7 @@
 mod appearance;
 mod async_questions;
 mod commands;
+mod composer_prediction;
 mod images;
 mod input_flow;
 mod input_queue;

@@ -28,6 +28,7 @@ mod catalog;
 mod center_reads;
 mod children;
 mod commands;
+mod composer_prediction;
 mod creation;
 mod edit;
 mod effort;

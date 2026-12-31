@@ -128,6 +128,7 @@ impl ChatComposer {
         if old == target {
             return;
         }
+        self.clear_composer_prediction();
         self.flush_pending_paste();
         self.cancel_history_search();
         self.finish_insert();

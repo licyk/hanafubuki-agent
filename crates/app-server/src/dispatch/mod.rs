@@ -261,7 +261,9 @@ impl AppServer {
             | method::METHOD_ADVISOR_ACTIVE
             | method::METHOD_SESSION_THREAD_PROGRESS
             | method::METHOD_SESSION_THREAD_SEARCH
-            | method::METHOD_SESSION_TITLE_SUGGEST => {
+            | method::METHOD_SESSION_TITLE_SUGGEST
+            | method::METHOD_SESSION_COMPOSER_PREDICTION
+            | method::METHOD_SESSION_COMPOSER_PREDICTION_CANCEL => {
                 self.session_feature(id.clone(), &method, params)
             }
             method::METHOD_SESSION_TRAJECTORY_PAGE | method::METHOD_SESSION_TRAJECTORY_DETAIL => {

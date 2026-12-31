@@ -1317,3 +1317,7 @@ Vim 有 `vim_normal`、`vim_operator`、`vim_text_object` 和 `vim_search` 四�
 `/statusline` 在内置项旁列出扩展发布的模型或目录字段。包暂时不可用时，已经保存的完整 ID 会保留。`/keymap` 可以为命令绑定按键或组合键；对应配置路径为 `tui.keymap.composer."owner:command"`。在 `tui.hiddenComponents` 中填入完整 ID 可以隐藏组件，默认列表为空。这些偏好来自当前服务器。
 
 设置 `tui.commandAliases = ["guide=field-guide@local:guide"]` 后即可输入 `/guide`。补全列表中每条命令只占一行。插件命令有短别名时默认显示短名，输入命名空间和冒号（如 `/field-guide@local:`）后显示完整名称，两种写法都能执行同一条命令。多个别名匹配时，优先显示完全匹配的别名，其次按配置顺序显示首个匹配项。没有可用短别名的命令仍显示完整名称。停用、重新启用包时别名也随之消失和恢复。已有命令名优先，冲突原因见 `/warnings`。
+
+## 下一条消息预测 [#composer-prediction]
+
+用户回合成功完成后，若输入框处于空闲、聚焦且为空的状态，Agent 可发起一次独立的缓存模型请求来预测下一条消息。幽灵文本不属于草稿，按 Tab 或右方向键插入而不发送；启用备选时，再按 Tab 可切换未编辑的候选。Esc 关闭预测，输入、切换会话或开始新任务会使预测失效。内置 `composer-prediction` 插件默认启用；预测可能额外消耗模型 token，并计入会话用量。不支持该独立缓存请求路径的模型不会发起预测。参见[插件选项](/docs/config-reference#plugin-options)。

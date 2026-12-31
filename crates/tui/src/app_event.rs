@@ -77,6 +77,11 @@ pub(crate) enum AppEvent {
     InputQueued,
     /// An event of the session's turns, as the Agent emitted it.
     Agent(Box<AgentEvent>),
+    ComposerPredictionReady(
+        hanafubuki_agent_session_types::AgentComposerPredictionRequest,
+        Option<hanafubuki_agent_session_types::AgentComposerPrediction>,
+    ),
+    ComposerPredictionCancel(hanafubuki_agent_session_types::AgentComposerPredictionRequest),
     /// The Agent's slot changed state (stopped, faulted, restarted).
     AgentStatusChanged,
     /// A call into the Agent finished.

@@ -316,10 +316,18 @@ impl Renderable for ChatComposer {
             && self.vim.search.input.is_none()
             && !textarea_rect.is_empty()
         {
-            let placeholder = Span::from(self.placeholder_text.clone()).dim();
-            Line::from(vec![placeholder]).render(textarea_rect, buf);
-            let cursor = self.textarea.cursor_pos_with_state(textarea_rect, *state);
-            self.render_stars(composer_rect, textarea_rect, cursor, buf);
+            if let Some(ghost) = self.prediction_ghost() {
+                Line::from(vec![
+                    Span::from(ghost).dim(),
+                    Span::from("  [Tab/→ insert]").dim(),
+                ])
+                .render(textarea_rect, buf);
+            } else {
+                let placeholder = Span::from(self.placeholder_text.clone()).dim();
+                Line::from(vec![placeholder]).render(textarea_rect, buf);
+                let cursor = self.textarea.cursor_pos_with_state(textarea_rect, *state);
+                self.render_stars(composer_rect, textarea_rect, cursor, buf);
+            }
         }
     }
 }

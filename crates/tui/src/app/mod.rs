@@ -18,6 +18,7 @@
 //! earlier one (`backtrack`).
 
 mod backtrack;
+mod composer_prediction;
 mod copy;
 mod event_loop;
 mod extensions;
@@ -282,13 +283,24 @@ impl App {
             }
             AppEvent::Key(key, at) => return self.handle_key_event(tui, key, at),
             AppEvent::Paste(text) => self.handle_paste(text),
-            AppEvent::Mouse(mouse) => self.handle_mouse(tui, mouse),
+            AppEvent::Mouse(mouse) => {
+                if matches!(
+                    mouse.kind,
+                    ratatui::crossterm::event::MouseEventKind::Down(_)
+                        | ratatui::crossterm::event::MouseEventKind::Drag(_)
+                ) {
+                    self.chat_widget.clear_composer_prediction();
+                }
+                self.handle_mouse(tui, mouse)
+            }
             AppEvent::Redraw => self.schedule_frame(Instant::now()),
             AppEvent::ScheduleFrame(at) => self.schedule_frame(at),
-            AppEvent::Agent(event) => {
-                if let Some(update) = self.bridge.event(*event) {
-                    self.chat_widget.handle_turn_update(update);
-                }
+            AppEvent::Agent(event) => self.handle_agent_prediction_event(*event),
+            AppEvent::ComposerPredictionReady(request, result) => {
+                self.handle_prediction_ready(request, result)
+            }
+            AppEvent::ComposerPredictionCancel(request) => {
+                self.bridge.cancel_composer_prediction(request)
             }
             AppEvent::AgentStatusChanged => {
                 if let Some(update) = self.bridge.status_changed() {

@@ -115,6 +115,19 @@ impl AppServer {
                     )
                 })
             }
+            method::METHOD_SESSION_COMPOSER_PREDICTION => {
+                let request: hanafubuki_agent::AgentComposerPredictionRequest = decode(params)?;
+                self.controlled(request.session_id.value())?;
+                self.spawn_work(id, async move {
+                    to_value(agent.composer_prediction(request).await.map_err(failure)?)
+                })
+            }
+            method::METHOD_SESSION_COMPOSER_PREDICTION_CANCEL => {
+                let request: hanafubuki_agent::AgentComposerPredictionRequest = decode(params)?;
+                self.controlled(request.session_id.value())?;
+                agent.cancel_composer_prediction(request.session_id, request.composer_epoch);
+                self.spawn_work(id, async move { Ok(Value::Null) })
+            }
             method::METHOD_SESSION_TITLE_SUGGEST => {
                 let p: SessionIdParams = decode(params)?;
                 let session = self.known(p.session_id)?;

@@ -60,6 +60,7 @@ mod mention_syntax;
 mod mentions;
 mod mouse;
 pub(crate) use inline_input::InlineInput;
+mod composer_prediction;
 mod paste_input;
 mod pending_paste;
 mod popups;
@@ -102,6 +103,7 @@ pub(crate) struct ChatComposer {
     pub(crate) access: Access,
     before_switch: Option<Access>,
     prefix: Prefix,
+    prediction: composer_prediction::PredictionState,
     vim: vim::Vim,
     edits: edit_history::EditHistory,
     sessions: draft::Sessions,
@@ -196,6 +198,7 @@ impl ChatComposer {
             access: Access::Ready,
             before_switch: None,
             prefix: Prefix::Normal,
+            prediction: Default::default(),
             vim: Default::default(),
             edits: Default::default(),
             sessions: Default::default(),
@@ -319,6 +322,7 @@ impl ChatComposer {
     /// even when the UI is otherwise idle.
     pub(crate) fn set_has_focus(&mut self, has_focus: bool) {
         if !has_focus {
+            self.clear_composer_prediction();
             self.flush_pending_paste();
         }
         self.has_focus = has_focus;
@@ -399,6 +403,12 @@ impl ChatComposer {
         key_event: KeyEvent,
         now: Instant,
     ) -> (InputResult, KeyRedraw) {
+        if key_event.kind != KeyEventKind::Release {
+            if self.handle_composer_prediction_key(key_event, now) {
+                return (InputResult::None, KeyRedraw::REPAINT);
+            }
+            self.clear_composer_prediction();
+        }
         if self.capture_separator(key_event, now) {
             return (InputResult::None, KeyRedraw::new(false, true));
         }
@@ -638,6 +648,9 @@ impl ChatComposer {
 
     pub fn set_task_running(&mut self, running: bool) {
         self.goal_status.set_running(running, Instant::now());
+        if running {
+            self.clear_composer_prediction();
+        }
         self.is_task_running = running;
     }
 
@@ -645,6 +658,9 @@ impl ChatComposer {
     /// compaction takes no turn, and nothing to stop, but the session takes
     /// no new turn until it ends.
     pub(crate) fn set_compacting(&mut self, compacting: bool) {
+        if compacting {
+            self.clear_composer_prediction();
+        }
         self.is_compacting = compacting;
     }
 
