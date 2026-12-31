@@ -50,6 +50,14 @@ pub fn agent_plugin_descriptors() -> Vec<AgentPluginDescriptor> {
     super::manifest::builtin_descriptors()
 }
 
+pub(super) fn composer_prediction_option_schema() -> PluginOptionSchema {
+    PluginOptionSchema { options: vec![
+        SettingSpec { summary: "After a completed user turn, ask the selected cache-capable model for a suggestion. This adds a billed model request and never sends the draft automatically.".into(), default: Some(SettingValue::Boolean(true)), ..SettingSpec::new("predictions", "Predict the next message", SettingKind::Boolean) },
+        SettingSpec { summary: "Offer up to four suggestions instead of one.".into(), default: Some(SettingValue::Boolean(false)), ..SettingSpec::new("predictionAlternatives", "Offer alternative messages", SettingKind::Boolean) },
+        SettingSpec { summary: "Stop waiting for a prediction after this many milliseconds.".into(), default: Some(SettingValue::Integer(hanafubuki_agent_plugin_composer_prediction::DEFAULT_PREDICTION_TIMEOUT_MS as i64)), ..SettingSpec::new("predictionTimeoutMs", "Prediction timeout (ms)", SettingKind::Integer { minimum: Some(1000), maximum: Some(60000) }) },
+    ] }
+}
+
 pub(super) fn trajectory_option_schema() -> PluginOptionSchema {
     PluginOptionSchema {
         options: vec![SettingSpec {

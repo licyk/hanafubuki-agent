@@ -196,6 +196,10 @@ const LAYERS: &[(&str, &[&str])] = &[
         &[CONTRACTS, FOUNDATION, HOOKS, PROCESS, TOOL_CONTRACTS],
     ),
     (
+        "hanafubuki-agent-plugin-composer-prediction",
+        &[CONTRACTS, "hanafubuki-agent-session-types"],
+    ),
+    (
         "hanafubuki-agent-plugin-trajectory",
         &[CONTRACTS, "hanafubuki-agent-session-types"],
     ),
@@ -263,6 +267,7 @@ const LAYERS: &[(&str, &[&str])] = &[
             "hanafubuki-agent-plugin-mcp",
             GUEST_HOST,
             "hanafubuki-agent-plugin-remote",
+            "hanafubuki-agent-plugin-composer-prediction",
             "hanafubuki-agent-plugin-trajectory",
             "hanafubuki-agent-plugin-web",
             "hanafubuki-agent-plugin-workspace-fs",

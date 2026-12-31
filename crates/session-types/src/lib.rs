@@ -1,5 +1,7 @@
 //! Session contracts shared by the runtime and its clients.
 pub mod budget;
+mod composer_prediction;
+pub use composer_prediction::{AgentComposerPrediction, AgentComposerPredictionRequest};
 pub mod conversation;
 pub mod model;
 mod progress;

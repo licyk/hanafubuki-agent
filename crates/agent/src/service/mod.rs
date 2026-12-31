@@ -38,6 +38,7 @@ mod background;
 mod background_recovery;
 mod background_terminals;
 mod children;
+mod composer_prediction;
 mod compression;
 mod export;
 mod extensions;
@@ -488,6 +489,9 @@ impl AgentApplicationService {
                     skills: prepared.skills.clone(),
                     mcp_application: mcp_application.clone(),
                     titles: AgentTitleApplication::new(core.clone(), config.clone()),
+                    composer_prediction: Arc::new(composer_prediction::PredictionPort(
+                        core.clone(),
+                    )),
                     trajectory: Arc::new(trajectory::Reader(core.clone())),
                     conversations: crate::conversation_reader::AgentConversationReader::new(
                         core.clone(),

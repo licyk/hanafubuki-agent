@@ -1,0 +1,16 @@
+[package]
+name = "hanafubuki-agent-plugin-composer-prediction"
+description = "Predict the next user message after an interactive Agent turn"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+hanafubuki-agent-contracts.workspace = true
+hanafubuki-agent-session-types.workspace = true
+kardia-core.workspace = true
+parking_lot.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["time", "macros"] }

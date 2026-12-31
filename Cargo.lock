@@ -2070,6 +2070,7 @@ dependencies = [
  "hanafubuki-agent-mcp",
  "hanafubuki-agent-memory",
  "hanafubuki-agent-packages",
+ "hanafubuki-agent-plugin-composer-prediction",
  "hanafubuki-agent-plugin-execution",
  "hanafubuki-agent-plugin-hooks",
  "hanafubuki-agent-plugin-mcp",
@@ -2489,6 +2490,18 @@ dependencies = [
  "tar",
  "tempfile",
  "url",
+]
+
+[[package]]
+name = "hanafubuki-agent-plugin-composer-prediction"
+version = "0.27.11"
+dependencies = [
+ "hanafubuki-agent-contracts",
+ "hanafubuki-agent-session-types",
+ "kardia-core",
+ "parking_lot 0.12.5",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

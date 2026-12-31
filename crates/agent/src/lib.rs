@@ -115,6 +115,9 @@ pub use hanafubuki_agent_packages::{
     ManifestFormat, MarketplaceAddRequest, MarketplaceSourceType, PackagePermissions,
     PackageSource, RuntimeKind, WorkspaceAccess,
 };
+pub use hanafubuki_agent_plugin_composer_prediction::{
+    AgentComposerPrediction, AgentComposerPredictionRequest,
+};
 pub use hanafubuki_agent_plugin_packages::{
     GuestExitCause, GuestExitReport, GuestState, GuestStatus,
 };

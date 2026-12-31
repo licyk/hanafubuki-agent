@@ -54,6 +54,8 @@ pub(crate) struct AgentPluginInputs {
     pub(crate) titles: AgentTitleApplication,
     /// What a recap reads of a session.
     pub(crate) conversations: AgentConversationReader,
+    pub(crate) composer_prediction:
+        Arc<dyn hanafubuki_agent_plugin_composer_prediction::ComposerPredictionPort>,
     pub(crate) trajectory: Arc<dyn hanafubuki_agent_plugin_trajectory::TrajectoryReadPort>,
     /// The sessions' goals.
     pub(crate) goals: AgentGoalApplication,
@@ -212,6 +214,20 @@ macro_rules! builtin_rows {
                         $inputs.user_instructions_dir.clone(),
                     ),
                     |settings| settings.options_value("advisor"),
+                )
+            ),
+            $project!(
+                AgentPluginDescriptor::new(
+                    "composer-prediction",
+                    "Suggest the next user message after a completed interactive turn"
+                )
+                .with_options(super::descriptors::composer_prediction_option_schema()),
+                AgentPluginRow::from_settings(
+                    Capability,
+                    hanafubuki_agent_plugin_composer_prediction::composer_prediction_plugin(
+                        $inputs.composer_prediction
+                    ),
+                    |settings| settings.options_value("composer-prediction")
                 )
             ),
             $project!(

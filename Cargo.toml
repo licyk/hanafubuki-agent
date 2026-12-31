@@ -40,6 +40,7 @@ hanafubuki-agent-mcp = { path = "crates/mcp", version = "0.27.11" }
 hanafubuki-agent-memory = { path = "crates/memory", version = "0.27.11" }
 hanafubuki-agent-model-api = { path = "crates/model-api", version = "0.27.11" }
 hanafubuki-agent-packages = { path = "crates/packages", version = "0.27.11" }
+hanafubuki-agent-plugin-composer-prediction = { path = "crates/plugin-composer-prediction", version = "0.27.11" }
 hanafubuki-agent-plugin-execution = { path = "crates/plugin-execution", version = "0.27.11" }
 hanafubuki-agent-plugin-hooks = { path = "crates/plugin-hooks", version = "0.27.11" }
 hanafubuki-agent-plugin-mcp = { path = "crates/plugin-mcp", version = "0.27.11" }
