@@ -70,3 +70,18 @@ fn edit_invalidates_inflight_prediction_and_rejects_late_result() {
     assert!(matches!(result, InputResult::None));
     assert_eq!(composer.current_text_with_pending(), "Check the tests");
 }
+
+#[test]
+fn pending_escape_cancels_request_but_is_not_claimed() {
+    let (mut composer, rx) = fixture();
+    let request = begin(&mut composer);
+    assert!(!composer.handle_composer_prediction_key(
+        KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+        Instant::now()
+    ));
+    assert!(rx.try_iter().any(
+        |event| matches!(event, AppEvent::ComposerPredictionCancel(value) if value == request)
+    ));
+    complete(&mut composer, request);
+    assert!(composer.prediction_ghost().is_none());
+}

@@ -80,11 +80,13 @@ impl ChatComposer {
         if !key.modifiers.is_empty() || !self.prediction_eligible() || self.vim_owns(&key, now) {
             return false;
         }
-        if key.code == KeyCode::Esc
-            && (self.prediction.pending.is_some() || !self.prediction.candidates.is_empty())
-        {
+        if key.code == KeyCode::Esc {
+            // Cancel even an in-flight request, but only a visible ghost owns
+            // Escape. Otherwise keep normal editor/backtrack behavior: an
+            // unsupported model may still have an invisible pending request.
+            let visible = self.prediction_ghost().is_some();
             self.clear_composer_prediction();
-            return true;
+            return visible;
         }
         if !matches!(key.code, KeyCode::Tab | KeyCode::Right)
             || self.prediction.candidates.is_empty()
