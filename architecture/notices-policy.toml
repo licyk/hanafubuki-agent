@@ -2725,3 +2725,19 @@ reason = "Render thread receipts and read-only progress commands for the Agent."
 [[original]]
 path = "crates/tui/src/chatwidget/threads.rs"
 reason = "Shared picker and reports for thread sources and committed operations."
+
+[[original]]
+path = "crates/tui/src/agent_bridge/composer_prediction.rs"
+reason = "Original asynchronous bridge for the built-in composer prediction request and cancellation."
+
+[[original]]
+path = "crates/tui/src/app/composer_prediction.rs"
+reason = "Original identity matching and completed-turn handling for the prediction feature."
+
+[[original]]
+path = "crates/tui/src/bottom_pane/chat_composer/composer_prediction.rs"
+reason = "Original terminal ghost-text state, acceptance and cancellation; based on the oh-my-pi feature design, acknowledged in NOTICE."
+
+[[original]]
+path = "crates/tui/src/bottom_pane/chat_composer/composer_prediction/tests.rs"
+reason = "Original tests for terminal draft safety, candidate cycling and stale responses."
