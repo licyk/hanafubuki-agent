@@ -42,4 +42,17 @@ impl ChatWidget {
     pub(crate) fn no_modal_or_popup_active(&self) -> bool {
         self.bottom_pane.no_modal_or_popup_active()
     }
+    pub(crate) fn claim_composer_prediction_key(&mut self, key: KeyEvent, at: Instant) -> bool {
+        if self.no_modal_or_popup_active()
+            && self
+                .bottom_pane
+                .composer
+                .handle_composer_prediction_key(key, at)
+        {
+            self.frame_requester.schedule_frame();
+            true
+        } else {
+            false
+        }
+    }
 }

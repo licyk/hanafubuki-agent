@@ -76,7 +76,7 @@ impl ChatComposer {
             .flatten()
     }
 
-    pub(super) fn handle_composer_prediction_key(&mut self, key: KeyEvent, now: Instant) -> bool {
+    pub(crate) fn handle_composer_prediction_key(&mut self, key: KeyEvent, now: Instant) -> bool {
         if !key.modifiers.is_empty() || !self.prediction_eligible() || self.vim_owns(&key, now) {
             return false;
         }

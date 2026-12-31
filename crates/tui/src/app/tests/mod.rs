@@ -737,6 +737,7 @@ mod appearance;
 mod backtrack;
 mod colour;
 mod compaction;
+mod composer_prediction;
 mod compression;
 mod context;
 mod diffs;

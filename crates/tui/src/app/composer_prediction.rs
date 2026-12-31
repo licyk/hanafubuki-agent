@@ -41,4 +41,32 @@ impl App {
             self.chat_widget.composer_prediction_ready(request, result);
         }
     }
+    // A focused composer owns these three suggestion keys before the global
+    // keymap converts Esc into the edit-previous action.
+    pub(super) fn claim_prediction_key(
+        &mut self,
+        key: ratatui::crossterm::event::KeyEvent,
+        at: Instant,
+    ) -> bool {
+        use ratatui::crossterm::event::KeyEventKind;
+        if key.kind == KeyEventKind::Release
+            || self.alt_screen_open()
+            || self.workspace.tasks.is_some()
+            || self.workspace.sidebar.owns_input()
+            || self.workspace.second_focused()
+            || self.workspace.center_dock.focused
+            || self.transcript_view.has_active_interaction()
+            || self.chat_widget.selected_text(None).is_some()
+            || self.chat_widget.paste_pending()
+        {
+            return false;
+        }
+        if self.chat_widget.claim_composer_prediction_key(key, at) {
+            self.reset_backtrack();
+            self.schedule_frame(at);
+            true
+        } else {
+            false
+        }
+    }
 }

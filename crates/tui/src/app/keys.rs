@@ -98,6 +98,9 @@ impl App {
         self.cancel_workspace_gesture();
         self.chat_widget.prepare_composer_key(key, at);
         self.tail_mouse.released = false;
+        if self.claim_prediction_key(key, at) {
+            return true;
+        }
         if let Some(Overlay::Trajectory(view)) = &self.overlay {
             let key = if view.captures_keys() || key.code == ratatui::crossterm::event::KeyCode::Esc
             {

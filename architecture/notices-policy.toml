@@ -2741,3 +2741,7 @@ reason = "Original terminal ghost-text state, acceptance and cancellation; based
 [[original]]
 path = "crates/tui/src/bottom_pane/chat_composer/composer_prediction/tests.rs"
 reason = "Original tests for terminal draft safety, candidate cycling and stale responses."
+
+[[original]]
+path = "crates/tui/src/app/tests/composer_prediction.rs"
+reason = "Original end-to-end keyboard dispatch coverage for composer prediction."
