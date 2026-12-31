@@ -204,11 +204,8 @@ impl AgentService {
             .iter()
             .any(|item| matches!(item, AgentSamplingItem::Assistant { phase: Some(_), .. }));
         let needs_follow_up = has_tool_calls || end_turn == Some(false);
-        let provider_end_turn = match end_turn {
-            Some(true) => "true",
-            Some(false) => "false",
-            None => "missing",
-        };
+        let provider_end_turn =
+            end_turn.map_or("missing", |ended| if ended { "true" } else { "false" });
         log::debug!(
             "agent_diag stage=model.stream.complete session_id={} turn_id={} generation={} sampling_step={} tool_calls={} message_phase_present={} provider_end_turn={} needs_follow_up={} output_bytes={} elapsed_ms={}",
             identity.session_id,

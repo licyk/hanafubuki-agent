@@ -482,16 +482,6 @@ impl ChatWidget {
         self.no_modal_or_popup_active() && self.bottom_pane.composer.can_show_shortcuts()
     }
 
-    pub(crate) fn composer_is_empty(&self) -> bool {
-        self.bottom_pane.composer_is_empty()
-    }
-
-    /// Whether the composer has the keys: no popup, approval, question or
-    /// command view is open.
-    pub(crate) fn no_modal_or_popup_active(&self) -> bool {
-        self.bottom_pane.no_modal_or_popup_active()
-    }
-
     /// `[tui]` as the configuration resolves it.
     pub(crate) fn preferences(&self) -> &AgentTuiPreferences {
         &self.preferences

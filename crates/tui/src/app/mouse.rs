@@ -127,6 +127,13 @@ impl App {
         tui: &mut Tui<B>,
         mouse: MouseEvent,
     ) {
+        if matches!(
+            mouse.kind,
+            ratatui::crossterm::event::MouseEventKind::Down(_)
+                | ratatui::crossterm::event::MouseEventKind::Drag(_)
+        ) {
+            self.chat_widget.clear_composer_prediction();
+        }
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
         if tui.observe_hover(mouse) {
             self.schedule_frame(std::time::Instant::now());

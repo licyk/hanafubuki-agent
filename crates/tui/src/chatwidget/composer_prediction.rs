@@ -31,4 +31,13 @@ impl ChatWidget {
     pub(crate) fn clear_composer_prediction(&mut self) {
         self.bottom_pane.composer.clear_composer_prediction();
     }
+    pub(crate) fn composer_is_empty(&self) -> bool {
+        self.bottom_pane.composer_is_empty()
+    }
+
+    /// Whether the composer has the keys: no popup, approval, question or
+    /// command view is open.
+    pub(crate) fn no_modal_or_popup_active(&self) -> bool {
+        self.bottom_pane.no_modal_or_popup_active()
+    }
 }
