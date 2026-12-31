@@ -456,3 +456,7 @@ The repeated-tool hook compares consecutive tool names and arguments within one 
 ## Application contributions [#application-contributions]
 
 Model tools, user actions, native search sources and terminal commands have separate registries. Use a user action for an explicit human request, a tool presenter for transcript metadata, and a search source for a new Web engine. A command’s visible name includes its owner. Keep its local ID stable across label changes and attach registrations to the calling Kardia fiber. Run workspace and session operations through the server host services. See [Host plugins](/docs/host-plugins#application-extensions) and [Writing plugins](/docs/writing-plugins#terminal-reports).
+
+## Side-turn prediction [#side-turn-prediction]
+
+The built-in composer prediction plugin depends on shared contracts, not kernel or transport implementations. Only the facade supplies its narrow model-sampling port; it must not expose model credentials, tool execution, files or conversation mutation. The side request may use a proven compatible cache prefix with tools explicitly disabled, never a fallback to a cold or tool-executing request. Keep prediction and cancellation state ephemeral, bounded and scoped to the exact completed turn and presentation epoch.
