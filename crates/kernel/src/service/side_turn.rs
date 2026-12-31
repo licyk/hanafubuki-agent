@@ -100,6 +100,7 @@ impl AgentService {
         let child = cancellation.child();
         let sample = collect(model, request, maximum_reply_bytes, child.clone());
         let result = tokio::select! {
+            biased;
             result = sample => Some(result),
             () = self.wait_side_turn_invalid(identity, &basis, &child) => { child.cancel(); None }
         };
@@ -209,7 +210,9 @@ fn eligible(record: &SessionRecord, identity: TurnIdentity) -> bool {
             .is_some_and(|compaction| !compaction.snapshot.status.is_terminal())
         && record.runtime.background_compaction.state().is_none()
         && exact_turn_identity(record, identity).is_ok_and(|turn| {
-            turn.phase == AgentTurnPhase::Completed && turn.origin == crate::AgentTurnOrigin::User
+            turn.phase == AgentTurnPhase::Completed
+                && turn.origin == crate::AgentTurnOrigin::User
+                && turn.final_answer_message_id.is_some()
         })
 }
 
