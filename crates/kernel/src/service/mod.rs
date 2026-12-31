@@ -155,6 +155,8 @@ struct TurnRecord {
     shell_commands: Arc<tokio::sync::RwLock<()>>,
     shell_operations: std::collections::HashSet<uuid::Uuid>,
     kind: TurnKind,
+    origin: crate::AgentTurnOrigin,
+    side_turn_basis: Option<Arc<side_turn::SideTurnBasis>>,
     id: AgentTurnId,
     generation: AgentGeneration,
     phase: AgentTurnPhase,
@@ -332,6 +334,7 @@ mod recovery;
 pub(crate) mod retry_wait;
 mod sampling;
 mod session;
+mod side_turn;
 pub use observation::{AgentThreadObservation, AgentThreadOperation};
 mod state;
 mod stores;

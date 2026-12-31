@@ -155,6 +155,14 @@ impl AgentService {
             event_sink,
         )
         .await?;
+        self.capture_side_turn_basis(
+            identity,
+            request,
+            &draft,
+            completed_usage,
+            !incomplete && !has_tool_calls && end_turn != Some(false),
+        )
+        .await?;
         for (message_id, segment) in completion_segments {
             self.emit_plan_output_segment(identity, message_id, sampling_step, segment, event_sink)
                 .await?;

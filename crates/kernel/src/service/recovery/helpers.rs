@@ -75,6 +75,8 @@ impl AgentService {
             shell_operations: Default::default(),
             shell_results: Some(turn.pending_shell_results).filter(|items| !items.is_empty()),
             kind: TurnKind::Regular,
+            origin: crate::AgentTurnOrigin::Programmatic,
+            side_turn_basis: None,
             id: turn.id,
             generation: turn.generation,
             phase: turn.phase,

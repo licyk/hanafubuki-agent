@@ -202,6 +202,8 @@ impl AgentService {
             shell_operations: Default::default(),
             shell_results: None,
             kind: opened.kind,
+            origin,
+            side_turn_basis: None,
             id: turn_id,
             generation,
             phase: AgentTurnPhase::Sampling,

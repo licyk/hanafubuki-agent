@@ -66,6 +66,10 @@ impl ResponsesModelTransport {
 }
 
 impl ModelPort for ResponsesModelTransport {
+    fn supports_cached_side_turn(&self) -> bool {
+        true
+    }
+
     fn compaction_capability(&self) -> ModelCompactionCapability {
         self.compaction_capability
     }

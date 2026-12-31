@@ -103,7 +103,12 @@ impl AgentService {
                 },
                 self.inner.limits,
             );
+            let history_version_before_timing = record.conversation.history_version;
             settle_turn_working_time(record, identity)?;
+            super::super::side_turn::rebase_after_terminal_timing(
+                record,
+                history_version_before_timing,
+            );
             (
                 StagedPersistence::commit(&cell, record, previous),
                 reasoning_event,

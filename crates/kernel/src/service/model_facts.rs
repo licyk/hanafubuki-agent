@@ -242,6 +242,10 @@ struct LearningModelSession {
 }
 
 impl ModelSession for LearningModelSession {
+    fn supports_cached_side_turn(&self) -> bool {
+        self.session.supports_cached_side_turn()
+    }
+
     fn compaction_capability(&self) -> hanafubuki_agent_model_api::ModelCompactionCapability {
         self.session.compaction_capability()
     }
@@ -330,6 +334,10 @@ impl LearningModelPort {
 }
 
 impl ModelPort for LearningModelPort {
+    fn supports_cached_side_turn(&self) -> bool {
+        self.port.supports_cached_side_turn()
+    }
+
     fn compaction_capability(&self) -> hanafubuki_agent_model_api::ModelCompactionCapability {
         self.port.compaction_capability()
     }

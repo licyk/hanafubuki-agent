@@ -954,6 +954,7 @@ mod observers;
 mod panics;
 mod sampling;
 mod scope;
+mod side_turn;
 mod sources;
 mod steering;
 mod step_queue;

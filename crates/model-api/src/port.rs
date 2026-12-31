@@ -197,6 +197,13 @@ pub trait ModelEventStream: Send {
 /// Implementations own wire encoding and transport behavior. They must not
 /// execute Agent tools or mutate conversation state.
 pub trait ModelPort: Send + Sync {
+    /// Whether this wire protocol can retain the original prompt/tool schemas
+    /// and disable all tool invocations for an appended side request. Unknown
+    /// transports opt out. The caller also requires cache reporting evidence.
+    fn supports_cached_side_turn(&self) -> bool {
+        false
+    }
+
     fn compaction_capability(&self) -> ModelCompactionCapability {
         ModelCompactionCapability::LocalSummary
     }
@@ -247,6 +254,13 @@ pub trait ModelPort: Send + Sync {
 }
 
 pub trait ModelSession: Send + Sync {
+    /// Whether this wire protocol can retain the original prompt/tool schemas
+    /// and disable all tool invocations for an appended side request. Unknown
+    /// transports opt out. The caller also requires cache reporting evidence.
+    fn supports_cached_side_turn(&self) -> bool {
+        false
+    }
+
     fn compaction_capability(&self) -> ModelCompactionCapability {
         ModelCompactionCapability::LocalSummary
     }
@@ -310,6 +324,10 @@ struct SharedModelSession {
 }
 
 impl ModelSession for SharedModelSession {
+    fn supports_cached_side_turn(&self) -> bool {
+        self.port.supports_cached_side_turn()
+    }
+
     fn compaction_capability(&self) -> ModelCompactionCapability {
         self.port.compaction_capability()
     }

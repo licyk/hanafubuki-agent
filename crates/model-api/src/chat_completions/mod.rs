@@ -38,6 +38,10 @@ impl ChatCompletionsModelTransport {
 }
 
 impl ModelPort for ChatCompletionsModelTransport {
+    fn supports_cached_side_turn(&self) -> bool {
+        true
+    }
+
     fn tool_capabilities(&self) -> crate::ToolProviderCapabilities {
         crate::ModelApiProtocol::ChatCompletions.tool_capabilities()
     }
