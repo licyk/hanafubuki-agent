@@ -155,10 +155,10 @@ pub struct AgentHostPorts {
 
 #[derive(Clone)]
 pub struct AgentApplicationService {
-    config: AgentConfig,
+    pub(crate) config: AgentConfig,
     pub(crate) core: AgentService,
     /// Drives child sessions, and prepares every turn the facade admits.
-    driver: AgentSessionDriver,
+    pub(crate) driver: AgentSessionDriver,
     /// Held while a side conversation is found or opened, so a parent never
     /// gets two.
     interface_storage: Arc<interface_state::InterfaceStorage>,
@@ -173,7 +173,7 @@ pub struct AgentApplicationService {
     memory_workers: BackgroundWorkerGroup,
     mcp: Arc<McpManager>,
     mcp_application: AgentMcpApplication,
-    blocking: Arc<dyn hanafubuki_agent_foundation::blocking::BlockingOperationPort>,
+    pub(crate) blocking: Arc<dyn hanafubuki_agent_foundation::blocking::BlockingOperationPort>,
     provider_configuration_gate: Arc<tokio::sync::Mutex<()>>,
     /// The host's network settings, which the MCP client follows.
     network: Arc<crate::network::AppliedNetwork>,
@@ -556,7 +556,13 @@ impl AgentApplicationService {
             kernel_faults,
             discovery,
             wakes,
-        })
+        }
+        .attach_host_bridge())
+    }
+
+    fn attach_host_bridge(self) -> Self {
+        self.packages.attach_host_bridge(self.clone());
+        self
     }
 
     /// Loads the durable sessions, once, before the service is used. Each

@@ -19,12 +19,13 @@ pub struct PackageCode {
     pub config_schema: Option<Map<String, Value>>,
 }
 
-/// What runs a package's code: a program speaking the guest protocol, or a
-/// WebAssembly module speaking the guest ABI.
+/// What runs a package's code: a v2 local HTTP/WS service, a legacy stdio
+/// program, or a WebAssembly module speaking the guest ABI.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PackageRuntime {
     Process(ProcessRuntime),
     Wasm(WasmRuntime),
+    Http(super::v2::HttpRuntime),
 }
 
 impl PackageRuntime {
@@ -32,6 +33,7 @@ impl PackageRuntime {
         match self {
             Self::Process(_) => RuntimeKind::Process,
             Self::Wasm(_) => RuntimeKind::Wasm,
+            Self::Http(runtime) => runtime.kind,
         }
     }
 }
@@ -41,6 +43,11 @@ impl PackageRuntime {
 pub enum RuntimeKind {
     Process,
     Wasm,
+    Node,
+    Bun,
+    Python,
+    Binary,
+    Command,
 }
 
 /// `runtime.type = "process"`.
@@ -183,9 +190,15 @@ const CONTRIBUTES: &[&str] = &[
 /// The code blocks of `object`, or `None` when it has none.
 pub(super) fn parse(object: &Map<String, Value>, issues: &mut Vec<String>) -> Option<PackageCode> {
     let mut fields = Fields::new(object, "", issues);
-    if ["runtime", "contributes", "permissions", "configSchema"]
-        .iter()
-        .all(|key| fields.raw(key).is_none())
+    if [
+        "runtime",
+        "contributes",
+        "permissions",
+        "configSchema",
+        "settings",
+    ]
+    .iter()
+    .all(|key| fields.raw(key).is_none())
     {
         return None;
     }
@@ -200,7 +213,10 @@ pub(super) fn parse(object: &Map<String, Value>, issues: &mut Vec<String>) -> Op
         .object("permissions")
         .map(|permissions| self::permissions(permissions, fields.issues()))
         .unwrap_or_default();
-    let config_schema = fields.object("configSchema").cloned();
+    let config_schema = fields.object("configSchema").cloned().or_else(|| {
+        let items = object.get("settings").and_then(Value::as_array)?;
+        super::v2::settings_array_to_schema(items, fields.issues())
+    });
     if matches!(runtime, Some(PackageRuntime::Wasm(_))) {
         if fields.raw("permissions").is_some() {
             fields.issue(
@@ -228,10 +244,15 @@ fn runtime(object: &Map<String, Value>, issues: &mut Vec<String>) -> Option<Pack
     match fields.string("type").as_deref() {
         Some("process") => process_runtime(fields),
         Some("wasm") => wasm_runtime(fields),
+        Some("node") => super::v2::parse_http_runtime(RuntimeKind::Node, fields),
+        Some("bun") => super::v2::parse_http_runtime(RuntimeKind::Bun, fields),
+        Some("python") => super::v2::parse_http_runtime(RuntimeKind::Python, fields),
+        Some("binary") => super::v2::parse_http_runtime(RuntimeKind::Binary, fields),
+        Some("command") => super::v2::parse_http_runtime(RuntimeKind::Command, fields),
         _ => {
             fields.issue(
                 "type",
-                "expected \"process\" or \"wasm\"; the runtime is ignored",
+                "expected \"node\", \"bun\", \"python\", \"binary\", \"command\", \"wasm\", or \"process\"; the runtime is ignored",
             );
             None
         }

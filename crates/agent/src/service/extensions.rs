@@ -32,4 +32,15 @@ impl AgentApplicationService {
     pub fn subscribe_status_widgets(&self) -> tokio::sync::watch::Receiver<u64> {
         self.host.status_widgets.subscribe()
     }
+
+    pub fn package_logs(&self, id: &str) -> Option<String> {
+        self.packages.guests().logs(id)
+    }
+
+    pub fn subscribe_package_logs(
+        &self,
+        id: &str,
+    ) -> Option<tokio::sync::broadcast::Receiver<String>> {
+        self.packages.guests().subscribe_logs(id)
+    }
 }

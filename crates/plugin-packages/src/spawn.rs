@@ -30,6 +30,7 @@ use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 use kardia_hmr::{GuestChild, GuestCommand, GuestProcess, Spawner};
 
 use crate::agent_actions::AgentActionsPort;
+use crate::host_bridge::HostBridgePort;
 use crate::package::GuestPackage;
 
 /// The roots of the Agent's workspace, read at each start.
@@ -52,6 +53,8 @@ pub(crate) struct SpawnContext {
     pub(crate) files: WorkspaceFsService,
     /// The Agent's own methods, which its `agent` action forwards to.
     pub(crate) agent: Option<Arc<dyn AgentActionsPort>>,
+    /// Full v2 async Host Bridge RPC port (used by HTTP/WS extensions and WASM guests).
+    pub(crate) host_bridge: Option<Arc<dyn HostBridgePort>>,
     /// The bound on each export (`apply`, a call, `dispose`) and the
     /// handshake: past it the process is killed.
     pub(crate) call_timeout: Duration,

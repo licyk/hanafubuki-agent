@@ -47,7 +47,9 @@ mod agent_actions;
 mod check;
 mod contribute;
 mod guests;
+mod host_bridge;
 mod host_services;
+mod http_runtime;
 mod linked;
 mod package;
 mod plugin;
@@ -56,11 +58,13 @@ mod settings;
 mod spawn;
 mod state;
 mod supervise;
+#[cfg(feature = "wasm")]
 mod wasm;
 
 pub use agent_actions::AgentActionsPort;
 pub use check::check_package;
 pub use guests::{GuestHost, GuestHostInputs};
+pub use host_bridge::{BridgeFuture, HostBridgeNotification, HostBridgePort};
 pub use kardia_hmr::is_panic_contained as is_guest_panic_contained;
 pub use linked::LinkedPackage;
 pub use package::{GuestPackage, GUEST_SERVICE};

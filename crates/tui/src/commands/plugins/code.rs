@@ -31,9 +31,16 @@ pub(super) fn state_row(package: &AgentPackageStatus) -> Option<Row> {
     let guest = package.guest.as_ref()?;
     let status = &guest.status;
     let mut state = format!("{:?}", status.state).to_lowercase();
-    if guest.runtime == RuntimeKind::Wasm {
-        state.push_str(" (WebAssembly)");
-    }
+    let runtime_label = match guest.runtime {
+        RuntimeKind::Process => "",
+        RuntimeKind::Wasm => " (WebAssembly)",
+        RuntimeKind::Node => " (Node.js)",
+        RuntimeKind::Bun => " (Bun)",
+        RuntimeKind::Python => " (Python)",
+        RuntimeKind::Binary => " (Binary)",
+        RuntimeKind::Command => " (Command)",
+    };
+    state.push_str(runtime_label);
     Some(info(
         "Code",
         &match &status.error {

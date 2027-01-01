@@ -49,11 +49,13 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
     let roots = context.workspace.clone();
     let files = context.files.clone();
     let agent = context.agent.clone();
+    let host_bridge = context.host_bridge.clone();
     let id = package.id.key();
     PluginDef::new(move |ctx: Context, settings: Value| {
         let roots = roots.clone();
         let files = files.clone();
         let agent = agent.clone();
+        let host_bridge = host_bridge.clone();
         let id = id.clone();
         async move {
             ctx.provide_serialized_as(WORKSPACE_SERVICE, WorkspaceView { access, roots })?;
@@ -67,6 +69,7 @@ pub(crate) fn host_services(package: &GuestPackage, context: &Arc<SpawnContext>)
                     files,
                     access,
                     agent,
+                    host_bridge,
                     settings: current.clone(),
                     id,
                 },
@@ -91,6 +94,8 @@ struct AgentActions {
     access: WorkspaceAccess,
     /// The Agent's own methods, when the host offers them.
     agent: Option<Arc<dyn crate::agent_actions::AgentActionsPort>>,
+    /// Full v2 async Host Bridge RPC port (also available to WASM guests).
+    host_bridge: Option<Arc<dyn crate::host_bridge::HostBridgePort>>,
     /// The settings it answers with: a configuration update replaces them
     /// here, so the entry is not rebuilt and the guest that reads them keeps
     /// its instance.
@@ -209,18 +214,34 @@ impl HostAction for AgentActions {
                 .search(text("path"), text("query"), whole("depth").unwrap_or(8))
                 .and_then(|results| serde_json::to_value(results).map_err(|e| e.to_string())),
             "settings.get" => Ok(self.settings.lock().clone()),
-            "session.list" => match &self.agent {
-                Some(agent) => agent.call(&self.id, method, args.clone()),
-                None => Err("this host offers no methods of its own".to_string()),
+            "session.list" => match (&self.host_bridge, &self.agent) {
+                (Some(bridge), _) => call_host_bridge_sync(bridge.as_ref(), &self.id, method, args),
+                (None, Some(agent)) => agent.call(&self.id, method, args),
+                (None, None) => Err("this host offers no methods of its own".to_string()),
             },
-            other => Err(format!(
-                "no method {other}: `workspace.list` and `workspace.read` read the workspace, \
-                 `workspace.search` searches it, `settings.get` answers the guest's settings, \
-                 and `session.list` lists the Agent's sessions"
-            )),
+            other => match &self.host_bridge {
+                Some(bridge) => call_host_bridge_sync(bridge.as_ref(), &self.id, other, args),
+                None => Err(format!(
+                    "no method {other}: `workspace.list` and `workspace.read` read the workspace, \
+                     `workspace.search` searches it, `settings.get` answers the guest's settings, \
+                     and `session.list` lists the Agent's sessions"
+                )),
+            },
         };
         answer.map_err(kardia_core::Error::msg)
     }
+}
+
+fn call_host_bridge_sync(
+    bridge: &dyn crate::host_bridge::HostBridgePort,
+    plugin_id: &str,
+    method: &str,
+    args: Value,
+) -> Result<Value, String> {
+    let Ok(handle) = tokio::runtime::Handle::try_current() else {
+        return Err("host bridge requires an active async runtime".to_string());
+    };
+    tokio::task::block_in_place(|| handle.block_on(bridge.call(plugin_id, method, args)))
 }
 
 struct WorkspaceView {

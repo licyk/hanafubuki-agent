@@ -9,21 +9,26 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+#[cfg(feature = "wasm")]
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use futures_util::FutureExt;
 use hanafubuki_agent_host::GUEST_LOGGER_PREFIX;
-use hanafubuki_agent_packages::{PackageRuntime, ProcessRuntime, WasmRuntime};
+#[cfg(feature = "wasm")]
+use hanafubuki_agent_packages::WasmRuntime;
+use hanafubuki_agent_packages::{PackageRuntime, ProcessRuntime};
 use kardia_core::{Context, Error, PluginDef};
 use kardia_hmr::{GuestCommand, GuestMeta, ProcessGuest};
 use kardia_loader::{ModuleNotFound, Resolver};
 use parking_lot::RwLock;
+#[cfg(feature = "wasm")]
 use tokio::sync::OnceCell;
 
 use crate::host_services::host_services;
 use crate::package::{GuestPackage, GUEST_SERVICE};
 use crate::spawn::{GuestSpawner, SpawnContext};
+#[cfg(feature = "wasm")]
 use crate::wasm::{self, WasmEngines};
 
 /// The longest line a guest may send.
@@ -32,6 +37,7 @@ const FRAME_LIMIT: usize = 4 * 1024 * 1024;
 #[derive(Clone, Default)]
 pub(crate) struct GuestResolver {
     plugins: Arc<RwLock<HashMap<String, Resolved>>>,
+    #[cfg(feature = "wasm")]
     engines: WasmEngines,
 }
 
@@ -39,11 +45,13 @@ pub(crate) struct GuestResolver {
 #[derive(Clone)]
 enum Resolved {
     Plugin(PluginDef),
+    #[cfg(feature = "wasm")]
     Wasm(Arc<WasmLoad>),
 }
 
 /// A WASM guest's plugin, made once: compiling its module may take a
 /// while, so it is not made while the packages are applied.
+#[cfg(feature = "wasm")]
 struct WasmLoad {
     package: GuestPackage,
     runtime: WasmRuntime,
@@ -65,6 +73,7 @@ impl GuestResolver {
                 ]
             })
             .collect();
+        #[cfg(feature = "wasm")]
         self.engines.follow(
             packages.iter().map(|(package, _)| package),
             context.call_timeout,
@@ -89,6 +98,10 @@ impl GuestResolver {
             Some(PackageRuntime::Process(runtime)) => {
                 Resolved::Plugin(process_plugin(package, runtime, context))
             }
+            Some(PackageRuntime::Http(_)) => {
+                Resolved::Plugin(PluginDef::new(|_, _| async { Ok(()) }).name(guest_name(package)))
+            }
+            #[cfg(feature = "wasm")]
             Some(PackageRuntime::Wasm(runtime)) => Resolved::Wasm(Arc::new(WasmLoad {
                 package: package.clone(),
                 runtime: runtime.clone(),
@@ -96,6 +109,15 @@ impl GuestResolver {
                 engines: self.engines.clone(),
                 plugin: OnceCell::new(),
             })),
+            #[cfg(not(feature = "wasm"))]
+            Some(PackageRuntime::Wasm(_)) => Resolved::Plugin(
+                PluginDef::new(|_, _| async {
+                    Err(Error::msg(
+                        "WebAssembly plugin support (`wasm` feature) is disabled in this build",
+                    ))
+                })
+                .name(guest_name(package)),
+            ),
         }
     }
 }
@@ -112,6 +134,7 @@ impl Resolver for GuestResolver {
         async move {
             match resolved {
                 Resolved::Plugin(plugin) => Ok(plugin),
+                #[cfg(feature = "wasm")]
                 Resolved::Wasm(load) => Ok(load.plugin().await),
             }
         }
@@ -119,6 +142,7 @@ impl Resolver for GuestResolver {
     }
 }
 
+#[cfg(feature = "wasm")]
 impl WasmLoad {
     async fn plugin(&self) -> PluginDef {
         self.plugin

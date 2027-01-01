@@ -145,6 +145,7 @@ pub(super) fn open_packages(
     config: &AgentConfig,
     skills: &AgentSkillApplication,
     mcp: &AgentMcpApplication,
+    host_bridge: crate::packages::AgentHostBridge,
     guests: impl FnOnce(Vec<GuestPackage>) -> GuestHost,
 ) -> Result<(AgentPackages, Arc<HooksEngine>), String> {
     let hooks = Arc::new(HooksEngine::new(
@@ -159,6 +160,7 @@ pub(super) fn open_packages(
         skills.clone(),
         mcp.clone(),
         hooks.clone(),
+        host_bridge,
         guests,
     )?;
     Ok((packages, hooks))

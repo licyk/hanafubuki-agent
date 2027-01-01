@@ -4,10 +4,11 @@
 
 use std::sync::Arc;
 
+use hanafubuki_agent_contracts::extensions::{StatusWidgetRegistry, UserActionRegistry};
 use hanafubuki_agent_contracts::{
-    spawn_scoped_worker, ContextRegistry, ContextRendererRegistry, ContinuationHookRegistry,
-    ObserverRegistry, PluginFaults, PromptContributorRegistry, Register, ToolLifecycleHookRegistry,
-    ToolPresenterRegistry, ToolSourceRegistry,
+    spawn_scoped_worker, ApprovalRuleRegistry, ContextRegistry, ContextRendererRegistry,
+    ContinuationHookRegistry, ObserverRegistry, PluginFaults, PromptContributorRegistry, Register,
+    ToolLifecycleHookRegistry, ToolPresenterRegistry, ToolSourceRegistry,
 };
 use kardia_core::{Context, Inject, PluginDef, Service, StatusChanged};
 use kardia_hmr::{GuestExited, GuestStarted};
@@ -17,6 +18,7 @@ use tokio::sync::mpsc;
 
 use crate::contribute::GuestPrompts;
 use crate::guests::{GuestHost, Mount, Shared};
+use crate::host_bridge::HostBridgeServer;
 use crate::settings::SettingsTree;
 use crate::supervise;
 
@@ -50,7 +52,9 @@ impl GuestHost {
         .name(GUESTS_PLUGIN)
         .inject(
             Inject::new()
-                .with(hanafubuki_agent_contracts::extensions::UserActionRegistry::NAME)
+                .with(UserActionRegistry::NAME)
+                .with(StatusWidgetRegistry::NAME)
+                .with(ApprovalRuleRegistry::NAME)
                 .with(ToolSourceRegistry::NAME)
                 .with(ToolPresenterRegistry::NAME)
                 .with(ContextRegistry::NAME)
@@ -70,6 +74,23 @@ fn supervisor(shared: Arc<Shared>) -> PluginDef {
         async move {
             let loader = (*ctx.get::<Loader>()?).clone();
             let faults = ctx.get::<PluginFaults>()?.arc().clone();
+            let status_widgets = ctx.get::<StatusWidgetRegistry>()?.arc().clone();
+            match HostBridgeServer::start(
+                shared.context.host_bridge.clone(),
+                shared.context.workspace.clone(),
+                Some(status_widgets),
+                None,
+            )
+            .await
+            {
+                Ok(bridge) => {
+                    *shared.bridge.lock() = Some(bridge.clone());
+                    shared.http.set_bridge(Some(bridge));
+                }
+                Err(error) => {
+                    log::warn!("extension host bridge did not start: {error}");
+                }
+            }
             let (restarts, jobs) = mpsc::unbounded_channel();
             let listener = shared.clone();
             ctx.on(move |event: &StatusChanged| listener.on_status(&event.fiber, event.new))?;
@@ -93,5 +114,10 @@ fn supervisor(shared: Arc<Shared>) -> PluginDef {
         }
     })
     .name(SUPERVISOR_PLUGIN)
-    .inject(Inject::new().with(Loader::NAME).with(PluginFaults::NAME))
+    .inject(
+        Inject::new()
+            .with(Loader::NAME)
+            .with(PluginFaults::NAME)
+            .with(StatusWidgetRegistry::NAME),
+    )
 }

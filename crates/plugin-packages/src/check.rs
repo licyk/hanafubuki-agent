@@ -5,7 +5,8 @@
 use std::path::Path;
 
 use hanafubuki_agent_packages::{
-    lower_config_schema, PackageCode, PackageContributes, PackageRuntime, PluginId, WasmRuntime,
+    lower_config_schema, HttpRuntime, PackageCode, PackageContributes, PackageRuntime, PluginId,
+    RuntimeKind, WasmRuntime,
 };
 use hanafubuki_agent_tool_contracts::validate_json_schema;
 use serde_json::Value;
@@ -38,6 +39,9 @@ pub fn check_package(id: &PluginId, root: &Path, code: &PackageCode) -> Vec<Stri
                 ));
             }
             issues.extend(command_issues(root, &runtime.command, runtime.interpreter));
+        }
+        Some(PackageRuntime::Http(runtime)) => {
+            issues.extend(http_runtime_issues(root, runtime));
         }
     }
     issues.extend(check_contributes(id, &code.contributes));
@@ -95,6 +99,56 @@ fn time_issues(runtime: &WasmRuntime, contributes: &PackageContributes) -> Vec<S
             )
         })
         .collect()
+}
+
+fn http_runtime_issues(root: &Path, runtime: &HttpRuntime) -> Vec<String> {
+    let root = match resolve(root, "its package directory") {
+        Ok(root) => root,
+        Err(error) => return vec![error],
+    };
+    let mut issues = Vec::new();
+    if let Some(entry) = runtime.entry.as_deref() {
+        if let Err(error) = in_package(&root, entry) {
+            issues.push(format!("runtime.entry: {error}"));
+        }
+    }
+    if let Some(req) = runtime.requirements.as_deref() {
+        if let Err(error) = in_package(&root, req) {
+            issues.push(format!("runtime.requirements: {error}"));
+        }
+    }
+    if let Some(cwd) = runtime.cwd.as_deref() {
+        if let Err(error) = in_package(&root, cwd) {
+            issues.push(format!("runtime.cwd: {error}"));
+        }
+    }
+    if let Some(py) = runtime.python.as_deref() {
+        let found = if py.starts_with("./") {
+            in_package(&root, py)
+        } else {
+            interpreter(py)
+        };
+        if let Err(error) = found {
+            issues.push(format!("runtime.python: {error}"));
+        }
+    }
+    if runtime.kind == RuntimeKind::Binary && !runtime.platforms.is_empty() {
+        let key = crate::http_runtime::launch::current_platform_key();
+        if let Some(rel) = runtime.platforms.get(&key) {
+            if let Err(error) = in_package(&root, rel) {
+                issues.push(format!("runtime.platforms.{key}: {error}"));
+            }
+        } else if runtime.entry.is_none() && runtime.command.is_empty() {
+            issues.push(format!(
+                "runtime.platforms has no executable for this platform (`{key}`)"
+            ));
+        }
+    }
+    if !runtime.command.is_empty() {
+        let interpreted = !runtime.command[0].starts_with("./");
+        issues.extend(command_issues(root.native(), &runtime.command, interpreted));
+    }
+    issues
 }
 
 /// What keeps `command` from starting: a program in the package

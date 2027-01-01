@@ -11,7 +11,7 @@ use hanafubuki_agent_process::executor::ExecutorManager;
 use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 
 use super::AgentMcpApplication;
-use crate::packages::{guest_host, AgentPackages, GuestActions, GuestReach};
+use crate::packages::{guest_host, AgentHostBridge, AgentPackages, GuestActions, GuestReach};
 use crate::skills::AgentSkillApplication;
 use crate::{AgentStoragePaths, WorkspaceRootsPort};
 
@@ -36,6 +36,7 @@ pub(crate) fn open_guests(
     wiring: GuestWiring<'_>,
 ) -> Result<(AgentPackages, Arc<HooksEngine>, GuestActions), String> {
     let guest_actions = GuestActions::default();
+    let host_bridge = AgentHostBridge::default();
     let (packages, hooks) = super::open_packages(
         wiring.storage_paths,
         wiring.safe_mode,
@@ -43,6 +44,7 @@ pub(crate) fn open_guests(
         wiring.config,
         wiring.skills,
         wiring.mcp,
+        host_bridge.clone(),
         |guests| {
             guest_host(
                 wiring.executor,
@@ -52,6 +54,7 @@ pub(crate) fn open_guests(
                     workspace: wiring.workspace.clone(),
                     files: wiring.files.clone(),
                     agent: guest_actions.clone(),
+                    host_bridge: host_bridge.clone(),
                 },
                 wiring.workers.clone(),
                 guests,

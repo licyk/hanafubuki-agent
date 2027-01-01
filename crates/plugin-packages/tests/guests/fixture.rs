@@ -123,6 +123,7 @@ impl Fixture {
                     .unwrap(),
             ),
             agent: Some(Arc::new(TestAgent)),
+            host_bridge: None,
             restart_policy: options.policy,
             call_timeout: options.call_timeout,
             workers: BackgroundWorkerGroup::contained(),
@@ -137,6 +138,8 @@ impl Fixture {
         // contribute to.
         let services = PluginDef::new(|ctx: Context, _| async move {
             ctx.provide(hanafubuki_agent_contracts::extensions::UserActionRegistry::default())?;
+            ctx.provide(hanafubuki_agent_contracts::extensions::StatusWidgetRegistry::default())?;
+            ctx.provide(hanafubuki_agent_contracts::ApprovalRuleRegistry::default())?;
             ctx.provide(PluginFaults::default())?;
             ctx.provide(ToolSourceRegistry::default())?;
             ctx.provide(ToolPresenterRegistry::default())?;
@@ -150,6 +153,8 @@ impl Fixture {
         })
         .provides([
             hanafubuki_agent_contracts::extensions::UserActionRegistry::NAME,
+            hanafubuki_agent_contracts::extensions::StatusWidgetRegistry::NAME,
+            hanafubuki_agent_contracts::ApprovalRuleRegistry::NAME,
             PluginFaults::NAME,
             ToolSourceRegistry::NAME,
             ToolPresenterRegistry::NAME,

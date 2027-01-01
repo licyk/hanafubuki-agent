@@ -183,11 +183,16 @@ pub(crate) fn print_guest(package: &AgentPackageStatus) {
     }
 }
 
-/// What follows a guest's state for a WebAssembly guest.
+/// What follows a guest's state for its runtime.
 pub(crate) fn runtime_text(runtime: RuntimeKind) -> &'static str {
     match runtime {
         RuntimeKind::Process => "",
         RuntimeKind::Wasm => " (WebAssembly)",
+        RuntimeKind::Node => " (Node.js)",
+        RuntimeKind::Bun => " (Bun)",
+        RuntimeKind::Python => " (Python)",
+        RuntimeKind::Binary => " (Binary)",
+        RuntimeKind::Command => " (Command)",
     }
 }
 

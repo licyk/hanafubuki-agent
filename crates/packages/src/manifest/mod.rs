@@ -21,6 +21,7 @@ pub use actions::{PackageActionHandler, PackageUserAction};
 mod fields;
 mod legacy;
 mod probe;
+mod v2;
 
 pub use code::{
     ContributedField, ContributedSection, ContributedTool, ContributedToolPresenter, PackageCode,
@@ -29,6 +30,7 @@ pub use code::{
 };
 pub(crate) use probe::{agent_plugins_schema_status, SchemaStatus};
 pub use probe::{find_manifest, AGENT_PLUGINS_SCHEMA};
+pub use v2::{HttpRuntime, SandboxMode};
 
 /// Where a package's manifest is, which says how it is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

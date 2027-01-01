@@ -35,6 +35,7 @@ use crate::AgentContributionSource;
 mod content;
 mod guest;
 mod guest_actions;
+mod host_bridge;
 mod lifecycle;
 mod marketplaces;
 mod preview;
@@ -46,6 +47,7 @@ mod validate;
 
 pub(crate) use guest::{guest_host, GuestReach};
 pub(crate) use guest_actions::GuestActions;
+pub(crate) use host_bridge::AgentHostBridge;
 pub use lifecycle::{
     AgentMarketplace, AgentMarketplaceAdded, AgentMarketplacePlugin, AgentMarketplaceUpgrade,
     AgentPackageChange, AgentPackageChangeKind, AgentPackageInstall, AgentPackageSource,
@@ -78,6 +80,8 @@ pub(crate) struct AgentPackages {
     hooks: Arc<HooksEngine>,
     /// The code packages' guests, which the `plugins` row runs.
     guests: GuestHost,
+    /// Full read/write Host Bridge handle owned alongside the guest host.
+    host_bridge: AgentHostBridge,
 }
 
 /// Every installed package, by id, and what each that is on contributes.
@@ -128,6 +132,7 @@ impl AgentPackages {
         skills: AgentSkillApplication,
         mcp: AgentMcpApplication,
         hooks: Arc<HooksEngine>,
+        host_bridge: AgentHostBridge,
         guests: impl FnOnce(Vec<GuestPackage>) -> GuestHost,
     ) -> Result<Self, String> {
         let settings = config.settings()?;
@@ -148,6 +153,7 @@ impl AgentPackages {
             mcp,
             hooks,
             guests: guests(installed.guest_packages()),
+            host_bridge,
         };
         packages.guests.follow_linked(installed.linked());
         *packages.mcp.plugin_servers.write() = installed.mcp_servers();
@@ -163,6 +169,14 @@ impl AgentPackages {
 
     pub(crate) fn guests(&self) -> &GuestHost {
         &self.guests
+    }
+
+    pub(crate) fn attach_host_bridge(&self, service: crate::AgentApplicationService) {
+        self.host_bridge.fill(service);
+    }
+
+    pub(crate) fn clear_host_bridge(&self) {
+        self.host_bridge.clear();
     }
 
     pub(crate) fn loaded(&self) -> Arc<LoadedPackages> {

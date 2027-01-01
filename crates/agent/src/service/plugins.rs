@@ -195,6 +195,7 @@ impl AgentApplicationService {
         &self,
         deadline: std::time::Instant,
     ) -> Vec<hanafubuki_agent_foundation::background_worker::WorkerShutdownDiagnostic> {
+        self.packages.clear_host_bridge();
         self.host.shutdown(deadline).await
     }
 }

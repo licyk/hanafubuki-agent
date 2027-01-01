@@ -8,12 +8,16 @@ repository.workspace = true
 rust-version.workspace = true
 
 [features]
+default = ["wasm"]
+wasm = ["kardia-hmr/wasm"]
 # Guests that run without the platform's sandbox, for tests on any machine
 # (`GuestHost::unconfined`), and which linked directories the OS watch
 # follows (`GuestHost::linked_watched`).
 test-support = []
 
 [dependencies]
+axum = { workspace = true, features = ["ws"] }
+constant_time_eq.workspace = true
 hanafubuki-agent-approval.workspace = true
 hanafubuki-agent-contracts.workspace = true
 hanafubuki-agent-foundation.workspace = true
@@ -28,16 +32,18 @@ kardia-core.workspace = true
 # Only here: the guest host is the one crate that runs a loader subtree and
 # out-of-process guests (`cargo xtask check-dependencies`).
 kardia-loader = { version = "0.12.1", default-features = false }
-kardia-hmr = { version = "0.12.1", default-features = false, features = ["process", "wasm"] }
+kardia-hmr = { version = "0.12.1", default-features = false, features = ["process"] }
 futures-util.workspace = true
 log.workspace = true
 # The linked packages' watcher (linked.rs).
 notify.workspace = true
 parking_lot.workspace = true
+reqwest = { workspace = true, features = ["json", "stream"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
+uuid = { workspace = true, features = ["v4"] }
 
 [dev-dependencies]
 hanafubuki-agent-approval = { workspace = true, features = ["test-support"] }

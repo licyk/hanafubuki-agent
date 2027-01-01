@@ -10,7 +10,7 @@ use hanafubuki_agent_contracts::PluginFaults;
 use hanafubuki_agent_foundation::background_worker::BackgroundWorkerGroup;
 use hanafubuki_agent_foundation::panic::register_containment_check;
 use hanafubuki_agent_host::{RestartPolicy, GUEST_LOGGER_PREFIX};
-use hanafubuki_agent_packages::{PluginId, RuntimeKind};
+use hanafubuki_agent_packages::{PackageRuntime, PluginId, RuntimeKind};
 use hanafubuki_agent_process::executor::ExecutorManager;
 use hanafubuki_agent_sandbox::Sandbox;
 use kardia_core::{Fiber, FiberState};
@@ -18,9 +18,11 @@ use kardia_hmr::{GuestFailure, GuestFailureKind, GuestService};
 use kardia_loader::Loader;
 use parking_lot::Mutex;
 use serde_json::Value;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::agent_actions::AgentActionsPort;
+use crate::host_bridge::{HostBridgePort, HostBridgeServer};
+use crate::http_runtime::{ExtensionClient, ExtensionSupervisor};
 use crate::linked::{LinkedPackage, LinkedWatch};
 use crate::package::{GuestPackage, GUEST_SERVICE};
 use crate::resolver::GuestResolver;
@@ -44,6 +46,8 @@ pub struct GuestHostInputs {
     /// What a guest may call besides its workspace and its settings: the
     /// host's own methods, one per package that may call them.
     pub agent: Option<Arc<dyn AgentActionsPort>>,
+    /// Full v2 async Host Bridge RPC port (read/write escape hatch).
+    pub host_bridge: Option<Arc<dyn HostBridgePort>>,
     /// Where a guest reads the workspace it is granted, and the policy that
     /// bounds it.
     pub files: hanafubuki_agent_workspace_fs::WorkspaceFsService,
@@ -68,6 +72,8 @@ pub(crate) struct Shared {
     pub(crate) policy: RestartPolicy,
     pub(crate) settings: Arc<dyn GuestSettingsPort>,
     pub(crate) resolver: GuestResolver,
+    pub(crate) http: Arc<ExtensionSupervisor>,
+    pub(crate) bridge: Mutex<Option<Arc<HostBridgeServer>>>,
     pub(crate) packages: Mutex<Vec<GuestPackage>>,
     mount: Mutex<Option<Mount>>,
     pub(crate) records: Mutex<BTreeMap<String, GuestRecord>>,
@@ -115,19 +121,28 @@ impl GuestHost {
             workspace: inputs.workspace,
             files: inputs.files,
             agent: inputs.agent,
+            host_bridge: inputs.host_bridge,
             call_timeout: inputs.call_timeout,
         });
+        let changes = watch::Sender::new(0);
+        let http = ExtensionSupervisor::new(
+            context.clone(),
+            inputs.restart_policy.clone(),
+            changes.clone(),
+        );
         let shared = Arc::new(Shared {
             context,
             policy: inputs.restart_policy,
             settings: inputs.settings,
             resolver: GuestResolver::default(),
+            http,
+            bridge: Mutex::new(None),
             packages: Mutex::new(Vec::new()),
             mount: Mutex::new(None),
             records: Mutex::new(BTreeMap::new()),
             linked: LinkedWatch::new(inputs.workers),
             applying: tokio::sync::Mutex::new(()),
-            changes: watch::Sender::new(0),
+            changes,
         });
         shared.follow(packages);
         Self(shared)
@@ -144,6 +159,14 @@ impl GuestHost {
 
     /// The status of the guest of package `id`, if it has code.
     pub fn status(&self, id: &str) -> Option<GuestStatus> {
+        if let Some(mut status) = self.0.http.status(id) {
+            if let Some(mount) = self.0.mount() {
+                status
+                    .issues
+                    .extend(mount.faults.issues(&format!("{GUEST_LOGGER_PREFIX}{id}")));
+            }
+            return Some(status);
+        }
         let mut status = {
             let records = self.0.records.lock();
             records
@@ -156,6 +179,36 @@ impl GuestHost {
                 .extend(mount.faults.issues(&format!("{GUEST_LOGGER_PREFIX}{id}")));
         }
         Some(status)
+    }
+
+    /// Captured `stdout` + `stderr` logs for a v2 HTTP extension (or stderr tail for legacy guests).
+    pub fn logs(&self, id: &str) -> Option<String> {
+        self.0
+            .http
+            .logs(id)
+            .or_else(|| self.status(id).map(|status| status.stderr_tail))
+    }
+
+    /// Subscribes to live log lines of a v2 HTTP extension.
+    pub fn subscribe_logs(&self, id: &str) -> Option<broadcast::Receiver<String>> {
+        self.0.http.subscribe_logs(id)
+    }
+
+    /// Broadcasts a structured event to every extension connected to Host Bridge `/v1/events`.
+    pub fn emit_host_event(&self, event: Value) {
+        if let Some(bridge) = self.0.bridge.lock().as_ref() {
+            bridge.emit_event(event);
+        }
+    }
+
+    /// Returns the loopback URL of the active Host Bridge server, if mounted.
+    pub fn host_bridge_url(&self) -> Option<String> {
+        self.0.bridge.lock().as_ref().map(|bridge| bridge.url())
+    }
+
+    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution dispatch")]
+    pub(crate) fn http_client(&self, id: &str) -> Option<ExtensionClient> {
+        self.0.http.client(id)
     }
 
     /// A counter that changes with every guest's status.
@@ -189,6 +242,9 @@ impl GuestHost {
     /// window. Returns once it is started, not once it runs.
     pub async fn retry(&self, id: &PluginId) -> Result<(), String> {
         let id = id.key();
+        if self.0.http.status(&id).is_some() {
+            return self.0.http.retry(&id).await;
+        }
         let fiber = self
             .0
             .current_fiber(&id)
@@ -343,8 +399,13 @@ impl Shared {
                 (package, revision)
             })
             .collect::<Vec<_>>();
-        self.resolver.follow(&named, &self.context);
-        let entries = named
+        self.http.reconcile(named.clone()).await;
+        let legacy: Vec<(GuestPackage, u64)> = named
+            .into_iter()
+            .filter(|(package, _)| !matches!(package.runtime, Some(PackageRuntime::Http(_))))
+            .collect();
+        self.resolver.follow(&legacy, &self.context);
+        let entries = legacy
             .iter()
             .flat_map(|(package, revision)| package.entries(*revision))
             .collect();
@@ -373,6 +434,16 @@ impl Shared {
     pub(crate) fn unmounted(&self) {
         self.linked.stop();
         *self.mount.lock() = None;
+        self.http.set_bridge(None);
+        if let Some(bridge) = self.bridge.lock().take() {
+            bridge.shutdown();
+        }
+        let http = self.http.clone();
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                http.shutdown_all().await;
+            });
+        }
         let mut records = self.records.lock();
         for record in records.values_mut() {
             record.recovery_fiber = None;

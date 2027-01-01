@@ -18,6 +18,7 @@ use hanafubuki_agent_workspace_fs::WorkspaceFsService;
 use serde_json::{Map, Value};
 
 use super::guest_actions::GuestActions;
+use super::host_bridge::AgentHostBridge;
 use crate::WorkspaceRootsPort;
 
 /// What a guest may reach of this instance: the workspace policy its reads
@@ -26,6 +27,7 @@ pub(crate) struct GuestReach {
     pub(crate) workspace: Arc<dyn WorkspaceRootsPort>,
     pub(crate) files: WorkspaceFsService,
     pub(crate) agent: GuestActions,
+    pub(crate) host_bridge: AgentHostBridge,
 }
 
 /// The guest host over the instance's executor: every guest confined by
@@ -59,6 +61,7 @@ pub(crate) fn guest_host(
             }),
             files: reach.files,
             agent: Some(Arc::new(reach.agent)),
+            host_bridge: Some(Arc::new(reach.host_bridge)),
             restart_policy: RestartPolicy::default(),
             call_timeout: hanafubuki_agent_kernel::FIRST_BATCH_HARD_LIMITS.plugin_call_deadline,
             workers,
