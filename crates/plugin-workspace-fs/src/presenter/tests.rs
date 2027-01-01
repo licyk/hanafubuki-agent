@@ -70,6 +70,22 @@ fn a_read_shows_its_text_numbered_from_the_line_it_starts_on() {
         })
     );
 
+    // Argument notes arrive as a separate text item and stay out of the body.
+    let with_notes = ToolOutput {
+        content: vec![
+            rendered.content[0].clone(),
+            ToolOutputContent::Text {
+                text: "Argument notes: offset 0 is below its minimum; 1 was used.".into(),
+            },
+        ],
+        structured_content: None,
+        is_error: false,
+    };
+    assert_eq!(
+        PRESENTER.display(READ_FILE, &arguments, &with_notes),
+        PRESENTER.display(READ_FILE, &arguments, &rendered),
+    );
+
     let prose = ToolOutput {
         content: vec![ToolOutputContent::Text {
             text: "1\tintro\n2\t\n3\t(ordinary note)".into(),

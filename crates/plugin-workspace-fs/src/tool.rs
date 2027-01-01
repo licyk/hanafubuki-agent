@@ -237,13 +237,7 @@ impl AgentToolHandler for FsTool {
                 Ok(result) => result,
             };
             if let WorkspaceFsResult::FileRead(read) = &result {
-                let mut text = crate::read_view::render_model_text(read);
-                if let Some(adjustments) = notes.render() {
-                    if !text.is_empty() {
-                        text.push_str("\n\n");
-                    }
-                    text.push_str(&adjustments);
-                }
+                let text = crate::read_view::render_model_text(read);
                 let output = hanafubuki_agent_tool_contracts::ToolOutput {
                     content: vec![hanafubuki_agent_tool_contracts::ToolOutputContent::Text {
                         text,
@@ -251,7 +245,7 @@ impl AgentToolHandler for FsTool {
                     structured_content: None,
                     is_error: false,
                 };
-                return Ok(ToolResult::from(output));
+                return Ok(ToolResult::from(output).with_argument_notes(&notes));
             }
             let metadata = match &result {
                 WorkspaceFsResult::PatchApplied(applied) => {
