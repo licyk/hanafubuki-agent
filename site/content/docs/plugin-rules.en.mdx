@@ -325,7 +325,10 @@ The plugin’s default approval and question handlers refuse or dismiss unattend
 
 ## Code plugins [#code-plugins-rules]
 
-An installed plugin's code is a guest ([Code plugins](/docs/architecture#code-plugins)): a program out of process, or a WebAssembly module in wasmtime, that the Agent reaches only through the proxies the guest host builds from its manifest's `contributes`, never from the guest's word. Each proxy calls one method of the service every guest provides (`plugin`) and has a deadline; past it the guest is killed (a module interrupted, as when it traps or exhausts its fuel or memory) and restarts under the restart policy, and the call takes the error path of its extension point, so a guest that fails or hangs costs only its own contributions and never fails a turn.
+Installed plugins with code run through two paths ([Code plugins](/docs/architecture#code-plugins)):
+
+- **v2 HTTP extensions**: loopback HTTP/SSE processes supervised by `ExtensionSupervisor` that dynamically register tools, context sections, prompts, hooks, and actions via `PUT /v1/contributions` into `DynamicHub` (each owner isolated in its own child fiber `guest:<owner>`), update `StatusWidgetRegistry` via `POST /v1/status/update`, call `HostBridgePort` via `POST /v1/rpc`, and receive live events over `GET /v1/events`. Tools marked `readOnly` + `low` risk are auto-allowed; mutating tools pass through the kernel's approval pipeline. Because `ApprovalRule::evaluate` is synchronous and pure, dynamic async tool gating uses `beforeToolUse` lifecycle hooks.
+- **Legacy guests and optional WebAssembly modules**: `kardia-loader` proxies built statically from manifest `contributes`, invoking methods of the guest's `plugin` service under a deadline and restarting under the restart policy on fault. The WebAssembly runtime lives behind the optional `wasm` Cargo feature (enabled by default, removable via `--no-default-features`).
 
 ### What a guest contributes [#guest-contributions]
 

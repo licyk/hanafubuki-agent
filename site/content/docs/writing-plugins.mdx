@@ -11,8 +11,10 @@ icon: Puzzle
 `hanafubuki-agent plugins new 名字` 写出一个带代码、可以直接构建的插件：
 
 ```sh
-hanafubuki-agent plugins new my-plugin                  # Rust，位于 ./my-plugin
-hanafubuki-agent plugins new my-plugin --target wasm    # Rust，编译为 WebAssembly
+hanafubuki-agent plugins new my-ext --lang ts                           # Node.js / TypeScript v2 HTTP（零构建）
+hanafubuki-agent plugins new my-ext --lang python --target http         # Python v2 HTTP（零打包）
+hanafubuki-agent plugins new my-plugin                                  # Rust 进程访客，位于 ./my-plugin
+hanafubuki-agent plugins new my-plugin --target wasm                    # Rust，编译为 WebAssembly
 hanafubuki-agent plugins new my-plugin --lang python --dir plugins/my-plugin
 ```
 
@@ -40,6 +42,7 @@ python3 -m pykardia.guest.export process plugin.py Plugin package/my-plugin.pyz 
 
 | 示例                                                                                                                                                                                                                                                                                            | 可以观察到的行为                                                                                                                                                                       |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [hello-ts](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-ts)、[hello-python-http](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-python-http)                                                                                          | v2 HTTP 扩展模板（Node.js / Python）：零构建直接运行，动态注册工具和斜杠动作，经 Host Bridge 读取设置与宿主信息。                                                                      |
 | [hello-rust](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-rust)、[hello-wasm](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-wasm)、[hello-python](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-python) | 构建进程或 Wasm 访客。两个 Rust 模板使用 Kardia 0.12，并在并发调用之间共享观察者计数。Python 模板使用 PyKardia 0.5 导出工具和提示词片段。                                              |
 | [reading-time](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/reading-time)                                                                                                                                                                                               | 在 `/plugins` 中按 `o` 修改阅读速度。Wasm 工具使用该设置估算时长，对话记录按展示器声明的顺序显示分钟数、词数、速度。示例还实现了工具调用前后钩子和回合继续钩子。                       |
 | [review-kit](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/review-kit)                                                                                                                                                                                                   | 安装内容包后可选择角色、使用 Skill 和由命令导入的 Skill、在 `/hooks` 审阅并信任钩子，还可调用 MCP 服务器提供的审查清单工具。                                                           |
@@ -172,6 +175,32 @@ Claude Code 插件的代理文件，即它的 `agents/`（或清单中 `agents`�
 导入的 Claude `plan` 角色禁止以下内置工具：`apply_patch`、`exec_command`、`write_stdin`、`resize_execution`、`create_goal`、`update_goal`、`spawn_agent`、`followup_task`、`send_message`、`interrupt_agent`、`enable_skill`、`disable_skill` 和 `memories__add_ad_hoc_note`。内核自己的工具（`update_plan`、`new_context`、`request_user_input`）保留，因为角色从不去掉它们。MCP 工具也会被禁止（`mcp__*`），除非代理写了 `tools`：这时角色只允许列出的工具，包括列出的 MCP 工具，禁止 `mcp__*` 会把它们去掉。该导入角色只保留 `tools` 列出的 MCP 工具；它也不禁止其他插件的工具：已安装插件的代码注册的工具，无论是否写入，都会保留，除非 `tools` 没有列出它。
 
 Codex 格式的包没有角色。
+
+## v2 HTTP 扩展 [#v2-http]
+
+除传统 `kardia-guest` 进程访客与可选 WebAssembly 模块外，原生格式（`.hanafubuki-plugin/plugin.json`）推荐采用 **扩展系统 v2**：扩展是一个监听本地回环端口（`127.0.0.1:$HANAFUBUKI_AGENT_EXT_PORT`）的普通 HTTP/SSE 服务，通过本地 **Host Bridge**（`$HANAFUBUKI_AGENT_HOST_URL` + `Authorization: Bearer $HANAFUBUKI_AGENT_HOST_TOKEN`）动态声明贡献并与 Agent 双向通信。任何语言只要会起 HTTP 服务即可编写扩展，无需引入 `kardia-guest`、`pykardia` 或打包 `.pyz`。
+
+```json
+{
+  "name": "my-ext",
+  "version": "0.1.0",
+  "description": "A v2 HTTP extension.",
+  "runtime": {
+    "type": "node",
+    "entry": "./index.mjs"
+  },
+  "settings": [
+    { "id": "greeting", "label": "Greeting prefix", "type": "string", "default": "Hello" }
+  ]
+}
+```
+
+- **支持的运行时（`runtime.type`）**：`node`、`bun`、`python`、`binary`、`command`。默认以非阻塞模式直接运行（`runtime.sandbox` 默认为 `"off"`，按需可显式设为 `"strict"`），不再卡在 `plugins grant`；`settings` 数组会自动降级为标准的 `configSchema`。
+- **Python 依赖隔离**：当 `runtime.type` 为 `"python"` 且声明 `runtime.requirements`（如 `"requirements.txt"`）时，Agent **不创建 venv**，而是通过 `PYTHONUSERBASE` + `PYTHONNOUSERSITE=1` 将依赖安装到扩展私有的 `<PLUGIN_DATA>/python-packages/cp<major><minor>.user/` 目录，按 `.requirements.sha256` 缓存，并将该 user site-packages 注入 `PYTHONPATH`；本地开发可通过 `runtime.python` 覆盖解释器路径。
+- **动态贡献与流式进度**：扩展启动后向 Host Bridge 发送 `PUT /v1/contributions`，随时热更新工具、上下文段、提示词、钩子与交互动作。工具可声明 `effect`（`readOnly`/`mutating`）、`executionClass`（`concurrentRead`/`exclusive`）和 `riskClass`（`low`/`medium`/`high`）；只读低风险工具自动免批。调用 `POST /v2/tool/invoke` 时若返回 `text/event-stream`，`event: progress` 会实时推送到 TUI 与任务中心，最终由 `event: result` 提交结果（支持 `display` 卡片提示、base64 图片与 `contextFragment`）。
+- **富交互动作与状态栏**：`POST /v2/action/invoke` 可返回统一 `ActionOutcome`：`view`（Markdown/字段/代码/表格/提示块）、`select`（可搜索列表，选中后携带 `continuationToken` 回调）、`confirm`、`form` 或 `notify`。扩展还可随时调用 `POST /v1/status/update` 更新 TUI 状态栏小组件，调用 `POST /v1/ui/notify` 推送通知。
+- **完整 Host Bridge RPC 与实时事件**：`POST /v1/rpc` 开放完整的读写 Agent 能力（`host.info`、`settings.get`、`workspace.*`、`sessions.*`、`skills.*`、`mcp.*`、`roles.*`、`providers.*`、`memory.*`、`goals.*`、`worktrees.*`、`plugins.*`、`packages.*`），`GET /v1/events` WebSocket 实时推送所有 `AgentNotification` 与设置变更事件。
+- **零依赖薄 SDK**：仓库提供 MIT OR Apache-2.0 许可的 TypeScript/Node.js SDK（[`sdk/extension-ts`](https://github.com/licyk/hanafubuki-agent/tree/main/sdk/extension-ts)，`@hanafubuki/agent-extension-sdk`）与 Python SDK（[`sdk/extension-python`](https://github.com/licyk/hanafubuki-agent/tree/main/sdk/extension-python)，`hanafubuki-agent-ext`）。开发时用 `hanafubuki-agent plugins dev <dir>` 可自动重载并实时打印扩展日志，`hanafubuki-agent plugins logs <id> --follow` 可随时查看缓冲区与实时日志流。
 
 ## 访客 [#guest]
 

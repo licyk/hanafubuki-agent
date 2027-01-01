@@ -325,7 +325,10 @@ MCP 服务器、Skill 作者或提取模型产生的东西被容错读取；一�
 
 ## 代码插件 [#code-plugins-rules]
 
-已安装插件的代码是一个访客（[代码插件](/docs/architecture#code-plugins)）：一个进程外的程序，或在 wasmtime 中运行的 WebAssembly 模块，Agent 只通过访客宿主根据其清单的 `contributes` 构建的代理来访问它，从不依据访客自己的说法。每个代理调用每个访客都提供的服务（`plugin`）的一个方法，并有一个期限；超过期限，访客被终止（模块被中断，与它触发陷阱或用尽燃料、内存时一样），并按重启策略重启，该调用走其扩展点的错误路径，所以失败或挂起的访客只损失它自己的贡献，从不让轮次失败。
+已安装插件的代码有两种路径（[代码插件](/docs/architecture#code-plugins)）：
+
+- **v2 HTTP 扩展**：由 `ExtensionSupervisor` 托管的本地回环 HTTP/SSE 进程，经 `HostBridgeServer` 的 `PUT /v1/contributions` 向 `DynamicHub` 动态注册工具、上下文段、提示词、钩子与动作（每个扩展独立子 fiber，归属 `guest:<owner>`），并通过 `POST /v1/status/update` 更新 `StatusWidgetRegistry`、通过 `POST /v1/rpc` 访问 `HostBridgePort`、通过 `GET /v1/events` 订阅实时事件。只读低风险（`readOnly` + `low`）工具自动免批；写操作工具走内核审批流水线；审批规则（`ApprovalRule::evaluate`）保持纯同步不开放 I/O，动态工具拦截通过 `beforeToolUse` 生命周期钩子完成。
+- **传统访客与可选 WebAssembly 模块**：由 `kardia-loader` 按清单的 `contributes` 静态构建代理，每个代理调用 `plugin` 服务的一个方法并带有期限；超过期限则终止（模块中断）并按重启策略重启。WebAssembly 运行时位于可选的 `wasm` Cargo feature 之后（默认开启，可 `--no-default-features` 移除）。
 
 ### 访客贡献什么 [#guest-contributions]
 

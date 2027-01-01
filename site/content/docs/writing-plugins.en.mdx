@@ -11,8 +11,10 @@ An installable plugin is a **package**: a directory with a manifest, which the A
 `hanafubuki-agent plugins new NAME` writes a plugin with code, ready to build:
 
 ```sh
-hanafubuki-agent plugins new my-plugin                  # Rust, in ./my-plugin
-hanafubuki-agent plugins new my-plugin --target wasm    # Rust, compiled to WebAssembly
+hanafubuki-agent plugins new my-ext --lang ts                           # Node.js / TypeScript v2 HTTP (zero-build)
+hanafubuki-agent plugins new my-ext --lang python --target http         # Python v2 HTTP (no zipapp export)
+hanafubuki-agent plugins new my-plugin                                  # Rust process guest, in ./my-plugin
+hanafubuki-agent plugins new my-plugin --target wasm                    # Rust, compiled to WebAssembly
 hanafubuki-agent plugins new my-plugin --lang python --dir plugins/my-plugin
 ```
 
@@ -40,6 +42,7 @@ python3 -m pykardia.guest.export process plugin.py Plugin package/my-plugin.pyz 
 
 | Example                                                                                                                                                                                                                                                                                         | Try it                                                                                                                                                                                                                                                                                                    |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [hello-ts](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-ts), [hello-python-http](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-python-http)                                                                                          | v2 HTTP extension starters (Node.js / Python): zero-build startup, dynamic tool and slash-action registration, reading settings and host metadata via Host Bridge.                                                                                                                                        |
 | [hello-rust](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-rust), [hello-wasm](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-wasm), [hello-python](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/hello-python) | Build a process or Wasm guest. The Rust starters use Kardia 0.12 and share the observer count across calls. The Python starter uses PyKardia 0.5 to export its tool and prompt.                                                                                                                           |
 | [reading-time](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/reading-time)                                                                                                                                                                                               | In `/plugins`, press `o` and change the pace. A Wasm tool uses it and the transcript shows minutes, words and pace in the order declared by its presenter. The guest also demonstrates pre-tool, post-tool and continuation hooks.                                                                        |
 | [review-kit](https://github.com/licyk/hanafubuki-agent/tree/main/examples/plugins/review-kit)                                                                                                                                                                                                   | Install a content package with a role, a Skill, a command imported as a Skill, a hook that you trust in `/hooks`, and an MCP server that offers a checklist tool.                                                                                                                                         |
@@ -171,6 +174,32 @@ Other keys (`color` and the like) are ignored. A file without frontmatter, or wh
 The imported Claude `plan` role denies the following built-in tools: `apply_patch`, `exec_command`, `write_stdin`, `resize_execution`, `create_goal`, `update_goal`, `spawn_agent`, `followup_task`, `send_message`, `interrupt_agent`, `enable_skill`, `disable_skill` and `memories__add_ad_hoc_note`. The kernel's own (`update_plan`, `new_context`, `request_user_input`) stay, as a role never removes them. MCP tools are denied too (`mcp__*`) unless the agent has `tools`: then the role allows only the tools listed, an MCP tool listed included, and denying `mcp__*` would remove it. The imported role keeps only the MCP tools `tools` lists, and it denies no other plugin's tools: a tool an installed plugin's code registers stays, writing or not, unless `tools` leaves it out.
 
 A Codex package has no roles.
+
+## v2 HTTP extensions [#v2-http]
+
+Alongside legacy `kardia-guest` process guests and the optional WebAssembly runtime, the native format (`.hanafubuki-plugin/plugin.json`) recommends **Extension System v2**: an extension is an ordinary loopback HTTP/SSE server listening on `127.0.0.1:$HANAFUBUKI_AGENT_EXT_PORT` that dynamically registers contributions and talks back to the Agent over the local **Host Bridge** (`$HANAFUBUKI_AGENT_HOST_URL` with `Authorization: Bearer $HANAFUBUKI_AGENT_HOST_TOKEN`). Any language that can serve HTTP works out of the box without `kardia-guest`, `pykardia`, or `.pyz` packaging.
+
+```json
+{
+  "name": "my-ext",
+  "version": "0.1.0",
+  "description": "A v2 HTTP extension.",
+  "runtime": {
+    "type": "node",
+    "entry": "./index.mjs"
+  },
+  "settings": [
+    { "id": "greeting", "label": "Greeting prefix", "type": "string", "default": "Hello" }
+  ]
+}
+```
+
+- **Supported runtimes (`runtime.type`)**: `node`, `bun`, `python`, `binary`, and `command`. Extensions start immediately without blocking on `plugins grant` (`runtime.sandbox` defaults to `"off"`, opt-in `"strict"`). The concise `settings` array lowers automatically into a standard `configSchema`.
+- **Python dependency isolation**: When `runtime.type` is `"python"` with `runtime.requirements` (for example `"requirements.txt"`), the Agent **never creates a venv**; it installs dependencies into an extension-private `<PLUGIN_DATA>/python-packages/cp<major><minor>.user/` prefix using `PYTHONUSERBASE` + `PYTHONNOUSERSITE=1`, caches installs with `.requirements.sha256`, and injects that user site-packages directory into `PYTHONPATH`. Local development can override the interpreter via `runtime.python`.
+- **Dynamic contributions and SSE progress**: After binding, an extension pushes `PUT /v1/contributions` to hot-update tools, context sections, prompt fragments, hooks, and interactive actions at any time. Tools declare `effect` (`readOnly`/`mutating`), `executionClass` (`concurrentRead`/`exclusive`), and `riskClass` (`low`/`medium`/`high`); read-only low-risk tools are auto-allowed. When `POST /v2/tool/invoke` responds with `text/event-stream`, `event: progress` streams live progress to the TUI and Task Center before `event: result` delivers the final payload (supporting `display` hints, base64 images, and `contextFragment`).
+- **Rich action outcomes and status widgets**: `POST /v2/action/invoke` returns a typed `ActionOutcome` (`view`, searchable `select` with `continuationToken`, `confirm`, `form`, or `notify`). Extensions can also call `POST /v1/status/update` to publish live TUI status bar widgets and `POST /v1/ui/notify` to emit notifications.
+- **Full Host Bridge RPC and live events**: `POST /v1/rpc` exposes full read/write Agent operations (`host.info`, `settings.get`, `workspace.*`, `sessions.*`, `skills.*`, `mcp.*`, `roles.*`, `providers.*`, `memory.*`, `goals.*`, `worktrees.*`, `plugins.*`, `packages.*`), and `GET /v1/events` streams all `AgentNotification` and settings change events over WebSocket.
+- **Zero-dependency thin SDKs**: The repository ships MIT OR Apache-2.0 SDKs for TypeScript/Node.js ([`sdk/extension-ts`](https://github.com/licyk/hanafubuki-agent/tree/main/sdk/extension-ts), `@hanafubuki/agent-extension-sdk`) and Python ([`sdk/extension-python`](https://github.com/licyk/hanafubuki-agent/tree/main/sdk/extension-python), `hanafubuki-agent-ext`). During development, `hanafubuki-agent plugins dev <dir>` reloads on file changes and streams live extension stdout/stderr, while `hanafubuki-agent plugins logs <id> --follow` inspects buffered and live logs at any time.
 
 ## The guest [#guest]
 
