@@ -235,7 +235,7 @@ impl ChatComposer {
                     .is_empty())
         {
             Completion::Insert
-        } else if self.is_task_running || self.is_compacting {
+        } else if self.tab_queues() {
             Completion::Queue
         } else {
             Completion::Keep
@@ -247,6 +247,7 @@ impl ChatComposer {
             return DraftHints::Restricted(reason);
         }
         let busy = self.is_task_running || self.is_compacting;
+        let tab_busy = self.tab_queues();
         let held = self.queue_on_enter.get() || self.is_compacting;
         if self.attachment_selected() {
             return DraftHints::Attachment;
@@ -273,11 +274,18 @@ impl ChatComposer {
         }
         match self.input_kind() {
             crate::user_message::InputKind::Shell => {
-                DraftHints::shell(busy, held, self.textarea.text().trim().is_empty())
+                DraftHints::shell(tab_busy, held, self.textarea.text().trim().is_empty())
             }
-            crate::user_message::InputKind::Command => DraftHints::Action("run", busy),
+            crate::user_message::InputKind::Command => DraftHints::Action("run", tab_busy),
             crate::user_message::InputKind::Message => {
-                DraftHints::message(busy, held || busy && self.textarea.text().starts_with('!'))
+                let verb = if held {
+                    "queue"
+                } else if busy {
+                    "steer"
+                } else {
+                    "send"
+                };
+                DraftHints::Action(verb, tab_busy)
             }
         }
     }

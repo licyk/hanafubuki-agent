@@ -279,3 +279,165 @@ fn an_incoming_task_is_visible_once_beside_the_answer_in_live_and_reopened_chats
     h.pump_until_screen_shows("Delegation complete.");
     visible(&h);
 }
+
+#[test]
+fn tab_queues_while_an_agent_runs_and_sends_after_its_wake_turn_ends() {
+    let children = Children::start(vec![held(assistant_events("Twelve files."))]);
+    let mut harness = delegated(
+        TranscriptMode::Terminal,
+        &children,
+        vec![
+            held(assistant_events("Background summary.")),
+            assistant_events("Queued answer."),
+        ],
+    );
+    let requests_before = harness.server.requests().len();
+
+    harness.type_draft("After the count.");
+    harness.key(KeyCode::Tab);
+    harness.pump_until("the queued draft preview", |harness| {
+        harness.screen().contains("After the count.")
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    harness.draw_frame();
+    assert_eq!(harness.server.requests().len(), requests_before);
+
+    children.server.hold.notify_one();
+    harness.pump_until("the wake turn's updates", |harness| {
+        harness.transcript().contains("• Background updates")
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    harness.draw_frame();
+    assert_eq!(harness.server.requests().len(), requests_before + 1);
+    assert!(!harness.transcript().contains("Queued answer."));
+
+    harness.server.hold.notify_one();
+    harness.pump_until_screen_shows("Background summary.");
+    harness.pump_until_screen_shows("Queued answer.");
+    harness.pump_until_turn_ends();
+
+    let requests = harness.server.requests();
+    assert_eq!(requests.len(), requests_before + 2);
+    let wake_request = String::from_utf8_lossy(&requests[requests_before].body).to_string();
+    assert!(wake_request.contains(UPDATES) && !wake_request.contains("After the count."));
+    let last_request = String::from_utf8_lossy(&requests[requests_before + 1].body).to_string();
+    assert!(last_request.contains("After the count."));
+}
+
+#[test]
+fn enter_still_sends_immediately_while_tab_queues_for_background_work() {
+    let children = Children::start(vec![held(assistant_events("Twelve files."))]);
+    let mut harness = delegated(
+        TranscriptMode::Terminal,
+        &children,
+        vec![
+            assistant_events("Answered right away."),
+            assistant_events("Background summary."),
+        ],
+    );
+    let requests_before = harness.server.requests().len();
+
+    harness.type_and_submit("How is it going?");
+    harness.pump_until_screen_shows("Answered right away.");
+    harness.pump_until_turn_ends();
+    assert_eq!(harness.server.requests().len(), requests_before + 1);
+
+    children.server.hold.notify_one();
+    harness.pump_until_screen_shows("Background summary.");
+    harness.pump_until_turn_ends();
+}
+
+#[test]
+fn esc_returns_a_tab_queue_held_for_background_work_to_the_composer() {
+    let children = Children::start(vec![held(assistant_events("Twelve files."))]);
+    let mut harness = delegated(
+        TranscriptMode::Terminal,
+        &children,
+        vec![held(assistant_events("Background summary."))],
+    );
+    let requests_before = harness.server.requests().len();
+
+    harness.type_draft("Hold this until the end.");
+    harness.key(KeyCode::Tab);
+    harness.pump_until("the queued draft preview", |harness| {
+        harness.screen().contains("Hold this until the end.")
+    });
+    harness.key(KeyCode::Esc);
+    harness.pump_until("the draft back in the composer", |harness| {
+        harness.app.chat_widget.composer_text() == "Hold this until the end."
+    });
+
+    children.server.hold.notify_one();
+    harness.pump_until("the woken turn", |harness| {
+        harness.transcript().contains("• Background updates")
+    });
+    harness.server.hold.notify_one();
+    harness.pump_until_screen_shows("Background summary.");
+    harness.pump_until_turn_ends();
+    assert_eq!(harness.server.requests().len(), requests_before + 1);
+    assert_eq!(
+        harness.app.chat_widget.composer_text(),
+        "Hold this until the end."
+    );
+}
+
+#[test]
+fn tab_queues_for_a_background_terminal_until_it_exits_and_its_wake_turn_ends() {
+    let command = if cfg!(windows) {
+        "Start-Sleep -Seconds 3".to_string()
+    } else {
+        "sleep 3".to_string()
+    };
+    let arguments = serde_json::json!({"cmd": command, "yield_time_ms": 200}).to_string();
+    let mut harness = Harness::start_with(
+        vec![
+            assistant_events("Ready."),
+            hanafubuki_agent::test_support::tool_calls_events(&[(
+                "call-bg",
+                "exec_command",
+                &arguments,
+            )]),
+            assistant_events("Terminal started."),
+            held(assistant_events("Terminal finished.")),
+            assistant_events("Queued after terminal."),
+        ],
+        true,
+        TranscriptMode::Terminal,
+    );
+    let root = harness.answered("Warm up.", "Ready.");
+    let agent = harness.runtime.slot().agent().unwrap();
+    agent
+        .set_session_permission_mode(root, hanafubuki_agent::AgentPermissionMode::FullAccess)
+        .unwrap();
+    agent
+        .set_session_sandbox_mode(root, hanafubuki_agent::AgentSandboxMode::FullAccess)
+        .unwrap();
+
+    harness.type_and_submit("Start the terminal.");
+    harness.pump_until_screen_shows("Terminal started.");
+    harness.pump_until_turn_ends();
+    harness.pump_until_screen_shows("Waiting for");
+
+    let requests_before = harness.server.requests().len();
+    harness.type_draft("Run after terminal.");
+    harness.key(KeyCode::Tab);
+    harness.pump_until("the queued preview", |harness| {
+        harness.screen().contains("Run after terminal.")
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    harness.draw_frame();
+    assert_eq!(harness.server.requests().len(), requests_before);
+
+    harness.pump_until("the terminal's wake turn", |harness| {
+        harness.transcript().contains("• Background updates")
+    });
+    std::thread::sleep(Duration::from_millis(300));
+    harness.draw_frame();
+    assert_eq!(harness.server.requests().len(), requests_before + 1);
+
+    harness.server.hold.notify_one();
+    harness.pump_until_screen_shows("Terminal finished.");
+    harness.pump_until_screen_shows("Queued after terminal.");
+    harness.pump_until_turn_ends();
+    assert_eq!(harness.server.requests().len(), requests_before + 2);
+}

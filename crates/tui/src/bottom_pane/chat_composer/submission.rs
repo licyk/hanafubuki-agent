@@ -127,9 +127,12 @@ impl ChatComposer {
             return (InputResult::None, KeyRedraw::REPAINT);
         }
         let busy = self.is_task_running || self.is_compacting;
-        if tab && !busy && self.prefix == Prefix::Shell {
+        if tab && !self.tab_queues() && self.prefix == Prefix::Shell {
             return (InputResult::None, KeyRedraw::REPAINT);
         }
-        (self.take_input(busy && tab, busy), KeyRedraw::REPAINT)
+        (
+            self.take_input(tab && self.tab_queues(), busy),
+            KeyRedraw::REPAINT,
+        )
     }
 }

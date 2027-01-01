@@ -1033,6 +1033,36 @@ fn tab_queues_a_message_a_shell_command_and_a_slash_command_with_their_kind() {
 }
 
 #[test]
+fn background_work_makes_tab_queue_while_enter_still_submits() {
+    let mut composer = ChatComposer::new(
+        true,
+        sender(),
+        false,
+        "Ask Codex to do anything".to_string(),
+    );
+    composer.set_background_tab_queues(true);
+    composer.set_text_content("after the build".to_string());
+    let hints = composer.draft_hints();
+    assert!(matches!(
+        hints,
+        crate::bottom_pane::footer::DraftHints::Action("send", true)
+    ));
+
+    let (result, _) = composer.handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE));
+    assert!(
+        matches!(result, InputResult::Queued(ref message) if message.text == "after the build"),
+        "{result:?}"
+    );
+
+    composer.set_text_content("right now".to_string());
+    let (result, _) = composer.handle_key_event(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(
+        matches!(result, InputResult::Submitted(ref message) if message.text == "right now"),
+        "{result:?}"
+    );
+}
+
+#[test]
 fn the_shortcut_overlay_scrolls_with_the_help_keys_and_the_wheel() {
     use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     let mut composer = ChatComposer::new(

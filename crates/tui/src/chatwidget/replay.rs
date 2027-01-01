@@ -97,6 +97,8 @@ impl ChatWidget {
         self.bottom_pane.dismiss_all_requests();
         self.bottom_pane.set_task_running(false);
         self.set_compacting(false);
+        self.background_hold = false;
+        self.bottom_pane.composer.set_background_tab_queues(false);
         self.transient_status = false;
         self.had_work_activity = false;
         if let Some(directory) = opened.directory {

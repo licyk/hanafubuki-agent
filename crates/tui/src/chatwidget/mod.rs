@@ -138,6 +138,10 @@ pub(crate) struct ChatWidget {
     /// a turn). The session takes no turn meanwhile, so what is typed
     /// queues as it does during one.
     compacting: bool,
+    /// Background terminals or sub-agents are still running (or their
+    /// queued wakes are still to start): Tab input waits in the local queue
+    /// until they settle and the woken turns finish.
+    background_hold: bool,
     appearance: Appearance,
     /// The status line's `token-speed` item: the last response's output
     /// speed, from its first output token to its message's end.
@@ -225,6 +229,7 @@ impl ChatWidget {
             warnings: Vec::new(),
             agent_warnings: Vec::new(),
             compacting: false,
+            background_hold: false,
             appearance,
             speed: speed::SpeedClock::default(),
             owned_transcript,
@@ -427,7 +432,10 @@ impl ChatWidget {
                     && (self.open_async_question() || self.edit_queued_message()))
                     || (keymap::matches(Action::InterruptTurn, &key_event)
                         && self.bottom_pane.is_task_running()
-                        && self.esc_handled()))
+                        && self.esc_handled())
+                    || (keymap::matches(Action::InterruptTurn, &key_event)
+                        && !self.bottom_pane.is_task_running()
+                        && self.cancel_background_queue()))
             {
                 self.request_redraw();
                 return;

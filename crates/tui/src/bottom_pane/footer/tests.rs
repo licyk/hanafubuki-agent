@@ -68,7 +68,7 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
         agents_hint: false,
         second_conversation: false,
         vim: None,
-        draft: DraftHints::message(false, false),
+        draft: DraftHints::Action("send", false),
         wsl: false,
         hits: Box::leak(Box::new(std::cell::RefCell::new(Vec::new()))),
         overflow: Overflow::default(),
@@ -498,7 +498,7 @@ fn footer_snapshots() {
         "footer_composer_has_draft_queue_hint_enabled",
         FooterProps {
             task_running: true,
-            draft: DraftHints::message(true, false),
+            draft: DraftHints::Action("steer", true),
             ..props(FooterMode::ComposerHasDraft)
         },
     );
@@ -829,7 +829,7 @@ fn actionable_composer_labels_and_their_hit_areas() {
             agents_hint: true,
             rows: count_rows(1, 2, 3),
             hits: &hits,
-            draft: DraftHints::message(true, false),
+            draft: DraftHints::Action("steer", true),
             overflow,
             ..props(mode)
         };

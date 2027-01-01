@@ -38,6 +38,7 @@ impl ChatWidget {
     pub(super) fn set_session_status(&mut self, status: SessionStatus) {
         let waiting = status.background.as_ref().and_then(waiting_line);
         self.bottom_pane.set_waiting(waiting);
+        self.set_background_hold(background_holds_tab_queue(&status));
         self.update_token_speed(
             status
                 .usage
@@ -46,6 +47,19 @@ impl ChatWidget {
         );
         self.appearance.values_mut().status = Some(status);
         self.sync_status_line();
+    }
+
+    fn set_background_hold(&mut self, hold: bool) {
+        if self.background_hold == hold {
+            return;
+        }
+        self.background_hold = hold;
+        self.bottom_pane.composer.set_background_tab_queues(hold);
+        if !hold && !self.is_task_running() && self.input_queue.has_queued() {
+            self.input_queue.background_settled();
+            self.advance_input_queue();
+        }
+        self.request_redraw();
     }
 
     /// The status line as the settings and the session have it now.
@@ -72,4 +86,19 @@ impl ChatWidget {
             self.appearance.title_is_animated(),
         )
     }
+}
+
+/// Whether Tab input should wait for background work: terminals and
+/// sub-agents still running, or background events queued for a wake turn
+/// that wakes are on for. When wakes are paused or off, queued events wait
+/// for the person's next message anyway, so only the running work holds.
+fn background_holds_tab_queue(status: &crate::agent_bridge::SessionStatus) -> bool {
+    let Some(background) = &status.tree_background else {
+        return false;
+    };
+    if !background.work.is_empty() {
+        return true;
+    }
+    use hanafubuki_agent_client_types::AgentWakeState;
+    background.wake == AgentWakeState::On && background.pending_wake_events > 0
 }

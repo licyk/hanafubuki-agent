@@ -80,17 +80,6 @@ impl DraftHints {
         hints
     }
 
-    pub(crate) fn message(busy: bool, held: bool) -> Self {
-        let verb = if held {
-            "queue"
-        } else if busy {
-            "steer"
-        } else {
-            "send"
-        };
-        Self::Action(verb, busy)
-    }
-
     pub(crate) fn shell(busy: bool, held: bool, empty: bool) -> Self {
         Self::Shell(
             if empty {

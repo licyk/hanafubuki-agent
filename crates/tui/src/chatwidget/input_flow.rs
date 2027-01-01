@@ -138,7 +138,7 @@ impl ChatWidget {
     }
 
     fn queue_command(&mut self, message: UserMessage) {
-        let running = self.is_task_running();
+        let running = self.is_task_running() || self.background_hold;
         match self.input_queue.queue(message, running) {
             Submission::Start(queued) => self.run_queued(queued),
             Submission::Steer { .. } | Submission::Waits => {}
@@ -185,18 +185,21 @@ impl ChatWidget {
             return false;
         }
         self.session_open = true;
-        if self.app_event_tx.queued.is_some() && !running && !wait && !shell {
+        let hold_for_background = queue && self.background_hold;
+        if self.app_event_tx.queued.is_some() && !running && !wait && !shell && !hold_for_background
+        {
             self.input_queue.starting();
             self.start_turn(message);
             return true;
         }
         let queue = queue || wait || self.commands_only();
-        if !help && self.input_queue.queues_on_server(running, queue) {
+        if !help && !self.background_hold && self.input_queue.queues_on_server(running, queue) {
             self.queue_on_server(message);
             return true;
         }
         let submission = if queue || shell {
-            self.input_queue.queue(message, self.is_task_running())
+            self.input_queue
+                .queue(message, self.is_task_running() || self.background_hold)
         } else {
             self.input_queue.submit(message, running)
         };
@@ -377,6 +380,13 @@ impl ChatWidget {
         if let Some((id, message)) = self.input_queue.next_steer() {
             self.send_steer(id, message);
         }
+        if self.background_hold
+            && self.input_queue.ending() != Some(super::input_queue::Ending::Interrupted)
+        {
+            self.input_queue.background_waiting();
+            self.sync_pending_input();
+            return;
+        }
         if self.is_task_running() || self.input_queue.in_review() || !self.server_prefix_settled() {
             self.sync_pending_input();
             return;
@@ -431,6 +441,24 @@ impl ChatWidget {
             return true;
         }
         self.interrupt_active_turn()
+    }
+
+    /// Esc with no turn running while Tab input waits on background work:
+    /// puts the waiting messages back into the composer. Returns whether
+    /// any message was waiting.
+    pub(super) fn cancel_background_queue(&mut self) -> bool {
+        if !self.background_hold {
+            return false;
+        }
+        let returned = self.input_queue.return_queued();
+        if returned.is_empty() {
+            return false;
+        }
+        self.bottom_pane
+            .restore_draft(crate::user_message::UserMessage::join(returned));
+        self.sync_pending_input();
+        self.request_redraw();
+        true
     }
 
     /// Shift+Left: the last message no turn has been sent back in the

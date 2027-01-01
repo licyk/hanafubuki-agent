@@ -135,6 +135,9 @@ pub(crate) struct ChatComposer {
     /// A compaction runs with no turn: what is typed queues, and Esc has
     /// nothing to interrupt.
     is_compacting: bool,
+    /// Background terminals/sub-agents are still running or waking the
+    /// session, so Tab queues for them even with no turn running.
+    background_tab_queues: bool,
     /// The status line's rows the footer shows (`/statusline`), each its
     /// left side and what sits at its right.
     status_rows: Vec<crate::appearance::StatusRow>,
@@ -229,6 +232,7 @@ impl ChatComposer {
             placeholder_text,
             is_task_running: false,
             is_compacting: false,
+            background_tab_queues: false,
             status_rows: Vec::new(),
             remote_servers: Vec::new(),
             overflow: super::footer::Overflow::default(),
@@ -666,6 +670,14 @@ impl ChatComposer {
             self.clear_composer_prediction();
         }
         self.is_compacting = compacting;
+    }
+
+    pub(crate) fn set_background_tab_queues(&mut self, queues: bool) {
+        self.background_tab_queues = queues;
+    }
+
+    pub(super) fn tab_queues(&self) -> bool {
+        self.is_task_running || self.is_compacting || self.background_tab_queues
     }
 
     pub(crate) fn set_goal(&mut self, goal: Option<&hanafubuki_agent_session_types::AgentGoal>) {

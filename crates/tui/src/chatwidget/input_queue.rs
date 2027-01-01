@@ -502,6 +502,38 @@ impl InputQueue {
         self.ended = Some(Ending::Finished);
     }
 
+    /// Whether Tab items wait in the queue and no turn end is pending to
+    /// release them.
+    pub(super) fn has_queued(&self) -> bool {
+        !self.queued.is_empty()
+    }
+
+    /// Gives `settle` a finished ending to release Tab items that queued
+    /// while idle only for background work. Kept for one `advance` pass.
+    pub(super) fn background_settled(&mut self) {
+        if self.ended.is_none() && !self.queued.is_empty() {
+            self.ended = Some(Ending::Finished);
+        }
+    }
+
+    /// Holds Tab's queue while background work runs without leaving a
+    /// finished ending behind: a later Enter on an idle session starts its
+    /// own turn rather than joining the waiting queue.
+    pub(super) fn background_waiting(&mut self) {
+        if self.ended == Some(Ending::Finished) {
+            self.ended = None;
+        }
+    }
+
+    /// Tab queued messages while background work ran and the person asked
+    /// to stop waiting: everything queued returns to the composer.
+    pub(super) fn return_queued(&mut self) -> Vec<UserMessage> {
+        std::mem::take(&mut self.held)
+            .into_iter()
+            .chain(self.queued.drain(..))
+            .collect()
+    }
+
     /// Whether Shift+Left takes a steer back: one is waiting for the turn
     /// to send it, and the turn still runs so it is this queue's to take.
     /// A turn that ended settles its steers itself, into the next turn or
