@@ -82,12 +82,14 @@ impl ChatWidget {
     }
 }
 
-/// Whether Tab input should wait for background work: terminals and
-/// sub-agents still running, or background events queued for a wake turn
-/// that wakes are on for. When wakes are paused or off, queued events wait
-/// for the person's next message anyway, so only the running work holds.
+/// Whether Tab input on the viewed session should wait for its own background
+/// work: terminals and sub-agents of that session still running, or background
+/// events queued for a wake turn that wakes are on for. (A sub-agent's own turn
+/// is part of its root's tree work, not background work of the sub-agent itself.)
+/// When wakes are paused or off, queued events wait for the person's next
+/// message anyway, so only the running work holds.
 fn background_holds_tab_queue(status: &crate::agent_bridge::SessionStatus) -> bool {
-    let Some(background) = &status.tree_background else {
+    let Some(background) = &status.background else {
         return false;
     };
     if !background.work.is_empty() {

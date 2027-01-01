@@ -7,9 +7,7 @@
 
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent_contracts::{
-    AgentToolError, CancellationToken, ContextRegistry, ToolSourceRegistry,
-};
+use hanafubuki_agent_contracts::{AgentToolError, CancellationToken, ContextRegistry};
 use hanafubuki_agent_host::RestartPolicy;
 use hanafubuki_agent_packages::{
     ContributedSection, ContributedTool, PackageContributes, WasmRuntimeLimits, WorkspaceAccess,
@@ -18,7 +16,9 @@ use hanafubuki_agent_plugin_packages::{GuestPackage, GuestState, GuestStatus};
 use hanafubuki_agent_sandbox::Sandbox;
 use serde_json::{json, Map, Value};
 
-use crate::contribute::{context_request, entries, owners, planned, run, tool};
+use crate::contribute::{
+    context_request, entries, guest_tool_source_owners, owners, planned, run, tool,
+};
 use crate::fixture::{eventually, Fixture, Options};
 
 /// Answers with the request it was given (`{ key, method, args }`).
@@ -158,7 +158,7 @@ pub async fn a_wasm_guest_runs_without_a_process_and_contributes_a_tool() {
 
     // Its tool runs as its `call`.
     eventually("its tool source", || {
-        owners::<ToolSourceRegistry>(&fixture) == ["guest:echo@local"]
+        guest_tool_source_owners(&fixture) == ["guest:echo@local"]
     })
     .await;
     let tools = planned(&fixture).await.unwrap();
@@ -300,7 +300,7 @@ pub async fn a_trapping_wasm_guests_contributions_retire_and_return() {
     fixture.apply(vec![package.clone()]).await;
     fixture.wait(&id, "start", running).await;
     eventually("its contributions", || {
-        owners::<ToolSourceRegistry>(&fixture).len() == 1
+        guest_tool_source_owners(&fixture).len() == 1
             && owners::<ContextRegistry>(&fixture).len() == 1
     })
     .await;
@@ -326,7 +326,7 @@ pub async fn a_trapping_wasm_guests_contributions_retire_and_return() {
         "{restarting:?}"
     );
     eventually("its contributions retired", || {
-        owners::<ToolSourceRegistry>(&fixture).is_empty()
+        guest_tool_source_owners(&fixture).is_empty()
             && owners::<ContextRegistry>(&fixture).is_empty()
     })
     .await;
@@ -339,7 +339,7 @@ pub async fn a_trapping_wasm_guests_contributions_retire_and_return() {
         })
         .await;
     eventually("its contributions back", || {
-        owners::<ToolSourceRegistry>(&fixture).len() == 1
+        guest_tool_source_owners(&fixture).len() == 1
             && owners::<ContextRegistry>(&fixture).len() == 1
     })
     .await;

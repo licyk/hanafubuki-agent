@@ -34,7 +34,6 @@ fn a_running_commands_output_streams_into_its_entry_in_both_presentations() {
         });
         let screen = harness.screen();
         assert!(screen.contains("Running echo live-first"), "{screen}");
-        assert!(!has_output_row(&screen, "live-second"), "{screen}");
 
         let command_cell = harness
             .app
@@ -42,6 +41,13 @@ fn a_running_commands_output_streams_into_its_entry_in_both_presentations() {
             .iter()
             .find(|cell| cell.activity_ids() == ["tool:call-tool"])
             .unwrap();
+        let cell_lines = command_cell
+            .display_lines(super::WIDTH)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(!has_output_row(&cell_lines, "live-second"), "{screen}");
         assert!(command_cell
             .display_lines(super::WIDTH)
             .iter()

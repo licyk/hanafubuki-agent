@@ -104,6 +104,25 @@ pub fn owners<S: RegistryService>(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
+/// Registry owners other than the supervisor itself (whose dynamic v2 hub
+/// keeps a source, prompt contributor, hooks and an observer registered
+/// even while no HTTP extension runs).
+pub fn guest_owners<S: RegistryService>(fixture: &Fixture) -> Vec<String> {
+    owners::<S>(fixture)
+        .into_iter()
+        .filter(|owner| owner != "plugin-guest-supervisor")
+        .collect()
+}
+
+pub fn guest_prompt_contributors(
+    fixture: &Fixture,
+) -> Vec<std::sync::Arc<dyn hanafubuki_agent_contracts::PromptContributor>> {
+    entries::<PromptContributorRegistry>(fixture)
+        .into_iter()
+        .filter(|contributor| contributor.id() != "plugin-extensions-v2")
+        .collect()
+}
+
 fn step() -> ToolSourceStep {
     ToolSourceStep {
         session_id: AgentSessionId::new(1),
@@ -170,13 +189,36 @@ fn continuation(answer: &str) -> AgentContinuationContext {
 
 /// The tools the guest's source plans for a step.
 pub async fn planned(fixture: &Fixture) -> Result<Vec<SourcedTool>, AgentToolError> {
-    let sources = entries::<ToolSourceRegistry>(fixture);
+    let sources = guest_tool_sources(fixture);
     assert_eq!(sources.len(), 1);
     let step = step();
     crate::watchdog::step("planning the tools");
     let contribution = sources[0].contribute(&step).await?;
     crate::watchdog::step("planned the tools");
     Ok(contribution.tools)
+}
+
+/// The tool sources guests registered, leaving out the supervisor's own
+/// dynamic v2 source, which stays registered whether or not an HTTP
+/// extension is running.
+pub fn guest_tool_sources(
+    fixture: &Fixture,
+) -> Vec<std::sync::Arc<dyn hanafubuki_agent_contracts::AgentToolSource>> {
+    entries::<ToolSourceRegistry>(fixture)
+        .into_iter()
+        .filter(|source| source.id() != "plugin-extensions-v2")
+        .collect()
+}
+
+pub fn guest_tool_source_owners(fixture: &Fixture) -> Vec<String> {
+    let registry = fixture.registry::<ToolSourceRegistry>();
+    let snapshot = registry.registry().snapshot();
+    snapshot
+        .entries()
+        .iter()
+        .filter(|entry| entry.item().id() != "plugin-extensions-v2")
+        .map(|entry| entry.owner().to_string())
+        .collect()
 }
 
 /// Runs `tool` with `arguments`, approved as its permission asks.
@@ -252,7 +294,7 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
     assert_eq!(outcome.to_report_fallback().title, "Guest report");
 
     // Tools: planned under the plugin's name space, approved, then run.
-    assert_eq!(owners::<ToolSourceRegistry>(&fixture), vec![guest.clone()]);
+    assert_eq!(guest_tool_source_owners(&fixture), vec![guest.clone()]);
     let tools = planned(&fixture).await.unwrap();
     let mut names = tools
         .iter()
@@ -355,10 +397,10 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
 
     // The prompt: prepared by the guest host's one contributor.
     assert_eq!(
-        owners::<PromptContributorRegistry>(&fixture),
+        guest_owners::<PromptContributorRegistry>(&fixture),
         vec!["plugin-guests".to_string()]
     );
-    let contributor = entries::<PromptContributorRegistry>(&fixture).remove(0);
+    let contributor = guest_prompt_contributors(&fixture).remove(0);
     let step = PromptStep {
         session_id: AgentSessionId::new(1),
         turn_id: AgentTurnId::new(2),
@@ -380,7 +422,10 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
     assert_eq!(fragments[0].content, "Prompt for step 3.");
 
     // The hooks: after the user's and the goal's.
-    let hooks = entries::<ToolLifecycleHookRegistry>(&fixture);
+    let hooks = entries::<ToolLifecycleHookRegistry>(&fixture)
+        .into_iter()
+        .filter(|hook| hook.provider_id.as_str() != "plugin.extensions.v2")
+        .collect::<Vec<_>>();
     assert_eq!(hooks.len(), 1);
     assert_eq!(hooks[0].provider_id.as_str(), "plugin.demo.local");
     assert_eq!(hooks[0].priority, 200);
@@ -409,7 +454,10 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
             fragments: vec!["after demo__echo".to_string()]
         })
     );
-    let continuations = entries::<ContinuationHookRegistry>(&fixture);
+    let continuations = entries::<ContinuationHookRegistry>(&fixture)
+        .into_iter()
+        .filter(|hook| hook.provider_id.as_str() != "plugin.extensions.v2")
+        .collect::<Vec<_>>();
     assert_eq!(continuations.len(), 1);
     let hook = &continuations[0].hook;
     assert_eq!(
@@ -431,7 +479,10 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
     );
 
     // The observer: only the declared events reach the guest.
-    let observers = entries::<ObserverRegistry>(&fixture);
+    let observers = entries::<ObserverRegistry>(&fixture)
+        .into_iter()
+        .filter(|observer| observer.id() != "plugin-extensions-v2-events")
+        .collect::<Vec<_>>();
     assert_eq!(observers.len(), 1);
     observers[0].observe(&AgentNotification::TurnAdmitted {
         session_id: AgentSessionId::new(1),
@@ -493,12 +544,12 @@ pub async fn a_guests_contributions_retire_with_it_and_its_failures_stay_its_own
     // Its contributions retired with it, and the guest host's prompt
     // contributor asks no guest that does not run.
     eventually("its contributions retired", || {
-        owners::<ToolSourceRegistry>(&fixture).is_empty()
-            && owners::<ContextRegistry>(&fixture).is_empty()
-            && owners::<ObserverRegistry>(&fixture).is_empty()
+        guest_tool_source_owners(&fixture).is_empty()
+            && guest_owners::<ContextRegistry>(&fixture).is_empty()
+            && guest_owners::<ObserverRegistry>(&fixture).is_empty()
     })
     .await;
-    let prompts = entries::<PromptContributorRegistry>(&fixture).remove(0);
+    let prompts = guest_prompt_contributors(&fixture).remove(0);
     let step = PromptStep {
         session_id: AgentSessionId::new(1),
         turn_id: AgentTurnId::new(2),
@@ -526,7 +577,7 @@ pub async fn a_guests_contributions_retire_with_it_and_its_failures_stay_its_own
         })
         .await;
     eventually("its contributions back", || {
-        owners::<ToolSourceRegistry>(&fixture).len() == 1
+        guest_tool_source_owners(&fixture).len() == 1
     })
     .await;
     let started = Instant::now();
@@ -548,7 +599,7 @@ pub async fn a_guests_contributions_retire_with_it_and_its_failures_stay_its_own
         })
         .await;
     eventually("its contributions back again", || {
-        owners::<ToolSourceRegistry>(&fixture).len() == 1
+        guest_tool_source_owners(&fixture).len() == 1
     })
     .await;
 
