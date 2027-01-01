@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hanafubuki-agent-ext"
+version = "0.1.0"
+description = "Zero-dependency Python SDK for Hanafubuki Agent Extension System v2 (HTTP/SSE + Host Bridge)"
+readme = "README.md"
+license = { text = "MIT OR Apache-2.0" }
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["hanafubuki_agent_ext*"]

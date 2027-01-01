@@ -233,6 +233,8 @@ fn the_example_plugins_are_what_new_writes() {
         ("hello-rust", "rust", "process"),
         ("hello-python", "python", "process"),
         ("hello-wasm", "rust", "wasm"),
+        ("hello-ts", "ts", "http"),
+        ("hello-python-http", "python", "http"),
     ] {
         let fresh = home.project.join(name);
         home.run(&[

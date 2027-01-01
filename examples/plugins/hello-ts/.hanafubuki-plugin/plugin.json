@@ -1,0 +1,17 @@
+{
+  "name": "hello-ts",
+  "version": "0.1.0",
+  "description": "A hanafubuki-agent v2 extension written in Node.js / TypeScript.",
+  "runtime": {
+    "type": "node",
+    "entry": "./index.mjs"
+  },
+  "settings": [
+    {
+      "id": "greeting",
+      "label": "Greeting prefix",
+      "type": "string",
+      "default": "Hello"
+    }
+  ]
+}
