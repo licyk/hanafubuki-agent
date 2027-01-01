@@ -337,6 +337,12 @@ impl ChatDecoder {
             }
             if let Some(arguments) = function.get("arguments").and_then(Value::as_str) {
                 partial.arguments.push_str(arguments);
+                if !arguments.is_empty() {
+                    events.push(ModelEvent::ToolArgumentsDelta {
+                        item_id: partial.item_id.clone(),
+                        delta: arguments.to_owned(),
+                    });
+                }
             }
         }
         Ok(())

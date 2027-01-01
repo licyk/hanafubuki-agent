@@ -41,6 +41,28 @@ fn tool_chunk(tool: Value) -> Value {
 }
 
 #[test]
+fn tool_argument_fragments_emit_tool_arguments_deltas() {
+    let (_, events) = decode_all(&[
+        tool_chunk(
+            json!({"index": 0, "id": "call-1", "function": {"name": "write", "arguments": "{\"pa"}}),
+        ),
+        tool_chunk(json!({"index": 0, "function": {"arguments": "th\"}"}})),
+    ]);
+    let deltas: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ModelEvent::ToolArgumentsDelta { item_id, delta } => {
+                Some((item_id.as_str(), delta.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deltas.len(), 2);
+    assert_eq!(deltas[0], (deltas[1].0, "{\"pa"));
+    assert_eq!(deltas[1].1, "th\"}");
+}
+
+#[test]
 fn unparseable_tool_arguments_complete_the_call_with_an_argument_error() {
     let raw = format!("{{\"text\":\"{}", "好".repeat(300));
     let (mut decoder, _) = decode_all(&[tool_chunk(json!({

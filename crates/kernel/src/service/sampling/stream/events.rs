@@ -63,6 +63,7 @@ impl AgentService {
         event_sink: &dyn AgentEventSink,
     ) -> Result<Option<(Option<bool>, Option<hanafubuki_agent_model_api::ModelUsage>)>, AgentError>
     {
+        response.generation_speed.observe(&event, Instant::now());
         if ends_reasoning(&event) {
             self.close_open_reasoning(identity, response, event_sink)
                 .await?;
@@ -131,7 +132,7 @@ impl AgentService {
                     .await?;
                 }
             }
-            ModelEvent::FreeformInputDelta { .. } => {}
+            ModelEvent::FreeformInputDelta { .. } | ModelEvent::ToolArgumentsDelta { .. } => {}
             ModelEvent::AssistantTextDelta { item_id, delta } => {
                 self.assistant_text_delta(identity, response, item_id, delta, event_sink)
                     .await?;

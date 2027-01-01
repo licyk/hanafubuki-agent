@@ -247,6 +247,8 @@ impl AgentService {
                 start_index: history_start,
                 item_count: opened.items.len(),
                 usage: None,
+                generation_millis: None,
+                response_output_tokens: None,
             },
             self.inner.limits,
         );

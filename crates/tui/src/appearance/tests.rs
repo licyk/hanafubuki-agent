@@ -128,7 +128,6 @@ fn status() -> SessionStatus {
         usage: Some(UsageSummary {
             input_tokens: 12_000,
             output_tokens: 3_400,
-            last_output_tokens: 1_200,
             context: Some((25_000, 100_000)),
             last_input_tokens: 12_000,
             cache_read_tokens: 9_000,

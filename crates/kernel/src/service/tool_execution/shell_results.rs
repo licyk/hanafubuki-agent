@@ -96,6 +96,8 @@ fn commit_results(
             start_index,
             item_count: items.len(),
             usage: None,
+            generation_millis: None,
+            response_output_tokens: None,
         },
         limits,
     )

@@ -298,6 +298,8 @@ impl AgentService {
                     start_index,
                     item_count: synthetic_outputs.len(),
                     usage: None,
+                    generation_millis: None,
+                    response_output_tokens: None,
                 },
                 self.inner.limits,
             ))

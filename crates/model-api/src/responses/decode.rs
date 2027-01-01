@@ -37,6 +37,13 @@ pub(super) fn decode_sse_event(
                 item_id: id.to_owned(),
                 delta: delta.to_owned(),
             })),
+        "response.function_call_arguments.delta" => Ok(value["item_id"]
+            .as_str()
+            .zip(value["delta"].as_str())
+            .map(|(id, delta)| ModelEvent::ToolArgumentsDelta {
+                item_id: id.to_owned(),
+                delta: delta.to_owned(),
+            })),
         "response.output_text.delta" => Ok(Some(ModelEvent::AssistantTextDelta {
             item_id: required_string(&value, &["item_id"], "output item id")?,
             delta: required_string(&value, &["delta"], "output text delta")?,

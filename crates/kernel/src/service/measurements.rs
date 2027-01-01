@@ -171,6 +171,8 @@ pub(super) struct ResponseUsage {
     pub(super) estimated_input: u64,
     pub(super) estimated_output: u64,
     pub(super) incomplete: bool,
+    pub(super) generation_millis: Option<u64>,
+    pub(super) response_output_tokens: Option<u64>,
 }
 
 pub(super) struct OutputClock {
@@ -195,6 +197,7 @@ impl OutputClock {
             ModelEvent::AssistantTextDelta { delta, .. }
             | ModelEvent::ReasoningDelta { delta, .. }
             | ModelEvent::FreeformInputDelta { delta, .. }
+            | ModelEvent::ToolArgumentsDelta { delta, .. }
                 if !delta.is_empty() =>
             {
                 let ms = self.start.elapsed().as_millis() as u64;

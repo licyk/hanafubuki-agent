@@ -228,11 +228,26 @@ impl AgentBridge {
             // `HistoryCommitted` already refreshed the status line.
             AgentEventKind::ContextCompressed { .. } => return None,
             AgentEventKind::HistoryCommitted {
-                background_updates, ..
+                background_updates,
+                response_output_tokens,
+                generation_millis,
+                ..
             } => {
                 self.send_session_status();
+                let speed = response_output_tokens.zip(generation_millis).map(
+                    |(tokens, generation_millis)| TurnUpdate::TokenSpeed {
+                        tokens,
+                        generation_millis,
+                    },
+                );
                 if background_updates.is_empty() {
-                    return None;
+                    return speed;
+                }
+                if let Some(speed) = speed {
+                    self.app_event_tx
+                        .send(AppEvent::AgentReply(super::AgentReply::Update(Box::new(
+                            speed,
+                        ))));
                 }
                 TurnUpdate::BackgroundUpdates(background_updates)
             }

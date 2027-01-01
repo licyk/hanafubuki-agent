@@ -176,6 +176,8 @@ impl AgentService {
                     start_index: record.conversation.history.len() - items.len(),
                     item_count: items.len(),
                     usage: None,
+                    generation_millis: None,
+                    response_output_tokens: None,
                 },
                 self.inner.limits,
             );

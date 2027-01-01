@@ -168,6 +168,7 @@ fn direct_image_turn(
     }
 }
 
+mod generation_speed;
 mod late_reasoning;
 mod reasoning;
 mod retry;

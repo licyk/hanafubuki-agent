@@ -45,6 +45,21 @@ fn tool_frames(initial_input: Option<Value>, partial_json: &[&str]) -> Vec<Value
     frames
 }
 
+#[test]
+fn input_json_deltas_emit_tool_arguments_deltas() {
+    let events = decode_all(&tool_frames(None, &["{\"pa", "th\"}"]));
+    let deltas: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ModelEvent::ToolArgumentsDelta { item_id, delta } => {
+                Some((item_id.as_str(), delta.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deltas, [("toolu-1", "{\"pa"), ("toolu-1", "th\"}")]);
+}
+
 fn completed_call(events: &[ModelEvent]) -> &ModelToolCall {
     events
         .iter()

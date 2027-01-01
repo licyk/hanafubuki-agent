@@ -205,6 +205,8 @@ impl AgentService {
                         start_index,
                         item_count,
                         usage: None,
+                        generation_millis: None,
+                        response_output_tokens: None,
                     },
                     self.inner.limits,
                 ))

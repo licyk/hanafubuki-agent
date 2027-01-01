@@ -163,6 +163,12 @@ pub(crate) enum TurnUpdate {
     CompletedAnswer(AgentMessageId, AgentTurnTiming),
     PlanDelta(AgentMessageId, String),
     PlanCompleted(AgentMessageId),
+    /// A sampling response's measured generation speed, in output tokens
+    /// (thinking and tool arguments included) over its streamed seconds.
+    TokenSpeed {
+        tokens: u64,
+        generation_millis: u64,
+    },
     PlanEntered(UserMessage, Result<(), String>),
     PlanOffer(
         hanafubuki_agent_session_types::AgentPlanImplementationRequest,

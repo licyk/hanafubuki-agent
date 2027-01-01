@@ -16,6 +16,13 @@ pub enum ModelEvent {
         item_id: String,
         delta: String,
     },
+    /// A fragment of a function tool call's JSON arguments, as the provider
+    /// streams it. Measurements only; the call's `OutputItemCompleted` is
+    /// the authority for its arguments.
+    ToolArgumentsDelta {
+        item_id: String,
+        delta: String,
+    },
     AssistantTextDelta {
         item_id: String,
         delta: String,

@@ -202,7 +202,8 @@ impl AgentService {
                     ));
                 };
                 match event {
-                    Ok(ModelEvent::FreeformInputDelta { .. }) => {}
+                    Ok(ModelEvent::FreeformInputDelta { .. })
+                    | Ok(ModelEvent::ToolArgumentsDelta { .. }) => {}
                     Err(ModelError::StreamInterrupted(_) | ModelError::IdleTimeout { .. })
                         if !saw_output && retries < plan_retry_limit(plan) =>
                     {
@@ -353,7 +354,7 @@ async fn collect_v2_compaction(
     let mut payload = None;
     while let Some(event) = stream.next().await {
         match event.map_err(map_model_error)? {
-            ModelEvent::FreeformInputDelta { .. } => {}
+            ModelEvent::FreeformInputDelta { .. } | ModelEvent::ToolArgumentsDelta { .. } => {}
             ModelEvent::ResponseStarted {
                 response_id: id, ..
             } => {

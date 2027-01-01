@@ -4,6 +4,7 @@ mod events;
 mod finalize;
 mod preview;
 mod reasoning;
+mod speed;
 
 use events::stream_event;
 pub(in crate::service) use reasoning::PendingReasoning;
@@ -23,6 +24,7 @@ struct StreamedResponse {
     /// The provider's reason when the response stopped before it finished:
     /// the output streamed so far is kept, unfinished items as they stand.
     incomplete: Option<String>,
+    generation_speed: speed::GenerationSpeed,
 }
 
 /// The completed response, ready to commit and publish.
@@ -35,6 +37,23 @@ struct FinalizedResponse {
     completion_segments: Vec<(AgentMessageId, plan_output::PlanOutputSegment)>,
     completed_plans: Vec<AgentMessageId>,
     last_agent_message_id: Option<AgentMessageId>,
+}
+
+impl StreamedResponse {
+    fn new(sampling_step: u32, plan_mode: bool, memory: crate::memory::StepMemoryPolicy) -> Self {
+        Self {
+            started_response_id: None,
+            item_order: Vec::new(),
+            pending_items: HashMap::new(),
+            streamed_output_bytes: 0,
+            saw_output_item: false,
+            plan_mode,
+            sampling_step,
+            memory,
+            incomplete: None,
+            generation_speed: speed::GenerationSpeed::start(),
+        }
+    }
 }
 
 impl AgentService {
@@ -98,17 +117,7 @@ impl AgentService {
             .config
             .mode
             == crate::AgentSessionMode::Plan;
-        let mut response = StreamedResponse {
-            started_response_id: None,
-            item_order: Vec::new(),
-            pending_items: HashMap::new(),
-            streamed_output_bytes: 0,
-            saw_output_item: false,
-            plan_mode,
-            sampling_step,
-            memory: memory.clone(),
-            incomplete: None,
-        };
+        let mut response = StreamedResponse::new(sampling_step, plan_mode, memory.clone());
         let mut previews = preview::InputPreviews::default();
         let (end_turn, completed_usage) = loop {
             let event = self
@@ -132,6 +141,9 @@ impl AgentService {
         };
         let streamed_output_bytes = response.streamed_output_bytes;
         let incomplete = response.incomplete.is_some();
+        let measured_speed = response
+            .generation_speed
+            .measured(completed_usage, bytes_per_token);
         let FinalizedResponse {
             has_tool_calls,
             items,
@@ -151,6 +163,8 @@ impl AgentService {
                 estimated_input: estimated_input_tokens,
                 estimated_output: estimated_output_tokens,
                 incomplete,
+                generation_millis: measured_speed.0,
+                response_output_tokens: measured_speed.1,
             },
             event_sink,
         )

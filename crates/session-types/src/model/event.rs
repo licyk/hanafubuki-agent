@@ -121,6 +121,15 @@ pub enum AgentEventKind {
         start_index: usize,
         item_count: usize,
         usage: Option<AgentModelUsage>,
+        /// Generation speed of the model response this commit installed:
+        /// its output tokens (including thinking and tool arguments) over
+        /// the seconds from its first streamed output to the provider's
+        /// end of stream. `None` on non-sampling commits, replays and
+        /// responses with nothing generated or no measurable duration.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        generation_millis: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        response_output_tokens: Option<u64>,
         /// The wake batch in this commit, in the same order as in the transcript.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         background_updates: Vec<super::AgentBackgroundUpdate>,

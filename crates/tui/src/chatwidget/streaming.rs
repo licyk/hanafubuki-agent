@@ -25,7 +25,6 @@ impl ChatWidget {
         if delta.is_empty() {
             return;
         }
-        self.observe_output_token(&delta);
         // A sampling step can stream several messages before it commits any of them.
         if self.assistant_message != Some(id) {
             self.finish_message();
@@ -57,7 +56,6 @@ impl ChatWidget {
         if delta.is_empty() {
             return;
         }
-        self.observe_output_token(&delta);
         self.restore_working_status();
         if self.plan_stream_controller.is_none() {
             let mut plan = PlanStreamController::new(

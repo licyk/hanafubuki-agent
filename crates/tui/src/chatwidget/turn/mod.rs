@@ -62,7 +62,6 @@ impl ChatWidget {
                 reasoning_id,
                 delta,
             } => {
-                self.observe_output_token(&delta);
                 if let Some((_, cell)) = self
                     .live_thinking
                     .iter()
@@ -215,6 +214,10 @@ impl ChatWidget {
             | TurnUpdate::Plugins(_)
             | TurnUpdate::Settings(_)
             | TurnUpdate::Subagents(_) => {}
+            TurnUpdate::TokenSpeed {
+                tokens,
+                generation_millis,
+            } => self.set_generation_speed(tokens, generation_millis),
             TurnUpdate::SessionStatus(_) => {}
             TurnUpdate::SessionControl { can_write } => self.apply_session_control(can_write),
         }
@@ -315,7 +318,6 @@ impl ChatWidget {
     pub(super) fn on_task_started(&mut self) {
         self.completed_plan = None;
         self.turn_tools = None;
-        self.reset_speed_clock();
         self.pending_completed_answer = None;
         self.assistant_message = None;
         self.welcome.dismiss();

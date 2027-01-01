@@ -254,7 +254,9 @@ async fn collect(
                     reply.push_str(&delta);
                 }
             }
-            ModelEvent::FreeformInputDelta { .. } => invalid = true,
+            ModelEvent::FreeformInputDelta { .. } | ModelEvent::ToolArgumentsDelta { .. } => {
+                invalid = true
+            }
             ModelEvent::ResponseCompleted {
                 usage, end_turn, ..
             } => {

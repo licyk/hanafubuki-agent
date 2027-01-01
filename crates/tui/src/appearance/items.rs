@@ -177,7 +177,7 @@ impl SurfaceItem for StatusLineItem {
             Self::TotalInputTokens => "Input tokens used in the session",
             Self::TotalOutputTokens => "Output tokens used in the session",
             Self::TokenSpeed => {
-                "The last response's output speed, output tokens per second of generation (omitted until one finished)"
+                "The last response's generation speed, all output tokens (thinking and tool arguments included) per second of streamed generation (omitted until one generated output)"
             }
             Self::SessionId => "Session id (omitted until the session starts)",
             Self::SessionTitle => "Session title (omitted until it has one)",

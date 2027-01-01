@@ -284,3 +284,32 @@ async fn responses_decodes_a_namespaced_call_into_namespace_and_name() {
         ]
     );
 }
+
+#[tokio::test]
+async fn responses_emits_function_call_argument_deltas_for_measurements() {
+    let payload = concat!(
+        "data: {\"type\":\"response.created\",\"response\":{\"id\":\"response-fn\"}}\n\n",
+        "data: {\"type\":\"response.output_item.added\",\"item\":{\"type\":\"function_call\",\"id\":\"item-fn\",\"call_id\":\"call-fn\",\"name\":\"write\",\"arguments\":\"\"}}\n\n",
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"item-fn\",\"delta\":\"{\\\"pa\"}\n\n",
+        "data: {\"type\":\"response.function_call_arguments.delta\",\"item_id\":\"item-fn\",\"delta\":\"th\\\"}\"}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"id\":\"item-fn\",\"call_id\":\"call-fn\",\"name\":\"write\",\"arguments\":\"{\\\"path\\\":\\\"a\\\"}\"}}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"response-fn\",\"end_turn\":false,\"usage\":{\"input_tokens\":3,\"output_tokens\":20}}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let server = FakeHttpServer::start(vec![PlannedResponse::sse(vec![
+        ResponseFragment::immediate(payload.as_bytes()),
+    ])])
+    .await;
+    let transport = ResponsesModelTransport::new(provider(&server)).unwrap();
+    let events = collect(&transport).await;
+    let deltas: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            ModelEvent::ToolArgumentsDelta { item_id, delta } => {
+                Some((item_id.as_str(), delta.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(deltas, [("item-fn", "{\"pa"), ("item-fn", "th\"}")]);
+}

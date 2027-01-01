@@ -64,6 +64,8 @@ impl AgentService {
                     start_index,
                     item_count: items.len(),
                     usage: usage_update,
+                    generation_millis: response.generation_millis,
+                    response_output_tokens: response.response_output_tokens,
                 },
                 self.inner.limits,
             );

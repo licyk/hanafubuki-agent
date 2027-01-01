@@ -369,14 +369,25 @@ impl AnthropicDecoder {
                     delta: value,
                 }])
             }
-            (ContentBlock::Tool { partial_json, .. }, "input_json_delta") => {
-                partial_json.push_str(
-                    delta
-                        .get("partial_json")
-                        .and_then(Value::as_str)
-                        .unwrap_or_default(),
-                );
-                Ok(Vec::new())
+            (
+                ContentBlock::Tool {
+                    id, partial_json, ..
+                },
+                "input_json_delta",
+            ) => {
+                let partial = delta
+                    .get("partial_json")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                partial_json.push_str(partial);
+                Ok(if partial.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![ModelEvent::ToolArgumentsDelta {
+                        item_id: id.clone(),
+                        delta: partial.to_owned(),
+                    }]
+                })
             }
             (ContentBlock::Thinking { signature, .. }, "signature_delta") => {
                 signature.push_str(
