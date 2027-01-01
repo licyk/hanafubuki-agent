@@ -341,7 +341,8 @@ impl App {
             height = size.height.saturating_sub(1);
         }
         let capture = self.tail_mouse.setting == AgentScrollbackMouse::Tail
-            && (!self.chat_widget.no_modal_or_popup_active()
+            && (self.chat_widget.has_composer_prediction_hint()
+                || !self.chat_widget.no_modal_or_popup_active()
                 || (!self.tail_mouse.released
                     && (restore
                         || entries

@@ -33,6 +33,10 @@ impl ChatWidget {
     pub(crate) fn clear_composer_prediction(&mut self) {
         self.bottom_pane.composer.clear_composer_prediction();
     }
+
+    pub(crate) fn has_composer_prediction_hint(&self) -> bool {
+        self.bottom_pane.composer.prediction_hint_rect().is_some()
+    }
     pub(crate) fn composer_is_empty(&self) -> bool {
         self.bottom_pane.composer_is_empty()
     }

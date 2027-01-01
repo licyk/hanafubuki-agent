@@ -85,3 +85,35 @@ fn pending_escape_cancels_request_but_is_not_claimed() {
     complete(&mut composer, request);
     assert!(composer.prediction_ghost().is_none());
 }
+
+#[test]
+fn wide_ghost_still_shows_the_clickable_hint_inside_the_composer_width() {
+    use ratatui::buffer::Buffer;
+    use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::layout::Rect;
+
+    let (mut composer, _) = fixture();
+    let request = begin(&mut composer);
+    composer.composer_prediction_ready(
+        request,
+        Some(AgentComposerPrediction {
+            request,
+            candidates: vec!["很长的一段预测内容".repeat(20)],
+        }),
+    );
+    let area = Rect::new(0, 0, 44, 1);
+    let mut buf = Buffer::empty(area);
+    composer.render_prediction_row(area, &mut buf);
+    let hint = composer.prediction_hint_rect().expect("hint fits");
+    assert!(hint.right() <= area.right());
+
+    let click = |kind| MouseEvent {
+        kind,
+        column: hint.x + 1,
+        row: hint.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert!(composer.prediction_mouse(click(MouseEventKind::Down(MouseButton::Left))));
+    assert!(composer.prediction_mouse(click(MouseEventKind::Up(MouseButton::Left))));
+    assert!(composer.prediction_ghost().is_none());
+}

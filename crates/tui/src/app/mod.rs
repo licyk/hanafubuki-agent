@@ -201,6 +201,9 @@ impl App {
         self.flush_incoming(tui);
         self.workspace.sidebar.note_event(&event);
         let keep_running = self.dispatch(tui, event);
+        if !self.chat_widget.no_modal_or_popup_active() {
+            self.chat_widget.clear_composer_prediction();
+        }
         self.sync_second(tui);
         self.sync_sidebar_parent(tui);
         self.resume_queued_input();

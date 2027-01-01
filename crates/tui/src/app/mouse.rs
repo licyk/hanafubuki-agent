@@ -127,13 +127,6 @@ impl App {
         tui: &mut Tui<B>,
         mouse: MouseEvent,
     ) {
-        if matches!(
-            mouse.kind,
-            ratatui::crossterm::event::MouseEventKind::Down(_)
-                | ratatui::crossterm::event::MouseEventKind::Drag(_)
-        ) {
-            self.chat_widget.clear_composer_prediction();
-        }
         use ratatui::crossterm::event::{MouseButton, MouseEventKind};
         if tui.observe_hover(mouse) {
             self.schedule_frame(std::time::Instant::now());
@@ -157,6 +150,7 @@ impl App {
             return;
         }
         if self.handle_tasks_mouse(tui, mouse) || self.handle_settings_mouse(tui, mouse) {
+            self.clear_composer_prediction_on_press(&mouse);
             return;
         }
         if self.overlay.is_none() {
@@ -176,10 +170,12 @@ impl App {
                         self.cancel_workspace_gesture();
                         self.schedule_frame(std::time::Instant::now());
                     }
+                    self.clear_composer_prediction_on_press(&mouse);
                     return;
                 }
             }
             if self.chat_widget.modal_open() {
+                self.clear_composer_prediction_on_press(&mouse);
                 self.cancel_behind_modal();
                 if mouse.kind != MouseEventKind::Down(MouseButton::Right)
                     || !self.copy_composer_selection(Some((mouse.column, mouse.row).into()))
@@ -205,9 +201,11 @@ impl App {
                     .map(|_| super::workspace::PaneAction::FocusMain);
                 if let Some(action) = self.workspace.back_press.update(mouse, back) {
                     self.pane_action(tui, action);
+                    self.clear_composer_prediction_on_press(&mouse);
                     return;
                 }
                 if self.workspace.back_press.origin().is_some() {
+                    self.clear_composer_prediction_on_press(&mouse);
                     return;
                 }
             }
@@ -252,6 +250,7 @@ impl App {
             self.schedule_frame(std::time::Instant::now());
         }
         if !self.workspace.sidebar.confirming() && self.handle_agents_mouse(tui, mouse) {
+            self.clear_composer_prediction_on_press(&mouse);
             if mouse.kind != MouseEventKind::Moved {
                 self.workspace.sidebar.cancel_press();
             }
@@ -260,6 +259,7 @@ impl App {
         if self.overlay.is_none()
             && (self.sidebar_mouse(tui, mouse) || self.handle_workspace_mouse(mouse))
         {
+            self.clear_composer_prediction_on_press(&mouse);
             return;
         }
         if self.overlay.is_none()
@@ -302,6 +302,16 @@ impl App {
             }
         } else if self.using_owned_view() {
             self.conversation_mouse(tui, mouse);
+        }
+    }
+
+    fn clear_composer_prediction_on_press(&mut self, mouse: &MouseEvent) {
+        use ratatui::crossterm::event::MouseEventKind;
+        if matches!(
+            mouse.kind,
+            MouseEventKind::Down(_) | MouseEventKind::Drag(_)
+        ) {
+            self.chat_widget.clear_composer_prediction();
         }
     }
 }

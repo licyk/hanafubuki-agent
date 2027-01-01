@@ -4,6 +4,12 @@ use hanafubuki_agent_session_types::{
     AgentComposerPrediction, AgentComposerPredictionRequest, AgentGeneration, AgentSessionId,
     AgentTurnId,
 };
+use ratatui::layout::{Position, Rect};
+use ratatui::style::Stylize;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::Widget;
+
+pub(super) const PREDICTION_HINT: &str = "  [Tab/→ insert]";
 
 #[derive(Default)]
 pub(super) struct PredictionState {
@@ -70,10 +76,85 @@ impl ChatComposer {
         self.prediction = PredictionState::default();
     }
 
+    pub(crate) fn prediction_hint_rect(&self) -> Option<Rect> {
+        self.prediction_hint_area.get()
+    }
+
     pub(super) fn prediction_ghost(&self) -> Option<String> {
         (self.prediction_eligible() && self.is_empty() && self.prediction.accepted.is_none())
             .then(|| self.prediction.candidates.first().cloned())
             .flatten()
+    }
+
+    /// Returns the line to draw above the placeholder and records where the
+    /// `[Tab/→ insert]` button landed, or `None` when no ghost is shown.
+    pub(super) fn render_prediction_row(&self, area: Rect, buf: &mut ratatui::buffer::Buffer) {
+        let Some(ghost) = self.prediction_ghost() else {
+            self.prediction_hint_area.set(None);
+            return;
+        };
+        let hint_width = unicode_width::UnicodeWidthStr::width(PREDICTION_HINT) as u16;
+        if area.width < hint_width {
+            let line = Line::from(Span::from(ghost).dim());
+            line.render(area, buf);
+            self.prediction_hint_area.set(None);
+            return;
+        }
+        let budget = area.width - hint_width;
+        let mut ghost_text = String::new();
+        let mut used = 0_u16;
+        for ch in ghost.chars() {
+            let w = unicode_width::UnicodeWidthChar::width(ch).unwrap_or(0) as u16;
+            if used + w > budget {
+                break;
+            }
+            ghost_text.push(ch);
+            used += w;
+        }
+        let hint_start = area.x + used;
+        let line = Line::from(vec![
+            Span::from(ghost_text).dim(),
+            Span::from(PREDICTION_HINT).dim(),
+        ]);
+        line.render(area, buf);
+        let rect = Rect::new(
+            hint_start,
+            area.y,
+            hint_width.min(area.right() - hint_start),
+            1,
+        );
+        if self.prediction_hint_area.get() != Some(rect) {
+            self.prediction_press.borrow_mut().cancel();
+        }
+        self.prediction_hint_area.set(Some(rect));
+    }
+
+    pub(crate) fn prediction_mouse(
+        &mut self,
+        mouse: ratatui::crossterm::event::MouseEvent,
+    ) -> bool {
+        let Some(rect) = self.prediction_hint_area.get() else {
+            self.prediction_press.borrow_mut().cancel();
+            return false;
+        };
+        let over_hint = rect.contains(Position::new(mouse.column, mouse.row));
+        let hits = if over_hint {
+            vec![(rect, rect)]
+        } else {
+            Vec::new()
+        };
+        if self
+            .prediction_press
+            .borrow_mut()
+            .click(mouse, &hits)
+            .is_some()
+        {
+            self.prediction_hint_area.set(None);
+            self.accept_prediction(KeyCode::Tab);
+            return true;
+        }
+        // Keep the gesture that began on the hint, even when the pointer drags off it.
+        self.prediction_press.borrow().origin().is_some()
     }
 
     pub(crate) fn handle_composer_prediction_key(&mut self, key: KeyEvent, now: Instant) -> bool {
@@ -88,7 +169,12 @@ impl ChatComposer {
             self.clear_composer_prediction();
             return visible;
         }
-        if !matches!(key.code, KeyCode::Tab | KeyCode::Right)
+        self.accept_prediction(key.code)
+    }
+
+    fn accept_prediction(&mut self, key: KeyCode) -> bool {
+        if !matches!(key, KeyCode::Tab | KeyCode::Right)
+            || !self.prediction_eligible()
             || self.prediction.candidates.is_empty()
         {
             return false;
@@ -96,7 +182,7 @@ impl ChatComposer {
         let index = match self.prediction.accepted {
             None if self.is_empty() => 0,
             Some(accepted)
-                if key.code == KeyCode::Tab
+                if key == KeyCode::Tab
                     && self.prediction.candidates.len() > 1
                     && self.textarea.text() == self.prediction.candidates[accepted]
                     && self.textarea.cursor() == self.textarea.text().len() =>

@@ -10,6 +10,9 @@ use ratatui::{
 impl ChatComposer {
     pub(crate) fn hover_targets(&self, out: &mut Vec<ratatui::layout::Rect>) {
         out.extend(self.footer_hits.borrow().iter().map(|(r, _)| *r));
+        if let Some(rect) = self.prediction_hint_rect() {
+            out.push(rect);
+        }
         if self.history_search_active()
             || self.footer_mode() == super::super::footer::FooterMode::ShortcutOverlay
         {
@@ -86,6 +89,9 @@ impl ChatComposer {
 
     pub(crate) fn handle_textarea_mouse(&mut self, event: MouseEvent) -> bool {
         if self.attachment_mouse(event) {
+            return true;
+        }
+        if self.prediction_mouse(event) {
             return true;
         }
         let area = self.textarea_area.get();
