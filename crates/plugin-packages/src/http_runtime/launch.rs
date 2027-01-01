@@ -24,11 +24,7 @@ pub(crate) struct PreparedHttpLaunch {
 /// Platform key matched against `runtime.platforms` (`windows-x86_64`,
 /// `linux-x86_64`, `macos-aarch64`, ...).
 pub(crate) fn current_platform_key() -> String {
-    let os = match std::env::consts::OS {
-        "macos" => "macos",
-        "windows" => "windows",
-        other => other,
-    };
+    let os = std::env::consts::OS;
     format!("{os}-{}", std::env::consts::ARCH)
 }
 

@@ -61,3 +61,8 @@ name = "guests"
 path = "tests/guests/main.rs"
 harness = false
 required-features = ["test-support"]
+
+[[test]]
+name = "http_v2"
+path = "tests/http_v2.rs"
+required-features = ["test-support"]

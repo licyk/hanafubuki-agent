@@ -138,6 +138,7 @@ impl AgentApplicationService {
 /// packages.
 pub(crate) use guests::{open_guests, GuestWiring};
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn open_packages(
     storage_paths: &AgentStoragePaths,
     safe_mode: bool,

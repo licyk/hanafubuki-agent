@@ -125,6 +125,7 @@ impl AgentPackages {
     /// Skill catalog, the hooks and the MCP side following them; the MCP
     /// servers connect with the Agent's start, and the guests start with
     /// the `plugins` row. Blocking.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open(
         store: PackageStore,
         safe_mode: bool,
