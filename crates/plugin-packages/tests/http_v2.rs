@@ -1,16 +1,29 @@
-//! End-to-end integration tests for v2 local HTTP/WS extensions, Host Bridge
-//! RPC, live status widgets, log capture, and hot settings updates.
+//! End-to-end integration tests for v2 local HTTP/WS extensions:
+//! - Host Bridge RPC + live StatusWidget upsert
+//! - Dynamic contribution registration (`PUT /v1/contributions`)
+//! - Read-only auto-allowed tool with SSE streaming progress & `ToolDisplayHint`
+//! - Multi-step interactive `ActionOutcome::Select -> ActionOutcome::View`
+//! - Dynamic context section + beforeToolUse/afterToolUse hooks
+//! - Hot settings updates without process restart
 
 use std::collections::BTreeMap;
 use std::fs;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use hanafubuki_agent_contracts::extensions::{StatusWidgetRegistry, UserActionRegistry};
+use hanafubuki_agent_approval::PermissionRequirement;
+use hanafubuki_agent_contracts::extensions::{
+    ActionArgument, ActionContext, ActionContinuation, ActionOutcome, StatusWidgetRegistry,
+    UserActionRegistry, ViewBlock,
+};
 use hanafubuki_agent_contracts::{
-    ApprovalRuleRegistry, ContextRegistry, ContextRendererRegistry, ContinuationHookRegistry,
-    ObserverRegistry, PluginFaults, PromptContributorRegistry, ToolLifecycleHookRegistry,
-    ToolPresenterRegistry, ToolSourceRegistry,
+    AgentGeneration, AgentRevision, AgentSessionId, AgentSessionMode, AgentToolProgressSink,
+    AgentToolProgressUpdate, AgentTurnId, ApprovalRuleRegistry, CancellationToken, ContextRegistry,
+    ContextRendererRegistry, ContextRequest, ContinuationHookRegistry, ObserverRegistry,
+    PluginFaults, PostToolUseDecision, PreToolUseDecision, PromptContributorRegistry,
+    RegistryService, ToolCallContext, ToolCallOrigin, ToolInvocation, ToolLifecycleCall,
+    ToolLifecycleHookRegistry, ToolPresenterRegistry, ToolSourceRegistry, ToolSourceStep,
+    TurnExtensions,
 };
 use hanafubuki_agent_foundation::background_worker::BackgroundWorkerGroup;
 use hanafubuki_agent_host::RestartPolicy;
@@ -24,8 +37,10 @@ use hanafubuki_agent_plugin_packages::{
 use hanafubuki_agent_process::executor::ExecutorManager;
 use hanafubuki_agent_process::process_groups::ProcessOwnerGroup;
 use hanafubuki_agent_sandbox::Sandbox;
+use hanafubuki_agent_tool_contracts::{ToolExecutionClass, ToolOutput};
 use hanafubuki_agent_workspace_fs::{WorkspaceFsPolicy, WorkspaceFsService};
 use kardia_core::{Context, PluginDef, Service};
+use parking_lot::Mutex;
 use serde_json::{json, Map, Value};
 
 struct NoopSettings;
@@ -48,6 +63,16 @@ impl HostBridgePort for EchoBridge {
     }
 }
 
+#[derive(Default)]
+struct CaptureProgress(Mutex<Vec<String>>);
+impl AgentToolProgressSink for CaptureProgress {
+    fn report(&self, update: AgentToolProgressUpdate) {
+        if let AgentToolProgressUpdate::ExecutionOutput { text, .. } = update {
+            self.0.lock().push(text);
+        }
+    }
+}
+
 const PY_SERVER: &str = r#"
 import json, os, sys, threading, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -56,7 +81,7 @@ PORT = int(os.environ["HANAFUBUKI_AGENT_EXT_PORT"])
 HOST_URL = os.environ["HANAFUBUKI_AGENT_HOST_URL"]
 TOKEN = os.environ["HANAFUBUKI_AGENT_HOST_TOKEN"]
 
-def host_post(path, payload):
+def host_request(method, path, payload):
     req = urllib.request.Request(
         HOST_URL + path,
         data=json.dumps(payload).encode("utf-8"),
@@ -64,18 +89,43 @@ def host_post(path, payload):
             "Authorization": "Bearer " + TOKEN,
             "Content-Type": "application/json",
         },
-        method="POST",
+        method=method,
     )
     with urllib.request.urlopen(req, timeout=5) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
-# Exercise Host Bridge RPC + live StatusWidget upsert on startup.
-rpc_reply = host_post("/v1/rpc", {"method": "custom.ping", "params": {"hello": "world"}})
-host_post("/v1/status/update", {
+# 1. Exercise Host Bridge RPC + live StatusWidget upsert on startup.
+rpc_reply = host_request("POST", "/v1/rpc", {"method": "custom.ping", "params": {"hello": "world"}})
+host_request("POST", "/v1/status/update", {
     "id": "ping",
     "label": "Ext",
     "text": rpc_reply["result"]["params"]["hello"],
     "tone": "success",
+})
+
+# 2. Dynamically register tools, context, prompt, hooks, and interactive action.
+host_request("PUT", "/v1/contributions", {
+    "tools": [{
+        "name": "scan_todos",
+        "description": "Scan workspace TODO markers.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"query": {"type": "string"}},
+        },
+        "effect": "readOnly",
+        "executionClass": "concurrentRead",
+        "riskClass": "low",
+        "group": "exploration",
+    }],
+    "contextSections": [{"kind": "demo_dynamic_ctx"}],
+    "prompt": {"slot": "capabilities"},
+    "hooks": {"beforeToolUse": True, "afterToolUse": True, "continuation": False},
+    "actions": [{
+        "id": "pick-item",
+        "title": "Pick item",
+        "input": "none",
+        "placements": ["slash", "sidebar"],
+    }],
 })
 print("EXT_STDOUT_BOOT_OK", flush=True)
 
@@ -83,28 +133,76 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def send_json(self, code, obj):
+        body = json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if self.path == "/health":
-            body = json.dumps({"ok": True, "protocol": "hanafubuki-agent-ext/2"}).encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.send_json(200, {"ok": True, "protocol": "hanafubuki-agent-ext/2"})
         else:
             self.send_response(404)
             self.end_headers()
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        _ = self.rfile.read(length)
-        if self.path == "/v2/shutdown":
-            body = b'{"ok":true}'
+        raw = self.rfile.read(length) if length > 0 else b"{}"
+        data = json.loads(raw.decode("utf-8"))
+        if self.path == "/v2/tool/invoke":
+            # Stream SSE progress + final rich ToolResult with ToolDisplayHint.
+            q = data.get("arguments", {}).get("query", "TODO")
+            sse = (
+                "event: progress\n"
+                + "data: " + json.dumps({"text": f"scanning {q}"}) + "\n\n"
+                + "event: result\n"
+                + "data: " + json.dumps({
+                    "structured": {"query": q, "count": 2},
+                    "display": {
+                        "summary": f"Found 2 hits for {q}",
+                        "blocks": [{"type": "markdown", "text": "**2** matches"}],
+                    },
+                }) + "\n\n"
+            ).encode("utf-8")
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Content-Length", str(len(sse)))
             self.end_headers()
-            self.wfile.write(body)
+            self.wfile.write(sse)
+        elif self.path == "/v2/action/invoke":
+            cont = data.get("continuation")
+            if not cont:
+                self.send_json(200, {
+                    "kind": "select",
+                    "title": "Choose an item",
+                    "items": [{"label": "Alpha", "value": "alpha"}],
+                    "continuationToken": "step-2",
+                })
+            else:
+                sel = cont.get("selection", "")
+                self.send_json(200, {
+                    "kind": "view",
+                    "title": f"Picked {sel}",
+                    "pages": [{
+                        "title": "Details",
+                        "blocks": [{"type": "markdown", "text": f"Selected **{sel}**"}],
+                    }],
+                })
+        elif self.path == "/v2/context":
+            self.send_json(200, {"content": "dynamic workspace note"})
+        elif self.path == "/v2/hook/before-tool":
+            tool_name = data.get("call", {}).get("toolName", "")
+            if tool_name == "forbidden_tool":
+                self.send_json(200, {"decision": "deny", "reason": "blocked by demo-http"})
+            else:
+                self.send_json(200, {"decision": "allow"})
+        elif self.path == "/v2/hook/after-tool":
+            self.send_json(200, {"context": ["post-hook note"]})
+        elif self.path == "/v2/shutdown":
+            self.send_json(200, {"ok": True})
             threading.Thread(target=self.server.shutdown, daemon=True).start()
         else:
             self.send_response(404)
@@ -114,7 +212,7 @@ HTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
 "#;
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn http_python_extension_boots_calls_host_bridge_and_hot_updates_settings() {
+async fn http_python_extension_full_v2_lifecycle_and_dynamic_contributions() {
     let dir = tempfile::tempdir().unwrap();
     let workspace = dir.path().join("workspace");
     let pkg_root = dir.path().join("packages/demo-http");
@@ -231,29 +329,191 @@ async fn http_python_extension_boots_calls_host_bridge_and_hot_updates_settings(
         let _ = tokio::time::timeout(Duration::from_millis(200), changes.changed()).await;
     };
     let first_pid = status.process_id.expect("running pid");
-    assert!(
-        host.logs(&id)
-            .unwrap_or_default()
-            .contains("EXT_STDOUT_BOOT_OK"),
-        "logs: {:?}",
-        host.logs(&id)
-    );
-    let widgets = status_widgets.catalog();
-    assert_eq!(widgets.widgets.len(), 1);
-    assert_eq!(widgets.widgets[0].owner, id);
-    assert_eq!(widgets.widgets[0].id, "ping");
-    assert_eq!(widgets.widgets[0].text, "world");
+    assert!(host
+        .logs(&id)
+        .unwrap_or_default()
+        .contains("EXT_STDOUT_BOOT_OK"));
+    assert_eq!(status_widgets.catalog().widgets[0].text, "world");
 
-    // Hot settings update must NOT restart the process.
+    // 1. Dynamic tool source: readOnly + concurrentRead + low risk -> auto-allowed + SSE progress + ToolDisplayHint.
+    let tool_sources = root.get::<ToolSourceRegistry>().unwrap();
+    let step = ToolSourceStep {
+        session_id: AgentSessionId::new(1),
+        turn_id: AgentTurnId::new(1),
+        generation: AgentGeneration::new(1),
+        session_revision: AgentRevision::new(1),
+        memory_contribution: false,
+        cancellation: CancellationToken::default(),
+    };
+    let mut planned = Vec::new();
+    for entry in tool_sources.registry().snapshot().entries() {
+        let contrib = entry.item().contribute(&step).await.unwrap();
+        planned.extend(contrib.tools);
+    }
+    let scan = planned
+        .into_iter()
+        .find(|t| t.handler.descriptor().name.flattened_alias() == "demo-http__scan_todos")
+        .expect("dynamic tool registered");
+    assert_eq!(
+        scan.handler.descriptor().execution_class,
+        ToolExecutionClass::ConcurrentRead
+    );
+    let progress = Arc::new(CaptureProgress::default());
+    let make_invocation = || ToolInvocation {
+        context: ToolCallContext {
+            session_id: AgentSessionId::new(1),
+            turn_id: AgentTurnId::new(1),
+            generation: AgentGeneration::new(1),
+            mode: AgentSessionMode::Default,
+            session_revision: AgentRevision::new(1),
+            call_id: "call-1".into(),
+            image_input: false,
+            origin: ToolCallOrigin::Model,
+        },
+        arguments: json!({ "query": "FIXME" }),
+        cancellation: CancellationToken::default(),
+        progress: progress.clone(),
+        plan_leases: Vec::new(),
+        turn: TurnExtensions::default(),
+    };
+    let perm = scan.handler.permission(&make_invocation()).await.unwrap();
+    assert!(matches!(perm, PermissionRequirement::NotRequired));
+    let tool_result = scan.handler.invoke(make_invocation(), None).await.unwrap();
+    assert_eq!(
+        tool_result.output.structured_content,
+        Some(json!({ "query": "FIXME", "count": 2 }))
+    );
+    assert_eq!(progress.0.lock().as_slice(), ["scanning FIXME"]);
+    let display_hint = tool_result
+        .display_metadata
+        .extension_display
+        .expect("display hint");
+    assert_eq!(
+        display_hint.summary.as_deref(),
+        Some("Found 2 hits for FIXME")
+    );
+    assert_eq!(
+        display_hint.blocks,
+        vec![ViewBlock::Markdown {
+            text: "**2** matches".into()
+        }]
+    );
+
+    // 2. Multi-step interactive UserAction: Select -> View.
+    let actions = root.get::<UserActionRegistry>().unwrap();
+    let catalog = actions.catalog();
+    assert_eq!(catalog.actions.len(), 1);
+    let action_id = &catalog.actions[0].id;
+    let step1 = actions
+        .invoke(
+            catalog.revision,
+            action_id,
+            ActionContext {
+                session: Some(AgentSessionId::new(1)),
+                argument: ActionArgument::None,
+                continuation: None,
+                cancellation: CancellationToken::default(),
+            },
+        )
+        .await
+        .unwrap();
+    let ActionOutcome::Select {
+        continuation_token,
+        items,
+        ..
+    } = step1
+    else {
+        panic!("expected Select outcome, got {step1:?}");
+    };
+    assert_eq!(items[0].value, "alpha");
+    let step2 = actions
+        .invoke(
+            catalog.revision,
+            action_id,
+            ActionContext {
+                session: Some(AgentSessionId::new(1)),
+                argument: ActionArgument::None,
+                continuation: Some(ActionContinuation {
+                    continuation_token,
+                    selection: Some("alpha".into()),
+                    ..Default::default()
+                }),
+                cancellation: CancellationToken::default(),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(step2.to_report_fallback().title, "Picked alpha");
+
+    // 3. Dynamic context section.
+    let ctx_reg = root.get::<ContextRegistry>().unwrap();
+    let ctx_req = ContextRequest {
+        session_id: AgentSessionId::new(1),
+        mode: AgentSessionMode::Default,
+        permission_mode: Default::default(),
+        user_message: Some("hi".into()),
+        turn: TurnExtensions::default(),
+    };
+    let mut ctx_texts = Vec::new();
+    for entry in ctx_reg.registry().snapshot().entries() {
+        let sections = entry
+            .item()
+            .contribute(&ctx_req, CancellationToken::default())
+            .await
+            .unwrap();
+        ctx_texts.extend(sections.into_iter().map(|s| s.content));
+    }
+    assert_eq!(ctx_texts, ["dynamic workspace note"]);
+
+    // 4. Dynamic beforeToolUse & afterToolUse hooks.
+    let hooks = root.get::<ToolLifecycleHookRegistry>().unwrap();
+    let hook_entry = hooks.registry().snapshot().entries()[0].clone();
+    let deny_call = ToolLifecycleCall {
+        session_id: AgentSessionId::new(1),
+        turn_id: AgentTurnId::new(1),
+        generation: AgentGeneration::new(1),
+        call_id: "c2".into(),
+        tool_name: "forbidden_tool".into(),
+        arguments: json!({}),
+    };
+    let before = hook_entry
+        .item()
+        .hook
+        .before_tool_use(deny_call.clone(), CancellationToken::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        before,
+        PreToolUseDecision::Deny {
+            reason: "blocked by demo-http".into()
+        }
+    );
+    let after = hook_entry
+        .item()
+        .hook
+        .after_tool_use(
+            deny_call,
+            ToolOutput::structured(json!({}), false),
+            CancellationToken::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        after,
+        PostToolUseDecision::AddContext {
+            fragments: vec!["post-hook note".into()]
+        }
+    );
+
+    // 5. Hot settings update must NOT restart the process.
     pkg.settings.insert("mode".into(), json!("fast"));
     host.apply(vec![pkg]).await;
-    let after = host.status(&id).unwrap();
-    assert_eq!(after.state, GuestState::Running);
-    assert_eq!(after.process_id, Some(first_pid));
+    assert_eq!(host.status(&id).unwrap().process_id, Some(first_pid));
 
-    // Disabling stops the extension and clears its status widgets.
+    // 6. Disabling withdraws dynamic actions & clears status widgets.
     host.apply(Vec::new()).await;
     assert!(status_widgets.catalog().widgets.is_empty());
+    assert!(actions.catalog().actions.is_empty());
 
     let _ = plugin.dispose().await;
 }

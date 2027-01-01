@@ -130,7 +130,6 @@ impl ExtensionSupervisor {
         *self.bridge.lock() = bridge;
     }
 
-    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution withdrawal")]
     pub(crate) fn set_on_stop(&self, callback: Option<OnStopCallback>) {
         *self.on_stop.lock() = callback;
     }
@@ -153,7 +152,6 @@ impl ExtensionSupervisor {
             .map(|entry| entry.logs.subscribe())
     }
 
-    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution dispatch")]
     pub(crate) fn client(&self, id: &str) -> Option<ExtensionClient> {
         self.entries
             .lock()
@@ -162,7 +160,6 @@ impl ExtensionSupervisor {
             .and_then(|entry| entry.running.as_ref().map(|proc| proc.client.clone()))
     }
 
-    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution dispatch")]
     pub(crate) fn is_running(&self, id: &str) -> bool {
         self.entries
             .lock()
@@ -170,7 +167,6 @@ impl ExtensionSupervisor {
             .is_some_and(|entry| entry.state == GuestState::Running)
     }
 
-    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution validation")]
     pub(crate) fn set_issues(&self, id: &str, issues: Vec<String>) {
         if let Some(entry) = self.entries.lock().get_mut(id) {
             entry.issues = issues;

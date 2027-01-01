@@ -21,8 +21,9 @@ use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::agent_actions::AgentActionsPort;
+use crate::dynamic::DynamicHub;
 use crate::host_bridge::{HostBridgePort, HostBridgeServer};
-use crate::http_runtime::{ExtensionClient, ExtensionSupervisor};
+use crate::http_runtime::ExtensionSupervisor;
 use crate::linked::{LinkedPackage, LinkedWatch};
 use crate::package::{GuestPackage, GUEST_SERVICE};
 use crate::resolver::GuestResolver;
@@ -73,6 +74,7 @@ pub(crate) struct Shared {
     pub(crate) settings: Arc<dyn GuestSettingsPort>,
     pub(crate) resolver: GuestResolver,
     pub(crate) http: Arc<ExtensionSupervisor>,
+    pub(crate) dynamic: Arc<DynamicHub>,
     pub(crate) bridge: Mutex<Option<Arc<HostBridgeServer>>>,
     pub(crate) packages: Mutex<Vec<GuestPackage>>,
     mount: Mutex<Option<Mount>>,
@@ -130,12 +132,18 @@ impl GuestHost {
             inputs.restart_policy.clone(),
             changes.clone(),
         );
+        let dynamic = DynamicHub::new(http.clone(), inputs.call_timeout);
+        let hub_for_stop = dynamic.clone();
+        http.set_on_stop(Some(Arc::new(move |owner| {
+            hub_for_stop.withdraw_owner(owner);
+        })));
         let shared = Arc::new(Shared {
             context,
             policy: inputs.restart_policy,
             settings: inputs.settings,
             resolver: GuestResolver::default(),
             http,
+            dynamic,
             bridge: Mutex::new(None),
             packages: Mutex::new(Vec::new()),
             mount: Mutex::new(None),
@@ -204,11 +212,6 @@ impl GuestHost {
     /// Returns the loopback URL of the active Host Bridge server, if mounted.
     pub fn host_bridge_url(&self) -> Option<String> {
         self.0.bridge.lock().as_ref().map(|bridge| bridge.url())
-    }
-
-    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution dispatch")]
-    pub(crate) fn http_client(&self, id: &str) -> Option<ExtensionClient> {
-        self.0.http.client(id)
     }
 
     /// A counter that changes with every guest's status.
@@ -434,6 +437,7 @@ impl Shared {
     pub(crate) fn unmounted(&self) {
         self.linked.stop();
         *self.mount.lock() = None;
+        self.dynamic.unmount();
         self.http.set_bridge(None);
         if let Some(bridge) = self.bridge.lock().take() {
             bridge.shutdown();

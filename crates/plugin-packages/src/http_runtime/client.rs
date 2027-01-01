@@ -42,7 +42,6 @@ impl ExtensionClient {
         }
     }
 
-    #[allow(dead_code, reason = "wired in phase 2 dynamic contribution dispatch")]
     pub(crate) async fn post_json(
         &self,
         path: &str,
@@ -74,7 +73,6 @@ impl ExtensionClient {
 
     /// Invokes `POST /v2/tool/invoke`, accepting either a plain JSON response
     /// or `text/event-stream` SSE (`event: progress` + `event: result`).
-    #[allow(dead_code, reason = "wired in phase 2 dynamic tool invocation")]
     pub(crate) async fn invoke_tool_stream<F>(
         &self,
         body: &Value,
@@ -132,7 +130,6 @@ impl ExtensionClient {
     }
 }
 
-#[allow(dead_code, reason = "wired in phase 2 dynamic tool invocation")]
 async fn read_sse_result<F>(
     response: reqwest::Response,
     on_progress: &mut F,

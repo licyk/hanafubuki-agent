@@ -46,6 +46,7 @@
 mod agent_actions;
 mod check;
 mod contribute;
+mod dynamic;
 mod guests;
 mod host_bridge;
 mod host_services;

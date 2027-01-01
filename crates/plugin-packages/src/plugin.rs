@@ -17,6 +17,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::contribute::GuestPrompts;
+use crate::dynamic::HubContributionSink;
 use crate::guests::{GuestHost, Mount, Shared};
 use crate::host_bridge::HostBridgeServer;
 use crate::settings::SettingsTree;
@@ -75,15 +76,19 @@ fn supervisor(shared: Arc<Shared>) -> PluginDef {
             let loader = (*ctx.get::<Loader>()?).clone();
             let faults = ctx.get::<PluginFaults>()?.arc().clone();
             let status_widgets = ctx.get::<StatusWidgetRegistry>()?.arc().clone();
+            let sink = Arc::new(HubContributionSink(shared.dynamic.clone()));
             match HostBridgeServer::start(
                 shared.context.host_bridge.clone(),
                 shared.context.workspace.clone(),
                 Some(status_widgets),
-                None,
+                Some(sink),
             )
             .await
             {
                 Ok(bridge) => {
+                    if let Err(error) = shared.dynamic.mount(&ctx, bridge.clone()) {
+                        log::warn!("dynamic extension hub did not mount: {error}");
+                    }
                     *shared.bridge.lock() = Some(bridge.clone());
                     shared.http.set_bridge(Some(bridge));
                 }
@@ -118,6 +123,14 @@ fn supervisor(shared: Arc<Shared>) -> PluginDef {
         Inject::new()
             .with(Loader::NAME)
             .with(PluginFaults::NAME)
-            .with(StatusWidgetRegistry::NAME),
+            .with(StatusWidgetRegistry::NAME)
+            .with(UserActionRegistry::NAME)
+            .with(ToolSourceRegistry::NAME)
+            .with(ContextRegistry::NAME)
+            .with(ContextRendererRegistry::NAME)
+            .with(PromptContributorRegistry::NAME)
+            .with(ToolLifecycleHookRegistry::NAME)
+            .with(ContinuationHookRegistry::NAME)
+            .with(ObserverRegistry::NAME),
     )
 }

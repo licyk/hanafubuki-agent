@@ -17,9 +17,13 @@ pub trait HostBridgePort: Send + Sync {
     fn call<'a>(&'a self, plugin_id: &'a str, method: &'a str, params: Value) -> BridgeFuture<'a>;
 }
 
-/// Callback invoked whenever an extension submits a dynamic contribution snapshot.
+/// Async callback invoked whenever an extension submits a dynamic contribution snapshot.
 pub trait ContributionSink: Send + Sync {
-    fn apply(&self, owner: &str, snapshot: ContributionSnapshot) -> Result<(), String>;
+    fn apply<'a>(
+        &'a self,
+        owner: &'a str,
+        snapshot: ContributionSnapshot,
+    ) -> Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
 }
 
 /// Lightweight notification pushed by an extension over Host Bridge.

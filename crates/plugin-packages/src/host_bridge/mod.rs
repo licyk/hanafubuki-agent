@@ -221,7 +221,7 @@ async fn put_contributions(
     };
     let sink = state.contributions.read().clone();
     match sink {
-        Some(sink) => match sink.apply(&entry.owner, snapshot) {
+        Some(sink) => match sink.apply(&entry.owner, snapshot).await {
             Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))),
             Err(error) => (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))),
         },
