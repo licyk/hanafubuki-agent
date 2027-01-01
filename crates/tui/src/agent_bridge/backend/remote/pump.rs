@@ -286,6 +286,7 @@ pub(super) fn forward(
                         disconnected(&send, format!("the server is shutting down{reason}. Reconnect after it restarts to inspect the session."));
                     }
                     RemoteEvent::ExtensionsChanged => send(AppEvent::ExtensionsChanged),
+                    RemoteEvent::StatusWidgetsChanged => send(AppEvent::StatusWidgetsChanged),
                     RemoteEvent::ConnectionLost { .. } => {
                         // A replacement daemon can reuse the session id but
                         // starts a fresh event journal. Resume reloads history.

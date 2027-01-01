@@ -130,6 +130,35 @@ pub(crate) fn run(global: &GlobalArgs, command: PluginsCommand) -> Result<(), Fa
             print_package(&package);
             Ok(())
         }
+        PluginsCommand::Logs { id, follow } => {
+            let _ = code::settled(agent, &id)?;
+            let initial = block_on(agent, {
+                let id = id.clone();
+                |agent| async move { agent.package_logs(&id).await }
+            })?;
+            if let Some(logs) = initial {
+                print!("{logs}");
+            } else {
+                println!("No logs captured for `{id}`.");
+            }
+            if follow {
+                if let Some(mut rx) = agent.subscribe_package_logs(&id) {
+                    let _ = agent.runtime().block_on(async move {
+                        loop {
+                            tokio::select! {
+                                line = rx.recv() => match line {
+                                    Ok(line) => print!("{line}"),
+                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                                },
+                                _ = tokio::signal::ctrl_c() => break,
+                            }
+                        }
+                    });
+                }
+            }
+            Ok(())
+        }
         PluginsCommand::Retry { id } => {
             let retried = id.clone();
             block_on(agent, move |agent| async move {

@@ -43,8 +43,8 @@ reason = "The local backend's whole trait implementation: one small body a metho
 
 [[exceptions]]
 path = "crates/tui/src/agent_bridge/backend/remote/mod.rs"
-ceiling = 795
-reason = "The remote backend's whole trait implementation, beside the id mapping and the event pump its answers need; the same reason as the local one."
+ceiling = 798
+reason = "The remote backend's whole trait implementation, beside the id mapping and the event pump its answers need; the same reason as the local one. Grew by 3 lines for `status_widgets`."
 
 [[exceptions]]
 path = "crates/app-server-protocol/src/payload.rs"

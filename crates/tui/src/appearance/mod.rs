@@ -589,7 +589,35 @@ pub(crate) fn status_line(
             item.target().map(FooterTarget::Count),
         ));
     }
+    for widget in crate::commands::status_widgets::widgets() {
+        let label = match &widget.label {
+            Some(prefix) if !prefix.trim().is_empty() => format!("{prefix}: {}", widget.text),
+            _ => widget.text.clone(),
+        };
+        if label.trim().is_empty() {
+            continue;
+        }
+        let style = widget_tone_style(colors, widget.tone);
+        pieces.push(StatusSpan::item(!pieces.is_empty(), label, style, None));
+    }
     (!pieces.is_empty()).then_some(pieces)
+}
+
+fn widget_tone_style(
+    colors: bool,
+    tone: Option<hanafubuki_agent_app_server_protocol::extensions::StatusTone>,
+) -> Style {
+    use hanafubuki_agent_app_server_protocol::extensions::StatusTone;
+    if !colors {
+        return Style::default().dim();
+    }
+    match tone {
+        Some(StatusTone::Success) => Style::default().fg(ratatui::style::Color::Green),
+        Some(StatusTone::Warning) => Style::default().fg(ratatui::style::Color::Yellow),
+        Some(StatusTone::Error) => Style::default().fg(ratatui::style::Color::Red),
+        Some(StatusTone::Accent) => Style::default().fg(ratatui::style::Color::Cyan),
+        _ => Style::default().dim(),
+    }
 }
 
 /// The items with a value, joined as a title.

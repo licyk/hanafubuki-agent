@@ -102,6 +102,10 @@ markers = ["Derived from OpenAI Codex (https://github.com/openai/codex),"]
 notice = "crates/agent/src/plugins/subagents"
 
 [[original]]
+path = "crates/tui/src/commands/status_widgets.rs"
+reason = "Live status bar widgets contributed by v2 extensions over Host Bridge; original to this project's extension system."
+
+[[original]]
 path = "crates/tui/src/chatwidget/tests/async_questions.rs"
 reason = "Exercises this project's event routing, steering and terminal views."
 

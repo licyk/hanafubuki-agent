@@ -117,4 +117,22 @@ impl Admin {
         self.apply(ManagementAction::RemoveMarketplace { name: name.into() })
             .await
     }
+    pub(crate) async fn package_logs(&self, id: &str) -> Result<Option<String>, String> {
+        match self {
+            Self::Embedded(h) => Ok(h.package_logs(id)),
+            Self::Daemon { .. } => Ok(self
+                .package(id)
+                .await?
+                .and_then(|pkg| pkg.guest.map(|g| g.status.stderr_tail))),
+        }
+    }
+    pub(crate) fn subscribe_package_logs(
+        &self,
+        id: &str,
+    ) -> Option<tokio::sync::broadcast::Receiver<String>> {
+        match self {
+            Self::Embedded(h) => h.subscribe_package_logs(id),
+            Self::Daemon { .. } => None,
+        }
+    }
 }

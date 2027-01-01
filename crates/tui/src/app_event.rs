@@ -41,6 +41,11 @@ pub(crate) enum AppEvent {
     RestartLocalDaemon(u32, crate::DaemonRestart),
     ExtensionsOffline,
     ExtensionsChanged,
+    StatusWidgetsChanged,
+    StatusWidgetsCatalog(
+        uuid::Uuid,
+        Result<hanafubuki_agent_app_server_protocol::extensions::StatusWidgetCatalog, String>,
+    ),
     /// The server's settings (settings and TUI preferences) changed on
     /// another connection: read them again when `revision` is newer than
     /// the last one handled. A zero revision is handled every time.
@@ -58,9 +63,13 @@ pub(crate) enum AppEvent {
         Result<hanafubuki_agent_app_server_protocol::extensions::ActionCatalog, String>,
     ),
     ExtensionSelection(Arc<crate::commands::Choice>, String, String),
+    ExtensionContinue(
+        Arc<crate::commands::Choice>,
+        hanafubuki_agent_app_server_protocol::extensions::ActionContinuation,
+    ),
     UiCommand(Arc<crate::commands::Choice>, String),
     ExtensionResult(
-        String,
+        Arc<crate::commands::Choice>,
         uuid::Uuid,
         Result<hanafubuki_agent_ui_host::ActionOutcome, String>,
     ),
@@ -492,6 +501,7 @@ impl AppEventSender {
                 | AppEvent::Command(_)
                 | AppEvent::UiCommand(..)
                 | AppEvent::ExtensionSelection(..)
+                | AppEvent::ExtensionContinue(..)
                 | AppEvent::ExtensionResult(..)
         ) && !matches!(
             &event,

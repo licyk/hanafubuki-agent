@@ -147,6 +147,9 @@ impl AgentBackend for Remote {
     ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::extensions::ActionCatalog> {
         Box::pin(self.service.extension_catalog())
     }
+    fn status_widgets(&self) -> BackendFuture<'_, hanafubuki_agent_ui_host::StatusWidgetCatalog> {
+        Box::pin(self.service.status_widgets())
+    }
     fn invoke_extension(
         &self,
         request: hanafubuki_agent_app_server_protocol::extensions::InvokeExtension,

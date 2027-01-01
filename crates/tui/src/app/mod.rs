@@ -250,12 +250,14 @@ impl App {
                 crate::commands::directory::refresh();
                 self.refresh_extension_views();
             }
-            AppEvent::ExtensionsOffline => {
-                crate::commands::directory::trajectory_available(false);
-                crate::commands::directory::reset_peer(false);
-                self.refresh_extension_views();
-            }
+            AppEvent::ExtensionsOffline => self.extensions_offline(),
             AppEvent::ExtensionsChanged => self.bridge.refresh_extensions(self.tui_state.id),
+            AppEvent::StatusWidgetsChanged => self.bridge.refresh_status_widgets(self.tui_state.id),
+            AppEvent::StatusWidgetsCatalog(id, catalog) => {
+                if id == self.tui_state.id {
+                    self.install_status_widgets(catalog);
+                }
+            }
             AppEvent::SettingsChanged { revision } => {
                 let revision = self
                     .app_event_tx
@@ -280,9 +282,12 @@ impl App {
             AppEvent::ExtensionSelection(choice, args, selection) => {
                 self.extension_step(choice, args, Some(selection))
             }
+            AppEvent::ExtensionContinue(choice, continuation) => {
+                self.continue_extension(choice, continuation)
+            }
             AppEvent::UiCommand(choice, args) => self.run_extension(choice, args),
-            AppEvent::ExtensionResult(command, id, result) => {
-                self.finish_extension(command, id, result)
+            AppEvent::ExtensionResult(choice, id, result) => {
+                self.finish_extension(choice, id, result)
             }
             AppEvent::Key(key, at) => return self.handle_key_event(tui, key, at),
             AppEvent::Paste(text) => self.handle_paste(text),

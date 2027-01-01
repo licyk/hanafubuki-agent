@@ -51,6 +51,7 @@ mod role;
 mod session;
 mod setup_sandbox;
 mod side;
+pub(crate) mod status_widgets;
 mod statusline;
 pub(crate) mod subagents;
 mod tasks;

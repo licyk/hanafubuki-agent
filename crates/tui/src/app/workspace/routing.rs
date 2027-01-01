@@ -145,6 +145,7 @@ impl App {
             | AppEvent::QueuedAction(..)
             | AppEvent::CommandSettled(_)
             | AppEvent::UiCommand(..)
+            | AppEvent::ExtensionContinue(..)
             | AppEvent::ExtensionResult(..)
             | AppEvent::ReportReply(..)
             | AppEvent::CommandReport(..)

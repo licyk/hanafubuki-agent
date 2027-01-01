@@ -564,3 +564,65 @@ fn grant_and_settings_change_an_installed_plugins_code() {
         .stdout();
     assert!(info.contains("(WebAssembly)"), "{info}");
 }
+
+#[test]
+fn new_scaffolds_v2_http_typescript_and_python_plugins_and_validates_them() {
+    let home = Home::new();
+
+    let ts = home.project.join("ts-demo");
+    let created = home
+        .run(&[
+            "plugins",
+            "new",
+            "ts-demo",
+            "--lang",
+            "ts",
+            "--dir",
+            ts.to_str().unwrap(),
+        ])
+        .expect(0)
+        .stdout();
+    assert!(created.contains("plugins dev"), "{created}");
+    assert_eq!(
+        files(&ts),
+        [".hanafubuki-plugin/plugin.json", "README.md", "index.mjs",].map(PathBuf::from)
+    );
+    let manifest: Value =
+        serde_json::from_str(&read(&ts.join(".hanafubuki-plugin/plugin.json"))).unwrap();
+    assert_eq!(manifest["name"], "ts-demo");
+    assert_eq!(manifest["runtime"]["type"], "node");
+    assert_eq!(manifest["runtime"]["entry"], "./index.mjs");
+    let validated = home
+        .run(&["plugins", "validate", ts.to_str().unwrap()])
+        .expect(0)
+        .stdout();
+    assert!(validated.contains("No issues."), "{validated}");
+
+    let py_http = home.project.join("py-http-demo");
+    home.run(&[
+        "plugins",
+        "new",
+        "py-http-demo",
+        "--lang",
+        "python",
+        "--target",
+        "http",
+        "--dir",
+        py_http.to_str().unwrap(),
+    ])
+    .expect(0);
+    assert_eq!(
+        files(&py_http),
+        [".hanafubuki-plugin/plugin.json", "README.md", "main.py",].map(PathBuf::from)
+    );
+    let manifest: Value =
+        serde_json::from_str(&read(&py_http.join(".hanafubuki-plugin/plugin.json"))).unwrap();
+    assert_eq!(manifest["name"], "py-http-demo");
+    assert_eq!(manifest["runtime"]["type"], "python");
+    assert_eq!(manifest["runtime"]["entry"], "./main.py");
+    let validated = home
+        .run(&["plugins", "validate", py_http.to_str().unwrap()])
+        .expect(0)
+        .stdout();
+    assert!(validated.contains("No issues."), "{validated}");
+}

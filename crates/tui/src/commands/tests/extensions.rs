@@ -378,3 +378,32 @@ fn a_shortcut_or_plugin_cannot_dispatch_an_out_of_scope_builtin() {
         matches!(session::sent(&events).as_slice(), [session::Sent::Cell(cell)] if cell.contains("unavailable"))
     );
 }
+
+#[test]
+fn extension_status_widgets_render_in_status_line_and_clear() {
+    use hanafubuki_agent_ui_host::{StatusTone, StatusWidget, StatusWidgetCatalog};
+
+    crate::commands::status_widgets::clear();
+    let changed = crate::commands::status_widgets::replace(StatusWidgetCatalog {
+        revision: 1,
+        widgets: vec![StatusWidget {
+            owner: "demo".into(),
+            id: "sync".into(),
+            label: Some("Sync".into()),
+            text: "clean".into(),
+            tooltip: None,
+            tone: Some(StatusTone::Success),
+        }],
+    });
+    assert!(changed);
+    let rendered = crate::appearance::status_line(&[], true, &|_| None, |_| None)
+        .expect("status line should include extension widget");
+    assert!(
+        rendered
+            .iter()
+            .any(|item| item.span.content.contains("Sync: clean")),
+        "missing status widget in {rendered:?}"
+    );
+    crate::commands::status_widgets::clear();
+    assert!(crate::commands::status_widgets::widgets().is_empty());
+}

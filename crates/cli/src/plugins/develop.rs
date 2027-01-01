@@ -125,10 +125,12 @@ pub(crate) fn dev(global: &GlobalArgs, dir: &Path, grant: bool) -> Result<(), Fa
             .map_err(|error| Failure::new(format!("{}: {error}", dir.display())))?;
         watch_interrupt(agent, events);
         let id = reinstall(agent, &dir, grant, None)?;
+        spawn_log_printer(agent, &id);
         println!("Watching {} (Ctrl+C stops).", dir.display());
         while wait_for_change(&received) {
-            if let Err(failure) = reinstall(agent, &dir, grant, Some(&id)) {
-                eprintln!("error: {}", failure.message);
+            match reinstall(agent, &dir, grant, Some(&id)) {
+                Ok(new_id) => spawn_log_printer(agent, &new_id),
+                Err(failure) => eprintln!("error: {}", failure.message),
             }
         }
         println!("Stopped. `{id}` stays installed; `plugins remove {id}` removes it.");
@@ -222,6 +224,22 @@ fn watch_interrupt(agent: &Admin, events: Sender<DevEvent>) {
     agent.runtime().handle().spawn(async move {
         if tokio::signal::ctrl_c().await.is_ok() {
             let _ = events.send(DevEvent::Interrupted);
+        }
+    });
+}
+
+fn spawn_log_printer(agent: &Admin, id: &str) {
+    let Some(mut rx) = agent.subscribe_package_logs(id) else {
+        return;
+    };
+    let label = id.to_string();
+    agent.runtime().handle().spawn(async move {
+        loop {
+            match rx.recv().await {
+                Ok(line) => print!("[{label}] {line}"),
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
         }
     });
 }

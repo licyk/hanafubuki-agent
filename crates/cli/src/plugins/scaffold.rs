@@ -39,7 +39,7 @@ fn templates(
                 include_str!("../../templates/plugins/rust-wasm/gitignore.tmpl"),
             ),
         ],
-        (PluginLanguage::Rust, PluginTarget::Process) => &[
+        (PluginLanguage::Rust, PluginTarget::Process | PluginTarget::Http) => &[
             (
                 "Cargo.toml",
                 include_str!("../../templates/plugins/rust/Cargo.toml.tmpl"),
@@ -59,6 +59,34 @@ fn templates(
             (
                 ".gitignore",
                 include_str!("../../templates/plugins/rust/gitignore.tmpl"),
+            ),
+        ],
+        (PluginLanguage::TypeScript, _) => &[
+            (
+                ".hanafubuki-plugin/plugin.json",
+                include_str!("../../templates/plugins/typescript/plugin.json.tmpl"),
+            ),
+            (
+                "index.mjs",
+                include_str!("../../templates/plugins/typescript/index.mjs.tmpl"),
+            ),
+            (
+                "README.md",
+                include_str!("../../templates/plugins/typescript/README.md.tmpl"),
+            ),
+        ],
+        (PluginLanguage::Python, PluginTarget::Http) => &[
+            (
+                ".hanafubuki-plugin/plugin.json",
+                include_str!("../../templates/plugins/python-http/plugin.json.tmpl"),
+            ),
+            (
+                "main.py",
+                include_str!("../../templates/plugins/python-http/main.py.tmpl"),
+            ),
+            (
+                "README.md",
+                include_str!("../../templates/plugins/python-http/README.md.tmpl"),
             ),
         ],
         (PluginLanguage::Python, _) => &[
@@ -89,9 +117,15 @@ pub(crate) fn run(
     dir: Option<PathBuf>,
 ) -> Result<(), Failure> {
     check_name(name)?;
-    if (language, target) == (PluginLanguage::Python, PluginTarget::Wasm) {
+    if matches!(
+        (language, target),
+        (
+            PluginLanguage::Python | PluginLanguage::TypeScript,
+            PluginTarget::Wasm
+        )
+    ) {
         return Err(Failure::usage(
-            "`--target wasm` writes a Rust plugin: a Python guest runs as a process",
+            "`--target wasm` writes a Rust plugin: Python and TypeScript plugins run as HTTP/process extensions",
         ));
     }
     let dir = dir.unwrap_or_else(|| PathBuf::from(name));
@@ -110,20 +144,27 @@ pub(crate) fn run(
         write(&dir.join(path), &contents)?;
     }
     println!("Created plugin `{name}` in {}.", dir.display());
+    if language == PluginLanguage::TypeScript
+        || (language == PluginLanguage::Python && target == PluginTarget::Http)
+    {
+        println!("Run it directly in the Agent with live reload and logs:");
+        println!("  hanafubuki-agent plugins dev {}", dir.display());
+        return Ok(());
+    }
     let build = match (language, target) {
         (PluginLanguage::Rust, PluginTarget::Wasm) => format!(
             "cargo build --release --target wasm32-unknown-unknown && \
              cp target/wasm32-unknown-unknown/release/{kind}.wasm package/{name}.wasm"
         ),
-        (PluginLanguage::Rust, PluginTarget::Process) => {
+        (PluginLanguage::Rust, PluginTarget::Process | PluginTarget::Http) => {
             format!("cargo build --release && cp target/release/{name} package/")
         }
-        (PluginLanguage::Python, _) => {
+        (PluginLanguage::Python | PluginLanguage::TypeScript, _) => {
             format!("python3 -m pykardia.guest.export process plugin.py Plugin package/{name}.pyz")
         }
     };
     let built = match target {
-        PluginTarget::Process => "program",
+        PluginTarget::Process | PluginTarget::Http => "program",
         PluginTarget::Wasm => "module",
     };
     println!("Build its {built} into the package, in {}:", dir.display());

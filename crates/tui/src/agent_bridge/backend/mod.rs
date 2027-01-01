@@ -162,6 +162,14 @@ pub trait AgentBackend:
             )
         })
     }
+    fn status_widgets(
+        &self,
+    ) -> BackendFuture<'_, hanafubuki_agent_app_server_protocol::extensions::StatusWidgetCatalog>
+    {
+        Box::pin(async {
+            Ok(hanafubuki_agent_app_server_protocol::extensions::StatusWidgetCatalog::default())
+        })
+    }
     fn invoke_extension(
         &self,
         _request: hanafubuki_agent_app_server_protocol::extensions::InvokeExtension,

@@ -14,6 +14,7 @@ pub use hanafubuki_agent_app_server_protocol::payload::ApprovalDecision;
 #[derive(Clone, Debug, PartialEq)]
 pub enum RemoteEvent {
     ExtensionsChanged,
+    StatusWidgetsChanged,
     TrajectoryChanged {
         enabled: bool,
     },
@@ -95,6 +96,7 @@ impl RemoteEvent {
             | Self::SessionStatus { session_id, .. } => Some(session_id),
             Self::TrajectoryChanged { .. }
             | Self::ExtensionsChanged
+            | Self::StatusWidgetsChanged
             | Self::SettingsChanged { .. }
             | Self::InterfaceChanged { .. }
             | Self::MentionMatches(_)
@@ -254,6 +256,7 @@ pub(crate) fn notification_event(frame: &protocol::IncomingFrame) -> Option<Remo
             enabled: params.get("enabled")?.as_bool()?,
         }),
         protocol::method::METHOD_EXTENSIONS_CHANGED => Some(RemoteEvent::ExtensionsChanged),
+        protocol::method::METHOD_STATUS_WIDGETS_CHANGED => Some(RemoteEvent::StatusWidgetsChanged),
         protocol::method::METHOD_MENTION_MATCHES => Some(RemoteEvent::MentionMatches(
             serde_json::from_value(params).ok()?,
         )),

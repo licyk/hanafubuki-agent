@@ -505,6 +505,13 @@ pub(crate) enum PluginsCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Shows captured stdout/stderr logs of a running plugin; with --follow,
+    /// streams live lines until Ctrl+C.
+    Logs {
+        id: String,
+        #[arg(long, short = 'f')]
+        follow: bool,
+    },
     /// Loads the installed plugins again and shows the plugin as it is then.
     Retry { id: String },
     /// Grants an installed plugin's code what its manifest asks for (the
@@ -574,10 +581,13 @@ pub(crate) enum PluginsCommand {
 pub(crate) enum PluginLanguage {
     Rust,
     Python,
+    #[value(name = "ts", alias = "typescript", alias = "node")]
+    TypeScript,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub(crate) enum PluginTarget {
+    Http,
     Process,
     Wasm,
 }
