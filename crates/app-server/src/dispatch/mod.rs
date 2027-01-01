@@ -176,6 +176,7 @@ impl AppServer {
         // as the connection lasts.
         let carrier_task = tokio::spawn(running);
         let mut extensions = self.agent.subscribe_extensions();
+        let mut status_widgets = self.agent.subscribe_status_widgets();
         let mut plugins = self.agent.subscribe_plugins();
         loop {
             tokio::select! {
@@ -189,6 +190,11 @@ impl AppServer {
                 Ok(()) = extensions.changed(), if self.management && self.capabilities.extensions => {
                     if let Some(outbound) = &self.outbound {
                         let _ = outbound.send(Frame::notification(method::METHOD_EXTENSIONS_CHANGED,Some(serde_json::json!({}))));
+                    }
+                }
+                Ok(()) = status_widgets.changed(), if self.management && self.capabilities.extensions => {
+                    if let Some(outbound) = &self.outbound {
+                        let _ = outbound.send(Frame::notification(method::METHOD_STATUS_WIDGETS_CHANGED, Some(serde_json::json!({}))));
                     }
                 }
             }
@@ -326,6 +332,7 @@ impl AppServer {
         match method {
             method::METHOD_INITIALIZE => self.initialize(params),
             method::METHOD_EXTENSIONS_LIST => self.list_extensions(params).await,
+            method::METHOD_STATUS_WIDGETS_LIST => self.list_status_widgets(params).await,
             method::METHOD_SESSION_IMAGE_PREVIEW => self.image_preview(params),
             method::METHOD_SESSION_IMAGE_CHUNK => self.image_chunk(params),
             method::METHOD_SESSION_EXPORT

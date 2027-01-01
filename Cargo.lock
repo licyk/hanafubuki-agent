@@ -2269,6 +2269,7 @@ dependencies = [
  "kardia-core",
  "kardia-macros",
  "log",
+ "parking_lot 0.12.5",
  "serde",
  "serde_json",
  "serde_path_to_error",
@@ -2299,6 +2300,7 @@ name = "hanafubuki-agent-extension-types"
 version = "0.27.12"
 dependencies = [
  "serde",
+ "serde_json",
 ]
 
 [[package]]

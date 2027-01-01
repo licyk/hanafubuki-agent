@@ -5,7 +5,7 @@ use hanafubuki_agent_app_server_protocol::extensions::{
     ActionArgument, ActionCatalog, ActionInput, InvokeExtension,
 };
 use hanafubuki_agent_foundation::terminal_text::render_plain_text;
-use hanafubuki_agent_ui_host::{ExtensionReport, Intent, UiContext};
+use hanafubuki_agent_ui_host::{ActionOutcome, ExtensionReport, Intent, UiContext};
 use ratatui::text::Line;
 use std::sync::Arc;
 
@@ -145,6 +145,7 @@ impl App {
                 revision,
                 session_id: None,
                 argument: text.map_or(ActionArgument::None, ActionArgument::Text),
+                continuation: None,
             },
         );
     }
@@ -153,10 +154,10 @@ impl App {
         &mut self,
         name: String,
         ticket: uuid::Uuid,
-        result: Result<ExtensionReport, String>,
+        result: Result<ActionOutcome, String>,
     ) {
         if self.chat_widget.report_request(&name) == Some(ticket) {
-            self.show_extension_report(&name, result);
+            self.show_extension_report(&name, result.map(|outcome| outcome.to_report_fallback()));
         }
     }
 

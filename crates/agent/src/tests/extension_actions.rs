@@ -24,7 +24,8 @@ async fn embedded_action_is_revoked_during_a_call_and_returns_after_remount() {
                     Ok(ExtensionReport {
                         title: "Finished".into(),
                         pages: vec![],
-                    })
+                    }
+                    .into())
                 })
             }));
             host
@@ -39,6 +40,7 @@ async fn embedded_action_is_revoked_during_a_call_and_returns_after_remount() {
     let context = || ActionContext {
         session: None,
         argument: ActionArgument::None,
+        continuation: None,
         cancellation: CancellationToken::default(),
     };
     let invoke = agent.invoke_extension(catalog.revision, id, context());
@@ -52,8 +54,8 @@ async fn embedded_action_is_revoked_during_a_call_and_returns_after_remount() {
         assert!(agent.extension_catalog().await.actions.is_empty());
         finish.notify_one();
     };
-    let (report, ()) = tokio::join!(invoke, disable);
-    assert_eq!(report.unwrap().title, "Finished");
+    let (outcome, ()) = tokio::join!(invoke, disable);
+    assert_eq!(outcome.unwrap().to_report_fallback().title, "Finished");
     agent
         .set_plugin_enabled("reports".into(), true)
         .await

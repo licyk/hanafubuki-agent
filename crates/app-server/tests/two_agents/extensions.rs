@@ -17,7 +17,8 @@ async fn clients_follow_the_servers_native_actions_and_only_drive_their_own_sess
                         Ok(ExtensionReport {
                             title: format!("session {}", context.session.unwrap().value()),
                             pages: vec![],
-                        })
+                        }
+                        .into())
                     })
                 }));
             host
@@ -38,9 +39,14 @@ async fn clients_follow_the_servers_native_actions_and_only_drive_their_own_sess
         local_id: action.local_id.clone(),
         session_id: Some(session),
         argument: ActionArgument::None,
+        continuation: None,
     };
     assert_eq!(
-        one.invoke_extension(invoke()).await.unwrap().title,
+        one.invoke_extension(invoke())
+            .await
+            .unwrap()
+            .to_report_fallback()
+            .title,
         format!("session {session}")
     );
     assert!(two

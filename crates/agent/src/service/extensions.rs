@@ -1,6 +1,6 @@
 use super::AgentApplicationService;
 use hanafubuki_agent_contracts::extensions::{
-    ActionCatalog, ActionContext, ActionId, ExtensionReport,
+    ActionCatalog, ActionContext, ActionId, ActionOutcome, StatusWidgetCatalog,
 };
 use hanafubuki_agent_contracts::RegistryService;
 
@@ -19,8 +19,17 @@ impl AgentApplicationService {
         revision: u64,
         id: &ActionId,
         context: ActionContext,
-    ) -> Result<ExtensionReport, String> {
+    ) -> Result<ActionOutcome, String> {
         self.host.ensure_started().await;
         self.host.actions.invoke(revision, id, context).await
+    }
+
+    pub async fn status_widgets(&self) -> StatusWidgetCatalog {
+        self.host.ensure_started().await;
+        self.host.status_widgets.catalog()
+    }
+
+    pub fn subscribe_status_widgets(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.host.status_widgets.subscribe()
     }
 }

@@ -19,9 +19,11 @@ hanafubuki-agent-tool-contracts.workspace = true
 kardia-core.workspace = true
 kardia-macros.workspace = true
 log.workspace = true
+parking_lot.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 serde_path_to_error = "0.1"
+tokio = { workspace = true, features = ["sync"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 
 [dev-dependencies]

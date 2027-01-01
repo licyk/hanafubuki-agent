@@ -62,7 +62,7 @@ pub(crate) enum AppEvent {
     ExtensionResult(
         String,
         uuid::Uuid,
-        Result<hanafubuki_agent_ui_host::ExtensionReport, String>,
+        Result<hanafubuki_agent_ui_host::ActionOutcome, String>,
     ),
     Key(KeyEvent, Instant),
     Paste(String),

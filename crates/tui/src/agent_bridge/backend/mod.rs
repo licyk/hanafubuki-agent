@@ -165,7 +165,7 @@ pub trait AgentBackend:
     fn invoke_extension(
         &self,
         _request: hanafubuki_agent_app_server_protocol::extensions::InvokeExtension,
-    ) -> BackendFuture<'_, hanafubuki_agent_ui_host::ExtensionReport> {
+    ) -> BackendFuture<'_, hanafubuki_agent_ui_host::ActionOutcome> {
         Box::pin(async { Err("the backend has no extension actions".into()) })
     }
     fn maintenance(

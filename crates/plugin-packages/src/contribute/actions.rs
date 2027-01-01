@@ -40,17 +40,22 @@ pub(super) fn register(
                     let handler = handler.clone();
                     Box::pin(async move {
                         let name = match handler {
-                            PackageActionHandler::Report(report) => return Ok(report),
+                            PackageActionHandler::Report(report) => return Ok(report.into()),
                             PackageActionHandler::Guest(name) => name,
                         };
-                        let args = serde_json::json!({"id":name,"argument":context.argument,"sessionId":context.session.map(|id|id.value())});
+                        let args = serde_json::json!({
+                            "id": name,
+                            "argument": context.argument,
+                            "continuation": context.continuation,
+                            "sessionId": context.session.map(|id| id.value()),
+                        });
                         let method = GuestMethod::UserAction;
                         let answer = guest
                             .call(method, args, guest.deadline(), &context.cancellation)
                             .await
                             .map_err(|error| guest.failure(method, error))?;
-                        serde_json::from_value(answer).map_err(|_| {
-                            format!("{} returned an invalid report for {name}", guest.id())
+                        ActionOutcome::from_wire(answer).map_err(|_| {
+                            format!("{} returned an invalid outcome for {name}", guest.id())
                         })
                     })
                 }),

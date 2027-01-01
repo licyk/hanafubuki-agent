@@ -28,7 +28,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use hanafubuki_agent_config::{AgentConfig, AgentSettings, ResolvedPluginOptions};
-use hanafubuki_agent_contracts::extensions::UserActionRegistry;
+use hanafubuki_agent_contracts::extensions::{StatusWidgetRegistry, UserActionRegistry};
 use hanafubuki_agent_contracts::{BlockingService, PluginFaults};
 use hanafubuki_agent_foundation::background_worker::WorkerShutdownDiagnostic;
 use hanafubuki_agent_foundation::blocking::BlockingOperationPort;
@@ -122,6 +122,7 @@ impl AgentPluginSettings {
 pub struct AgentPlugins {
     sources: Arc<hanafubuki_agent_plugin_web::sources::WebSourceRegistry>,
     actions: Arc<UserActionRegistry>,
+    status_widgets: Arc<StatusWidgetRegistry>,
     config: AgentConfig,
     descriptors: Arc<AgentPluginDescriptors>,
     network: Arc<dyn crate::NetworkSettingsPort>,
@@ -140,7 +141,8 @@ impl HostProfile for AgentPlugins {
 
     fn provide_root(&self, root: &hanafubuki_agent_host::RootServices<'_>) -> Result<(), String> {
         root.provide(self.sources.clone())?;
-        root.provide(self.actions.clone())
+        root.provide(self.actions.clone())?;
+        root.provide(self.status_widgets.clone())
     }
 
     fn settings(&self) -> Option<AgentPluginSettings> {
@@ -170,6 +172,7 @@ impl HostProfile for AgentPlugins {
 pub(crate) struct AgentHost {
     pub(crate) changes: tokio::sync::watch::Receiver<()>,
     pub(crate) actions: Arc<UserActionRegistry>,
+    pub(crate) status_widgets: Arc<StatusWidgetRegistry>,
     sources: Arc<hanafubuki_agent_plugin_web::sources::WebSourceRegistry>,
     registries: AgentKernelRegistries,
     host: Arc<ModuleHost<AgentPlugins>>,
@@ -208,11 +211,13 @@ impl AgentHost {
             ),
         );
         let actions = Arc::new(UserActionRegistry::with_faults(registries.faults.clone()));
+        let status_widgets = Arc::new(StatusWidgetRegistry::default());
         let (notify, changes) = tokio::sync::watch::channel(());
         let host = ModuleHost::new(
             AgentPlugins {
                 sources: sources.clone(),
                 actions: actions.clone(),
+                status_widgets: status_widgets.clone(),
                 config: config.clone(),
                 descriptors: descriptors.clone(),
                 network,
@@ -237,6 +242,7 @@ impl AgentHost {
             changes,
             sources,
             actions,
+            status_widgets,
             registries,
             host: Arc::new(host),
             config,

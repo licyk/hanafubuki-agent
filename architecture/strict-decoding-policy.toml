@@ -324,6 +324,12 @@ reason = "Lists human-facing extensions visible to the management connection."
 
 [[types]]
 path = "crates/app-server-protocol/src/extensions.rs"
+type = "ListStatusWidgets"
+category = "ipc-request"
+reason = "Lists live status widgets contributed by extensions over app-server."
+
+[[types]]
+path = "crates/app-server-protocol/src/extensions.rs"
 type = "InvokeExtension"
 category = "ipc-request"
 reason = "Invokes a specific registered user action over app-server."

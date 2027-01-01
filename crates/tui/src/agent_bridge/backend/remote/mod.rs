@@ -150,7 +150,7 @@ impl AgentBackend for Remote {
     fn invoke_extension(
         &self,
         request: hanafubuki_agent_app_server_protocol::extensions::InvokeExtension,
-    ) -> BackendFuture<'_, hanafubuki_agent_ui_host::ExtensionReport> {
+    ) -> BackendFuture<'_, hanafubuki_agent_ui_host::ActionOutcome> {
         Box::pin(self.service.invoke_extension(request))
     }
     fn is_remote(&self) -> bool {

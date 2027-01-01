@@ -567,6 +567,12 @@ impl ToolCall {
             AgentToolDisplay::Content { blocks } => {
                 content::view(self, failed, content::block_rows(blocks, extent), extent)
             }
+            AgentToolDisplay::Extension { summary, blocks } => content::view(
+                self,
+                failed,
+                content::extension_rows(summary.as_deref(), blocks, extent),
+                extent,
+            ),
         }
     }
 

@@ -240,19 +240,20 @@ async fn declarative_reports_follow_package_lifetime_without_a_guest() {
     let catalog = service.extension_catalog().await;
     let action = &catalog.actions[0].id;
     assert_eq!(action.owner, "field-guide@local");
-    let report = service
+    let outcome = service
         .invoke_extension(
             catalog.revision,
             action,
             ActionContext {
                 session: None,
                 argument: Default::default(),
+                continuation: None,
                 cancellation: Default::default(),
             },
         )
         .await
         .unwrap();
-    assert_eq!(report.pages.len(), 2);
+    assert_eq!(outcome.to_report_fallback().pages.len(), 2);
     let status = service.package(&action.owner).await.unwrap().unwrap();
     assert!(status.guest.is_none());
     assert_eq!(status.content.actions, ["guide"]);

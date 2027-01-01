@@ -7,6 +7,7 @@
 //! resource by their address, never their bytes. `/raw` keeps a text as it
 //! came, as Codex's raw lines do.
 
+use hanafubuki_agent_contracts::extensions::ViewBlock;
 use hanafubuki_agent_contracts::AgentOutputBlock;
 
 use super::{size_label, text, text_lines, Extent, ToolCall, View};
@@ -86,6 +87,57 @@ pub(super) fn block_rows(blocks: &[AgentOutputBlock], extent: Extent) -> Rows {
                     push(text_rows(text, extent));
                 }
             }
+        }
+    }
+    all
+}
+
+/// The rows of an extension tool's rich display hint.
+pub(super) fn extension_rows(summary: Option<&str>, blocks: &[ViewBlock], extent: Extent) -> Rows {
+    let mut all = Rows::default();
+    if let Some(summary) = summary.filter(|text| !text.trim().is_empty()) {
+        all.rows.push(one_line(summary));
+    }
+    for block in blocks {
+        match block {
+            ViewBlock::Markdown { text } => {
+                let rows = text_rows(text, extent);
+                all.rows.extend(rows.rows);
+                all.laid_out |= rows.laid_out;
+            }
+            ViewBlock::Fields { rows } => {
+                for entry in rows {
+                    let line = match &entry.label {
+                        Some(label) => format!("{label}: {}", entry.text),
+                        None => entry.text.clone(),
+                    };
+                    all.rows.push(one_line(&line));
+                }
+            }
+            ViewBlock::Table { headers, rows } => {
+                if !headers.is_empty() {
+                    all.rows.push(one_line(&headers.join(" | ")));
+                }
+                for row in rows {
+                    all.rows.push(one_line(&row.join(" | ")));
+                }
+            }
+            ViewBlock::Code { code, .. } => {
+                let rows = text_rows(code, extent);
+                all.rows.extend(rows.rows);
+                all.laid_out |= rows.laid_out;
+            }
+            ViewBlock::Badges { items } => {
+                let line = items
+                    .iter()
+                    .map(|item| format!("[{}]", item.label))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                if !line.is_empty() {
+                    all.rows.push(one_line(&line));
+                }
+            }
+            ViewBlock::Unknown => {}
         }
     }
     all

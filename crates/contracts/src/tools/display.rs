@@ -104,6 +104,13 @@ pub enum AgentToolDisplay {
     Content {
         blocks: Vec<AgentOutputBlock>,
     },
+    /// Rich display blocks supplied directly by an extension tool.
+    Extension {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        summary: Option<String>,
+        #[serde(default)]
+        blocks: Vec<crate::extensions::ViewBlock>,
+    },
 }
 
 /// One item of a tool's output as an interface shows it. Media and binary
@@ -217,6 +224,13 @@ pub struct AgentToolDisplayMetadata {
         deserialize_with = "tolerant"
     )]
     pub applied_patch: Option<AgentPatchPreview>,
+    /// Rich display hint provided directly by an extension tool result.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "tolerant"
+    )]
+    pub extension_display: Option<crate::extensions::ToolDisplayHint>,
 }
 
 impl AgentToolDisplayMetadata {
@@ -224,6 +238,7 @@ impl AgentToolDisplayMetadata {
         self.styled_output.is_none()
             && self.patch_hunk_starts.is_none()
             && self.applied_patch.is_none()
+            && self.extension_display.is_none()
     }
 }
 
@@ -246,6 +261,12 @@ impl AgentToolDisplay {
         if let Some(preview) = &metadata.applied_patch {
             self = Self::Patch {
                 preview: preview.clone(),
+            };
+        }
+        if let Some(hint) = &metadata.extension_display {
+            self = Self::Extension {
+                summary: hint.summary.clone(),
+                blocks: hint.blocks.clone(),
             };
         }
         match &mut self {

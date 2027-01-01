@@ -1,12 +1,23 @@
 use hanafubuki_agent::extensions::{ActionContext, ActionId};
-use hanafubuki_agent_app_server_protocol::{extensions::InvokeExtension, RequestId};
+use hanafubuki_agent_app_server_protocol::{
+    extensions::{InvokeExtension, ListExtensions, ListStatusWidgets},
+    RequestId,
+};
 
 use super::{decode, to_value, AppServer, RpcError, Value};
 
 impl AppServer {
     pub(super) async fn list_extensions(&self, params: Option<Value>) -> Result<Value, RpcError> {
-        let _: hanafubuki_agent_app_server_protocol::extensions::ListExtensions = decode(params)?;
+        let _: ListExtensions = decode(params)?;
         to_value(self.agent.extension_catalog().await)
+    }
+
+    pub(super) async fn list_status_widgets(
+        &self,
+        params: Option<Value>,
+    ) -> Result<Value, RpcError> {
+        let _: ListStatusWidgets = decode(params)?;
+        to_value(self.agent.status_widgets().await)
     }
 
     pub(super) fn invoke_extension(
@@ -18,6 +29,7 @@ impl AppServer {
         let context = ActionContext {
             session: request.session_id.map(|id| self.known(id)).transpose()?,
             argument: request.argument,
+            continuation: request.continuation,
             cancellation: self.extension_calls.child(),
         };
         let agent = self.agent.clone();
@@ -26,11 +38,11 @@ impl AppServer {
                 owner: request.owner,
                 local_id: request.local_id,
             };
-            let report = agent
+            let outcome = agent
                 .invoke_extension(request.revision, &id, context)
                 .await
                 .map_err(RpcError::internal)?;
-            to_value(report)
+            to_value(outcome)
         })
     }
 }

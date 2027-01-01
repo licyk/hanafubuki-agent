@@ -236,19 +236,20 @@ pub async fn a_guest_contributes_what_its_manifest_declares() {
     assert_eq!(catalog.actions.len(), 1);
     let action = &catalog.actions[0].id;
     assert_eq!(action.owner, id);
-    let report = actions
+    let outcome = actions
         .invoke(
             catalog.revision,
             action,
             hanafubuki_agent_contracts::extensions::ActionContext {
                 session: None,
                 argument: Default::default(),
+                continuation: None,
                 cancellation: Default::default(),
             },
         )
         .await
         .unwrap();
-    assert_eq!(report.title, "Guest report");
+    assert_eq!(outcome.to_report_fallback().title, "Guest report");
 
     // Tools: planned under the plugin's name space, approved, then run.
     assert_eq!(owners::<ToolSourceRegistry>(&fixture), vec![guest.clone()]);
