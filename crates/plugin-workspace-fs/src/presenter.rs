@@ -3,8 +3,8 @@
 //! applies it, so a rejected patch shows as the tool read it.
 
 use hanafubuki_agent_contracts::{structured_output, AgentToolDisplay, AgentToolPresenter};
-use hanafubuki_agent_tool_contracts::ToolOutput;
-use hanafubuki_agent_workspace_fs::{preview_patch, PatchPreview, WorkspaceFsResult};
+use hanafubuki_agent_tool_contracts::{ToolOutput, ToolOutputContent};
+use hanafubuki_agent_workspace_fs::{preview_patch, PatchPreview};
 use serde_json::Value;
 
 pub(crate) struct FsPresenter {
@@ -53,22 +53,70 @@ impl AgentToolPresenter for FsPresenter {
                 preview: preview_patch(patch(arguments)?),
             });
         }
-        let result: WorkspaceFsResult =
-            serde_json::from_value(structured_output(output)?.clone()).ok()?;
-        Some(match result {
-            WorkspaceFsResult::FileRead(read) => AgentToolDisplay::FileRead {
-                path: read.path,
-                // A read recorded before the reader counted lines knows its
-                // first line's number only from the start.
-                start_line: read.start_line.or((read.offset == 0).then_some(1)),
-                text: read.content,
-                truncated: read.truncated,
-            },
-            WorkspaceFsResult::FileWritten(_) | WorkspaceFsResult::PatchApplied(_) => return None,
-            // The other results answer tools this plugin no longer offers.
-            _ => return None,
+        if let Some(structured) = structured_output(output) {
+            return present_structured_read(structured);
+        }
+        let rendered = output
+            .content
+            .iter()
+            .filter_map(|item| match item {
+                ToolOutputContent::Text { text } if !text.starts_with("Argument notes:") => {
+                    Some(text.as_str())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let body = crate::read_view::parse_model_text(&rendered)?;
+        Some(AgentToolDisplay::FileRead {
+            path: text(arguments, "path")?.to_string(),
+            start_line: body.start_line,
+            text: body.text,
+            truncated: body.truncated,
         })
     }
+}
+
+/// A `FileReadResult` of this build, or one recorded by an earlier build
+/// whose `content` was the unnumbered byte page. Anything unreadable
+/// returns `None` so the fallback display takes it.
+fn present_structured_read(value: &Value) -> Option<AgentToolDisplay> {
+    let object = value.as_object()?;
+    if object.get("type")?.as_str()? != "file_read" {
+        return None;
+    }
+    let path = object.get("path")?.as_str()?.to_string();
+    let truncated = object
+        .get("truncated")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if let Some(content) = object.get("content").and_then(Value::as_str) {
+        let start_line = object
+            .get("startLine")
+            .and_then(Value::as_u64)
+            .or_else(|| (object.get("offset").and_then(Value::as_u64) == Some(0)).then_some(1));
+        return Some(AgentToolDisplay::FileRead {
+            path,
+            start_line,
+            text: content.to_string(),
+            truncated,
+        });
+    }
+    if let Some(lines) = object.get("lines").and_then(Value::as_array) {
+        let offset = object.get("offset")?.as_u64()?;
+        let body = lines
+            .iter()
+            .map(|line| line.get("text").and_then(Value::as_str))
+            .collect::<Option<Vec<_>>>()?
+            .join("\n");
+        return Some(AgentToolDisplay::FileRead {
+            path,
+            start_line: Some(offset.max(1)),
+            text: body,
+            truncated,
+        });
+    }
+    None
 }
 
 fn text<'a>(arguments: &'a Value, key: &str) -> Option<&'a str> {

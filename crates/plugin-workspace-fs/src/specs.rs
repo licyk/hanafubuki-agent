@@ -16,14 +16,11 @@ pub(crate) struct FsToolSpec {
 pub(crate) fn spec(kind: FsToolKind) -> FsToolSpec {
     match kind {
         FsToolKind::ReadFile => object(
-            "Read one bounded UTF-8 page from a file up to 128 MiB. Start at a byte offset (default 0) or at startLine (1-based). endLine is inclusive. While truncated, continue with offset=nextOffset and keep the same endLine. Set lineNumbers to also get each line of the page with the number it has in the file; content and nextOffset stay as they are.",
+            "Read a UTF-8 text file (up to 128 MiB) as numbered lines. offset is the 1-based first line to read (default 1); limit is how many lines to read (default 2000). Each page respects an internal byte budget and cuts very long lines. When the page does not reach the end of the file, the trailing note gives the offset to pass next.",
             json!({
                 "path": bounded_string(4096),
-                "offset": { "type": "integer", "minimum": 0, "maximum": 134217728 },
-                "startLine": { "type": "integer", "minimum": 1 },
-                "endLine": { "type": "integer", "minimum": 1 },
-                "maxBytes": { "type": "integer", "minimum": 4, "maximum": 262144 },
-                "lineNumbers": { "type": "boolean" }
+                "offset": { "type": "integer", "minimum": 1 },
+                "limit": { "type": "integer", "minimum": 1 }
             }),
             &["path"],
         ),

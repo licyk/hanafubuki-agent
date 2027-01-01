@@ -71,22 +71,31 @@ pub(crate) fn prepare_operation(
                     "read page bytes must be between {MIN_READ_PAGE_BYTES} and {MAX_READ_PAGE_BYTES}"
                 )));
             }
+            if request.limit == 0 {
+                return Err(WorkspaceFsError::InvalidRequest(
+                    "read line limit must be at least 1".into(),
+                ));
+            }
             let file = resolve_existing(policy, &request.path, Some(WorkspacePathKind::File))?;
-            validate_read_range(request, file.identity.size)?;
+            if file.identity.size > MAX_READ_FILE_BYTES {
+                return Err(WorkspaceFsError::LimitExceeded(format!(
+                    "read file exceeds {MAX_READ_FILE_BYTES} bytes"
+                )));
+            }
+            let offset = request.offset.max(1);
             let canonical = serialize_action(&CanonicalFileAction::ReadFile {
                 file: &file.identity,
-                start: request.start,
-                end_line: request.end_line,
+                offset,
+                limit: request.limit,
                 max_bytes: request.max_bytes,
             })?;
             let summary = format!("Read file {}", file.identity.path);
             (
                 WorkspaceOperationPlan::ReadFile {
                     file,
-                    start: request.start,
-                    end_line: request.end_line,
+                    offset,
+                    limit: request.limit,
                     max_bytes: request.max_bytes,
-                    line_numbers: request.line_numbers,
                 },
                 ApprovalActionKind::FileRead,
                 ApprovalRiskClass::Medium,
@@ -263,29 +272,6 @@ pub(crate) fn prepare_operation(
     })
     .map_err(|error| WorkspaceFsError::Resolution(error.to_string()))?;
     Ok(PreparedWorkspaceOperation { plan, action }.with_patch_preview())
-}
-
-fn validate_read_range(request: &ReadFileRequest, file_size: u64) -> Result<(), WorkspaceFsError> {
-    if file_size > MAX_READ_FILE_BYTES {
-        return Err(WorkspaceFsError::LimitExceeded(format!(
-            "read file exceeds {MAX_READ_FILE_BYTES} bytes"
-        )));
-    }
-    let first_line = match request.start {
-        ReadFileStart::Offset(offset) if offset as u64 > file_size => {
-            return Err(WorkspaceFsError::InvalidRequest(format!(
-                "read offset {offset} exceeds file size {file_size}"
-            )));
-        }
-        ReadFileStart::Offset(_) => 1,
-        ReadFileStart::Line(line) => line,
-    };
-    if first_line == 0 || request.end_line.is_some_and(|end| end < first_line) {
-        return Err(WorkspaceFsError::InvalidRequest(
-            "line numbers start at 1 and endLine must be at least startLine".into(),
-        ));
-    }
-    Ok(())
 }
 
 fn validate_depth_entries(depth: usize, entries: usize) -> Result<(), WorkspaceFsError> {

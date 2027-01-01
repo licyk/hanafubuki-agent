@@ -109,10 +109,9 @@ fn no_result_variant_exposes_a_verbatim_path() {
         }),
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "tree/a.txt".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
+            offset: 1,
+            limit: 2000,
             max_bytes: 4096,
-            line_numbers: false,
         }),
         WorkspaceFsRequest::WriteFile(WriteFileRequest {
             path: "written.txt".to_string(),
@@ -195,18 +194,12 @@ fn no_error_message_exposes_a_verbatim_path() {
         // A target that is not there.
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "absent.txt".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
-            max_bytes: 1024,
-            line_numbers: false,
+            offset: 1, limit: 2000, max_bytes: 1024,
         }),
         // A directory where a file was required.
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: ".".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
-            max_bytes: 1024,
-            line_numbers: false,
+            offset: 1, limit: 2000, max_bytes: 1024,
         }),
     ];
 
@@ -231,10 +224,9 @@ fn a_relative_parent_request_resolves_instead_of_failing() {
         &service,
         &WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "nested/../sibling.txt".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
+            offset: 1,
+            limit: 2000,
             max_bytes: 1024,
-            line_numbers: false,
         }),
     )
     .unwrap();
@@ -242,7 +234,7 @@ fn a_relative_parent_request_resolves_instead_of_failing() {
     let WorkspaceFsResult::FileRead(read) = result else {
         panic!("expected a file read");
     };
-    assert_eq!(read.content, "content\n");
+    assert_eq!(read.lines[0].text, "content");
     assert!(read.path.ends_with("sibling.txt"), "{}", read.path);
     assert_interchange("a traversal read", &read.path);
 }
@@ -259,10 +251,9 @@ fn a_missing_path_is_reported_as_missing_not_as_a_resolution_failure() {
         &service,
         &WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "tree/absent.txt".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
+            offset: 1,
+            limit: 2000,
             max_bytes: 1024,
-            line_numbers: false,
         }),
     )
     .unwrap_err();
@@ -299,10 +290,9 @@ fn protection_holds_across_spellings_of_one_location() {
             &service,
             &WorkspaceFsRequest::ReadFile(ReadFileRequest {
                 path: spelling.to_string(),
-                start: ReadFileStart::Offset(0),
-                end_line: None,
+                offset: 1,
+                limit: 2000,
                 max_bytes: 1024,
-                line_numbers: false,
             }),
         )
         .unwrap_err();
@@ -524,16 +514,15 @@ fn relative_requests_resolve_against_the_first_root() {
         &service,
         &WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "shared.txt".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
+            offset: 1,
+            limit: 2000,
             max_bytes: 1024,
-            line_numbers: false,
         }),
     )
     .unwrap() else {
         panic!("expected a file read");
     };
-    assert_eq!(read.content, "from first\n");
+    assert_eq!(read.lines[0].text, "from first");
 }
 
 /// A root nested inside another widens nothing, so the policy keeps only the
@@ -558,16 +547,15 @@ fn a_nested_root_does_not_change_containment() {
         &service,
         &WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "inner/file.txt".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
+            offset: 1,
+            limit: 2000,
             max_bytes: 1024,
-            line_numbers: false,
         }),
     )
     .unwrap() else {
         panic!("expected a file read");
     };
-    assert_eq!(read.content, "content\n");
+    assert_eq!(read.lines[0].text, "content");
 }
 
 /// A policy with no root would treat every path as external, which is a

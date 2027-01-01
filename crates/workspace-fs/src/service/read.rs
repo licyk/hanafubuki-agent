@@ -6,10 +6,9 @@ impl WorkspaceFsService {
     pub(super) fn read_file(
         &self,
         file: ExistingPathPlan,
-        start: ReadFileStart,
-        end_line: Option<u64>,
+        offset: u64,
+        limit: u64,
         max_bytes: usize,
-        line_numbers: bool,
         cancellation: &CancellationToken,
     ) -> Result<WorkspaceFsResult, WorkspaceFsError> {
         revalidate_existing(&file)?;
@@ -26,23 +25,49 @@ impl WorkspaceFsService {
             return Err(WorkspaceFsError::PathChanged);
         }
         let mut reader = BufReader::with_capacity(IO_CHUNK_BYTES, handle);
-        let (offset, start_line) = locate_start(&mut reader, start, cancellation)?;
-        let mut bytes = Vec::with_capacity(max_bytes.min(file.identity.size as usize));
-        let mut line = start_line;
-        while bytes.len() <= max_bytes && end_line.is_none_or(|end| line <= end) {
+        let first = offset.max(1);
+        let requested = limit.max(1);
+        let mut total_lines = 0_u64;
+        let mut raw = Vec::new();
+        let mut lines = Vec::new();
+        let mut used_bytes = 0_usize;
+        let mut page_full = false;
+        loop {
             check_cancel(cancellation)?;
-            let chunk = reader.fill_buf().map_err(read_error)?;
-            if chunk.is_empty() {
+            raw.clear();
+            if reader.read_until(b'\n', &mut raw).map_err(read_error)? == 0 {
                 break;
             }
-            let chunk = &chunk[..chunk.len().min(max_bytes + 1 - bytes.len())];
-            let length = if let Some(end) = end_line {
-                advance_to_line(chunk, &mut line, end.saturating_add(1))
-            } else {
-                chunk.len()
-            };
-            bytes.extend_from_slice(&chunk[..length]);
-            reader.consume(length);
+            total_lines = total_lines.saturating_add(1);
+            if lines.len() as u64 >= requested || total_lines < first {
+                page_full |= total_lines >= first;
+                continue;
+            }
+            if page_full {
+                continue;
+            }
+            let text = std::str::from_utf8(strip_line_end(&raw))
+                .map_err(|_| WorkspaceFsError::BinaryFile)?;
+            let line_cost = text.len().saturating_add(16);
+            if !lines.is_empty() && used_bytes.saturating_add(line_cost) > max_bytes {
+                page_full = true;
+                continue;
+            }
+            let full_chars = text.chars().count();
+            let mut end = text.len();
+            if requested != 1 && full_chars > MAX_READ_LINE_CHARS {
+                end = byte_index_after_chars(text, MAX_READ_LINE_CHARS);
+            }
+            end = end.min(utf8_floor(text, max_bytes));
+            let full_text = end == text.len();
+            let cut = text[..end].to_string();
+            let stored_chars = if full_text { None } else { Some(full_chars) };
+            lines.push(NumberedLine {
+                number: total_lines,
+                text: cut,
+                full_chars: stored_chars,
+            });
+            used_bytes = used_bytes.saturating_add(end.saturating_add(16));
         }
         let completed_identity = identity_from_metadata(
             &file.resolved,
@@ -54,97 +79,38 @@ impl WorkspaceFsService {
         if completed_identity != file.identity {
             return Err(WorkspaceFsError::PathChanged);
         }
-        let truncated = bytes.len() > max_bytes;
-        bytes.truncate(max_bytes);
-        if bytes.contains(&0) {
-            return Err(WorkspaceFsError::BinaryFile);
-        }
-        let content = bounded_utf8(bytes, truncated)?;
-        let content_sha256 = sha256_hex(content.as_bytes());
-        let content_bytes = content.len();
-        let byte_page = matches!(start, ReadFileStart::Offset(_)) && end_line.is_none();
-        let lines = if line_numbers && (byte_page || !content.is_empty()) {
-            numbered_lines(&content, start_line)
-        } else {
-            Vec::new()
+        let next_offset = match lines.last() {
+            Some(last) => last.number.saturating_add(1),
+            None => first,
         };
-        let next_offset = offset.saturating_add(content_bytes);
         Ok(WorkspaceFsResult::FileRead(FileReadResult {
             path: file.identity.path,
-            content,
-            sha256: content_sha256,
-            offset,
-            start_line: Some(start_line),
-            lines,
+            offset: first,
+            total_lines,
             next_offset,
-            bytes: content_bytes,
-            total_bytes: file.identity.size,
-            truncated,
+            lines,
+            truncated: next_offset <= total_lines,
         }))
     }
 }
 
-/// `content`'s lines with their numbers in the file, the first of them
-/// `start_line`. A trailing blank line that only ends the last one is not a
-/// line of its own, as a reader counts them.
-fn numbered_lines(content: &str, start_line: u64) -> Vec<NumberedLine> {
-    let body = content.strip_suffix('\n').unwrap_or(content);
-    body.split('\n')
-        .enumerate()
-        .map(|(index, text)| NumberedLine {
-            number: start_line.saturating_add(index as u64),
-            text: text.strip_suffix('\r').unwrap_or(text).to_string(),
-        })
-        .collect()
+fn strip_line_end(raw: &[u8]) -> &[u8] {
+    let body = raw.strip_suffix(b"\n").unwrap_or(raw);
+    body.strip_suffix(b"\r").unwrap_or(body)
 }
 
-/// Scan in bounded chunks and leave the reader at the selected byte or line.
-fn locate_start(
-    reader: &mut impl BufRead,
-    start: ReadFileStart,
-    cancellation: &CancellationToken,
-) -> Result<(usize, u64), WorkspaceFsError> {
-    let mut offset = 0;
-    let mut line = 1;
-    loop {
-        match start {
-            ReadFileStart::Offset(target) if offset == target => break,
-            ReadFileStart::Line(target) if line == target => break,
-            _ => {}
-        }
-        check_cancel(cancellation)?;
-        let chunk = reader.fill_buf().map_err(read_error)?;
-        if chunk.is_empty() {
-            break;
-        }
-        let length = match start {
-            ReadFileStart::Offset(target) => {
-                let length = chunk.len().min(target - offset);
-                line += chunk[..length]
-                    .iter()
-                    .filter(|&&byte| byte == b'\n')
-                    .count() as u64;
-                length
-            }
-            ReadFileStart::Line(target) => advance_to_line(chunk, &mut line, target),
-        };
-        reader.consume(length);
-        offset += length;
+fn utf8_floor(text: &str, max: usize) -> usize {
+    let mut end = max.min(text.len());
+    while !text.is_char_boundary(end) {
+        end -= 1;
     }
-    Ok((offset, line))
+    end
 }
 
-/// Consume through the newline before `target`, or the whole chunk.
-fn advance_to_line(chunk: &[u8], line: &mut u64, target: u64) -> usize {
-    for (index, &byte) in chunk.iter().enumerate() {
-        if byte == b'\n' {
-            *line += 1;
-            if *line == target {
-                return index + 1;
-            }
-        }
-    }
-    chunk.len()
+fn byte_index_after_chars(text: &str, chars: usize) -> usize {
+    text.char_indices()
+        .nth(chars)
+        .map_or(text.len(), |(index, _)| index)
 }
 
 fn read_error(error: std::io::Error) -> WorkspaceFsError {

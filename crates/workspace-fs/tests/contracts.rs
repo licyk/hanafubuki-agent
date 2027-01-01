@@ -89,16 +89,22 @@ fn reads_are_unreviewed_and_mutations_require_exact_authorization() {
 
     let read = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "tree/a.txt".to_string(),
-        start: ReadFileStart::Offset(0),
-        end_line: None,
-        max_bytes: 5,
-        line_numbers: false,
+        offset: 1,
+        limit: 2000,
+        max_bytes: 64,
     });
     let WorkspaceFsResult::FileRead(read_result) = run(&service, &read).unwrap() else {
         panic!("read result")
     };
-    assert_eq!(read_result.content, "first");
-    assert!(read_result.truncated);
+    assert_eq!(
+        read_result
+            .lines
+            .iter()
+            .map(|line| line.text.as_str())
+            .collect::<Vec<_>>(),
+        ["first needle", "second"]
+    );
+    assert!(!read_result.truncated);
 
     let write = WorkspaceFsRequest::WriteFile(WriteFileRequest {
         path: "tree/new.txt".to_string(),
@@ -137,189 +143,30 @@ fn reads_are_unreviewed_and_mutations_require_exact_authorization() {
 }
 
 #[test]
-fn read_file_pages_utf8_content_from_the_returned_next_offset() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("paged.txt"), "abc😀xyz").unwrap();
-    let service = WorkspaceFsService::new(policy(temp.path()));
-
-    let first = WorkspaceFsRequest::ReadFile(ReadFileRequest {
-        path: "paged.txt".to_string(),
-        start: ReadFileStart::Offset(0),
-        end_line: None,
-        max_bytes: 4,
-        line_numbers: false,
-    });
-    let WorkspaceFsResult::FileRead(first) = run(&service, &first).unwrap() else {
-        panic!("first page")
-    };
-    assert_eq!(first.content, "abc");
-    assert_eq!(first.offset, 0);
-    assert_eq!(first.start_line, Some(1));
-    assert_eq!(first.next_offset, 3);
-    assert!(first.truncated);
-
-    let second = WorkspaceFsRequest::ReadFile(ReadFileRequest {
-        path: "paged.txt".to_string(),
-        start: ReadFileStart::Offset(first.next_offset),
-        end_line: None,
-        max_bytes: 4,
-        line_numbers: false,
-    });
-    let WorkspaceFsResult::FileRead(second) = run(&service, &second).unwrap() else {
-        panic!("second page")
-    };
-    assert_eq!(second.content, "😀");
-    assert_eq!(second.offset, 3);
-    assert_eq!(second.next_offset, 7);
-    assert!(second.truncated);
-
-    let third = WorkspaceFsRequest::ReadFile(ReadFileRequest {
-        path: "paged.txt".to_string(),
-        start: ReadFileStart::Offset(second.next_offset),
-        end_line: None,
-        max_bytes: 4,
-        line_numbers: false,
-    });
-    let WorkspaceFsResult::FileRead(third) = run(&service, &third).unwrap() else {
-        panic!("third page")
-    };
-    assert_eq!(third.content, "xyz");
-    assert_eq!(third.offset, 7);
-    assert_eq!(third.next_offset, 10);
-    assert!(!third.truncated);
-}
-
-#[test]
-fn read_file_counts_the_line_its_page_starts_on() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("lines.txt"), "one\ntwo\nthree\nfour\n").unwrap();
-    let service = WorkspaceFsService::new(policy(temp.path()));
-    let read = |offset| {
-        let request = WorkspaceFsRequest::ReadFile(ReadFileRequest {
-            path: "lines.txt".to_string(),
-            start: ReadFileStart::Offset(offset),
-            end_line: None,
-            max_bytes: 64,
-            line_numbers: false,
-        });
-        let WorkspaceFsResult::FileRead(page) = run(&service, &request).unwrap() else {
-            panic!("a page")
-        };
-        page
-    };
-
-    // At a line's start, inside a line, and at the end of the file.
-    assert_eq!(read(8).start_line, Some(3));
-    assert_eq!(read(8).content.lines().next(), Some("three"));
-    assert_eq!(read(10).start_line, Some(3));
-    assert_eq!(read(19).start_line, Some(5));
-    let encoded = serde_json::to_value(WorkspaceFsResult::FileRead(read(4))).unwrap();
-    assert_eq!(encoded["startLine"], 2);
-
-    // A read recorded before the reader counted lines still decodes.
-    let mut recorded = encoded;
-    recorded.as_object_mut().unwrap().remove("startLine");
-    let WorkspaceFsResult::FileRead(old) = serde_json::from_value(recorded).unwrap() else {
-        panic!("a page")
-    };
-    assert_eq!(old.start_line, None);
-}
-
-#[test]
-fn read_file_numbers_each_line_it_pages_without_changing_the_page() {
-    let temp = TempDir::new().unwrap();
-    fs::write(temp.path().join("numbered.txt"), "one\ntwo\r\nthree\n").unwrap();
-    let service = WorkspaceFsService::new(policy(temp.path()));
-    let read = |offset, line_numbers| {
-        let request = WorkspaceFsRequest::ReadFile(ReadFileRequest {
-            path: "numbered.txt".to_string(),
-            start: ReadFileStart::Offset(offset),
-            end_line: None,
-            max_bytes: 64,
-            line_numbers,
-        });
-        let WorkspaceFsResult::FileRead(page) = run(&service, &request).unwrap() else {
-            panic!("a page")
-        };
-        page
-    };
-
-    let whole = read(0, true);
-    assert_eq!(whole.content, "one\ntwo\r\nthree\n");
-    assert_eq!(whole.start_line, Some(1));
-    assert_eq!(whole.next_offset, whole.content.len());
-    let numbered: Vec<(u64, &str)> = whole
-        .lines
-        .iter()
-        .map(|line| (line.number, line.text.as_str()))
-        .collect();
-    assert_eq!(
-        numbered,
-        vec![(1, "one"), (2, "two"), (3, "three")],
-        "the page's own bytes are unchanged, only the line ends are left out of text"
-    );
-
-    // A page that starts inside the file continues the file's numbering, and
-    // the one that did not ask for lines carries none.
-    let second = read(4, true);
-    assert_eq!(second.start_line, Some(2));
-    assert_eq!(second.content, "two\r\nthree\n");
-    assert_eq!(second.next_offset, 4 + second.content.len());
-    let numbered: Vec<(u64, &str)> = second
-        .lines
-        .iter()
-        .map(|line| (line.number, line.text.as_str()))
-        .collect();
-    assert_eq!(numbered, vec![(2, "two"), (3, "three")]);
-    assert!(read(0, false).lines.is_empty());
-
-    // The numbers are not part of the result unless they were asked for.
-    let encoded = serde_json::to_value(WorkspaceFsResult::FileRead(read(0, false))).unwrap();
-    assert!(encoded.get("lines").is_none());
-}
-
-#[test]
-fn read_file_rejects_offsets_past_eof_and_files_larger_than_128_mib() {
+fn read_file_past_eof_is_empty_and_files_over_128_mib_are_rejected() {
     let temp = TempDir::new().unwrap();
     fs::write(temp.path().join("small.txt"), "small").unwrap();
-    let exact = fs::File::create(temp.path().join("exact-limit.txt")).unwrap();
-    exact.set_len(MAX_READ_FILE_BYTES).unwrap();
     let oversized = fs::File::create(temp.path().join("oversized.txt")).unwrap();
     oversized.set_len(MAX_READ_FILE_BYTES + 1).unwrap();
     let service = WorkspaceFsService::new(policy(temp.path()));
 
     let past_eof = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "small.txt".to_string(),
-        start: ReadFileStart::Offset(6),
-        end_line: None,
-        max_bytes: MIN_READ_PAGE_BYTES,
-        line_numbers: false,
+        offset: 6,
+        limit: 2000,
+        max_bytes: 64,
     });
-    assert!(matches!(
-        service.prepare(&past_eof),
-        Err(WorkspaceFsError::InvalidRequest(message)) if message.contains("exceeds file size")
-    ));
-
-    let exact_eof = WorkspaceFsRequest::ReadFile(ReadFileRequest {
-        path: "exact-limit.txt".to_string(),
-        start: ReadFileStart::Offset(MAX_READ_FILE_BYTES as usize),
-        end_line: None,
-        max_bytes: MIN_READ_PAGE_BYTES,
-        line_numbers: false,
-    });
-    let WorkspaceFsResult::FileRead(exact_eof) = run(&service, &exact_eof).unwrap() else {
-        panic!("exact limit EOF page")
+    let WorkspaceFsResult::FileRead(past) = run(&service, &past_eof).unwrap() else {
+        panic!("past EOF page")
     };
-    assert!(exact_eof.content.is_empty());
-    assert_eq!(exact_eof.next_offset, MAX_READ_FILE_BYTES as usize);
-    assert!(!exact_eof.truncated);
+    assert!(past.lines.is_empty());
+    assert_eq!((past.total_lines, past.truncated), (1, false));
 
     let oversized = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "oversized.txt".to_string(),
-        start: ReadFileStart::Offset(0),
-        end_line: None,
-        max_bytes: MAX_READ_PAGE_BYTES,
-        line_numbers: false,
+        offset: 1,
+        limit: 2000,
+        max_bytes: 64,
     });
     assert!(matches!(
         service.prepare(&oversized),
@@ -528,10 +375,9 @@ fn symlink_target_replacement_invalidates_the_approved_action() {
     let service = WorkspaceFsService::new(policy(temp.path()));
     let request = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "link.txt".to_string(),
-        start: ReadFileStart::Offset(0),
-        end_line: None,
+        offset: 1,
+        limit: 2000,
         max_bytes: 64,
-        line_numbers: false,
     });
     let approval = approved(&service, &request);
     fs::remove_file(temp.path().join("link.txt")).unwrap();
@@ -628,15 +474,14 @@ fn large_files_can_be_created_and_patched_while_reads_remain_paged() {
     run(&service, &add).unwrap();
     let read = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "large.txt".to_string(),
-        start: ReadFileStart::Offset(0),
-        end_line: None,
+        offset: 1,
+        limit: 2000,
         max_bytes: 1024,
-        line_numbers: false,
     });
     let WorkspaceFsResult::FileRead(result) = run(&service, &read).unwrap() else {
         panic!("read")
     };
-    assert_eq!(result.bytes, 1024);
+    assert_eq!(result.lines[0].text.len(), 1024);
     assert!(result.truncated);
 
     let patch = WorkspaceFsRequest::ApplyPatch(ApplyPatchRequest {
@@ -715,10 +560,9 @@ fn protected_application_paths_are_rejected_before_approval() {
     let service = WorkspaceFsService::new(policy);
     let request = WorkspaceFsRequest::ReadFile(ReadFileRequest {
         path: "app-data/credentials.json".to_string(),
-        start: ReadFileStart::Offset(0),
-        end_line: None,
+        offset: 1,
+        limit: 2000,
         max_bytes: 1024,
-        line_numbers: false,
     });
     assert!(matches!(
         service.prepare(&request),

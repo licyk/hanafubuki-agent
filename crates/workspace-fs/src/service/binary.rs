@@ -86,19 +86,3 @@ impl WorkspaceFsService {
         Ok(file)
     }
 }
-
-pub(super) fn bounded_utf8(
-    mut bytes: Vec<u8>,
-    truncated: bool,
-) -> Result<String, WorkspaceFsError> {
-    match String::from_utf8(bytes) {
-        Ok(content) => Ok(content),
-        Err(error) if truncated && error.utf8_error().error_len().is_none() => {
-            let boundary = error.utf8_error().valid_up_to();
-            bytes = error.into_bytes();
-            bytes.truncate(boundary);
-            String::from_utf8(bytes).map_err(|_| WorkspaceFsError::BinaryFile)
-        }
-        Err(_) => Err(WorkspaceFsError::BinaryFile),
-    }
-}

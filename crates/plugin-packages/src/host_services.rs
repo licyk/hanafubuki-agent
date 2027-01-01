@@ -15,9 +15,9 @@ use std::sync::Arc;
 use hanafubuki_agent_foundation::paths::ResolvedPath;
 use hanafubuki_agent_packages::WorkspaceAccess;
 use hanafubuki_agent_workspace_fs::{
-    DirectoryListing, FileReadResult, ListDirectoryRequest, ReadFileRequest, ReadFileStart,
-    SearchResults, SearchTextRequest, WorkspaceFsRequest, WorkspaceFsResult, WorkspaceFsService,
-    MAX_DIRECTORY_DEPTH, MAX_LIST_ENTRIES, MAX_READ_PAGE_BYTES,
+    DirectoryListing, FileReadResult, ListDirectoryRequest, ReadFileRequest, SearchResults,
+    SearchTextRequest, WorkspaceFsRequest, WorkspaceFsResult, WorkspaceFsService,
+    DEFAULT_READ_LINES, DEFAULT_READ_PAGE_BYTES, MAX_DIRECTORY_DEPTH, MAX_LIST_ENTRIES,
 };
 use kardia_core::{Context, PluginDef};
 use kardia_hmr::{register_action, HostAction};
@@ -138,20 +138,14 @@ impl AgentActions {
         }
     }
 
-    /// `file`, a file the workspace policy allows, from byte `offset` to
-    /// `end_line`.
-    fn read(
-        &self,
-        file: &str,
-        offset: usize,
-        end_line: Option<u64>,
-    ) -> Result<FileReadResult, String> {
+    /// `file`, a file the workspace policy allows, `limit` lines from line
+    /// `offset` (1-based).
+    fn read(&self, file: &str, offset: u64, limit: u64) -> Result<FileReadResult, String> {
         let request = WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: file.to_string(),
-            start: ReadFileStart::Offset(offset),
-            end_line,
-            max_bytes: MAX_READ_PAGE_BYTES,
-            line_numbers: false,
+            offset,
+            limit,
+            max_bytes: DEFAULT_READ_PAGE_BYTES,
         });
         match self
             .readable()?
@@ -187,6 +181,7 @@ impl HostAction for AgentActions {
     fn call(&self, method: &str, args: Value) -> kardia_core::Result<Value> {
         let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
         let whole = |key: &str| args.get(key).and_then(Value::as_u64).map(|n| n as usize);
+        let number = |key: &str| args.get(key).and_then(Value::as_u64);
         let answer = match method {
             "workspace.list" => self
                 .list(
@@ -198,8 +193,16 @@ impl HostAction for AgentActions {
             "workspace.read" => self
                 .read(
                     text("path"),
-                    whole("offset").unwrap_or(0),
-                    args.get("endLine").and_then(Value::as_u64),
+                    number("startLine")
+                        .or_else(|| number("offset"))
+                        .unwrap_or(1),
+                    number("limit")
+                        .or_else(|| {
+                            let start = number("startLine")?.max(1);
+                            let end = number("endLine")?;
+                            Some(end.saturating_sub(start).saturating_add(1).max(1))
+                        })
+                        .unwrap_or(DEFAULT_READ_LINES),
                 )
                 .and_then(|read| serde_json::to_value(read).map_err(|e| e.to_string())),
             "workspace.search" => self

@@ -369,36 +369,23 @@
         "type": "function"
       },
       {
-        "description": "Read one bounded UTF-8 page from a file up to 128 MiB. Start at a byte offset (default 0) or at startLine (1-based). endLine is inclusive. While truncated, continue with offset=nextOffset and keep the same endLine. Set lineNumbers to also get each line of the page with the number it has in the file; content and nextOffset stay as they are.",
+        "description": "Read a UTF-8 text file (up to 128 MiB) as numbered lines. offset is the 1-based first line to read (default 1); limit is how many lines to read (default 2000). Each page respects an internal byte budget and cuts very long lines. When the page does not reach the end of the file, the trailing note gives the offset to pass next.",
         "name": "read_file",
         "parameters": {
           "additionalProperties": false,
           "properties": {
-            "endLine": {
+            "limit": {
               "minimum": 1,
               "type": "integer"
             },
-            "lineNumbers": {
-              "type": "boolean"
-            },
-            "maxBytes": {
-              "maximum": 262144,
-              "minimum": 4,
-              "type": "integer"
-            },
             "offset": {
-              "maximum": 134217728,
-              "minimum": 0,
+              "minimum": 1,
               "type": "integer"
             },
             "path": {
               "maxLength": 4096,
               "minLength": 1,
               "type": "string"
-            },
-            "startLine": {
-              "minimum": 1,
-              "type": "integer"
             }
           },
           "required": [
@@ -1703,36 +1690,23 @@
         "type": "function"
       },
       {
-        "description": "Read one bounded UTF-8 page from a file up to 128 MiB. Start at a byte offset (default 0) or at startLine (1-based). endLine is inclusive. While truncated, continue with offset=nextOffset and keep the same endLine. Set lineNumbers to also get each line of the page with the number it has in the file; content and nextOffset stay as they are.",
+        "description": "Read a UTF-8 text file (up to 128 MiB) as numbered lines. offset is the 1-based first line to read (default 1); limit is how many lines to read (default 2000). Each page respects an internal byte budget and cuts very long lines. When the page does not reach the end of the file, the trailing note gives the offset to pass next.",
         "name": "read_file",
         "parameters": {
           "additionalProperties": false,
           "properties": {
-            "endLine": {
+            "limit": {
               "minimum": 1,
               "type": "integer"
             },
-            "lineNumbers": {
-              "type": "boolean"
-            },
-            "maxBytes": {
-              "maximum": 262144,
-              "minimum": 4,
-              "type": "integer"
-            },
             "offset": {
-              "maximum": 134217728,
-              "minimum": 0,
+              "minimum": 1,
               "type": "integer"
             },
             "path": {
               "maxLength": 4096,
               "minLength": 1,
               "type": "string"
-            },
-            "startLine": {
-              "minimum": 1,
-              "type": "integer"
             }
           },
           "required": [

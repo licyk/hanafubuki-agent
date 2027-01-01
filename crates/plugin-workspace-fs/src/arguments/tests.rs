@@ -1,6 +1,7 @@
 use hanafubuki_agent_contracts::ToolCallValidationError;
 use hanafubuki_agent_workspace_fs::{
-    ApplyPatchRequest, ReadFileRequest, ReadFileStart, WorkspaceFsRequest,
+    ApplyPatchRequest, ReadFileRequest, WorkspaceFsRequest, DEFAULT_READ_LINES,
+    DEFAULT_READ_PAGE_BYTES,
 };
 use serde_json::json;
 
@@ -12,7 +13,7 @@ fn filesystem_tools_are_typed_bounded_contracts_without_raw_escape_hatches() {
     let cases = [
         (
             FsToolKind::ReadFile,
-            json!({"path": "README.md", "offset": 0, "maxBytes": 4096}),
+            json!({"path": "README.md", "offset": 3, "limit": 40}),
         ),
         (
             FsToolKind::ApplyPatch,
@@ -37,49 +38,31 @@ fn filesystem_tools_are_typed_bounded_contracts_without_raw_escape_hatches() {
 fn limits_out_of_range_are_clamped_to_their_bounds_with_a_note() {
     let (request, notes) = parse(
         FsToolKind::ReadFile,
-        &json!({"path": "x", "offset": 134217729_u64, "maxBytes": 262145}),
+        &json!({"path": "x", "offset": 0, "limit": 0}),
     )
     .unwrap();
     assert_eq!(
         request,
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "x".to_string(),
-            start: ReadFileStart::Offset(134217728),
-            end_line: None,
-            max_bytes: 262144,
-            line_numbers: false,
+            offset: 1,
+            limit: 1,
+            max_bytes: DEFAULT_READ_PAGE_BYTES,
         })
     );
     assert_eq!(
         notes.notes(),
         [
-            "offset 134217729 is above its maximum; 134217728 was used",
-            "maxBytes 262145 is above its maximum; 262144 was used",
+            "offset 0 is below its minimum; 1 was used",
+            "limit 0 is below its minimum; 1 was used",
         ]
     );
-    // Asking for line numbers is passed through as given.
-    let (request, _) = parse(
-        FsToolKind::ReadFile,
-        &json!({"path": "x", "offset": 0, "maxBytes": 4, "lineNumbers": true}),
-    )
-    .unwrap();
-    assert!(matches!(
-        request,
-        WorkspaceFsRequest::ReadFile(ReadFileRequest {
-            line_numbers: true,
-            ..
-        })
-    ));
-    // A limit that is not a number is an error naming the field.
     assert_eq!(
-        parse(
-            FsToolKind::ReadFile,
-            &json!({"path": "x", "offset": 0, "maxBytes": "lots"})
-        )
-        .map(|(request, _)| request)
-        .unwrap_err()
-        .to_string(),
-        "invalid tool argument maxBytes: must be an integer"
+        parse(FsToolKind::ReadFile, &json!({"path": "x", "limit": "lots"}))
+            .map(|(request, _)| request)
+            .unwrap_err()
+            .to_string(),
+        "invalid tool argument limit: must be an integer"
     );
 }
 
@@ -89,7 +72,7 @@ fn omitted_or_null_limits_take_their_defaults_without_widening_containment() {
     // it, so defaults never change which path is checked.
     let (request, notes) = parse(
         FsToolKind::ReadFile,
-        &json!({"path": "../outside", "offset": null, "maxBytes": null}),
+        &json!({"path": "../outside", "offset": null, "limit": null}),
     )
     .unwrap();
     assert!(notes.is_empty());
@@ -97,15 +80,14 @@ fn omitted_or_null_limits_take_their_defaults_without_widening_containment() {
         request,
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
             path: "../outside".to_string(),
-            start: ReadFileStart::Offset(0),
-            end_line: None,
-            max_bytes: 65536,
-            line_numbers: false,
+            offset: 1,
+            limit: DEFAULT_READ_LINES,
+            max_bytes: DEFAULT_READ_PAGE_BYTES,
         })
     );
     assert!(parse(FsToolKind::ReadFile, &json!({"path": "x"})).is_ok());
     assert_eq!(
-        parse(FsToolKind::ReadFile, &json!({"maxBytes": 4})).map(|(request, _)| request),
+        parse(FsToolKind::ReadFile, &json!({"limit": 4})).map(|(request, _)| request),
         Err(ToolCallValidationError::MissingArgument("path"))
     );
 }
@@ -146,23 +128,38 @@ fn apply_patch_can_create_an_empty_file() {
     assert!(parse(FsToolKind::ApplyPatch, &json!(empty)).is_ok());
 }
 #[test]
-fn read_file_accepts_a_line_range_without_byte_arguments() {
+fn read_file_tolerates_legacy_parameters_and_unknown_keys() {
     let args = json!({"path": "a.rs", "startLine": 3, "endLine": 7});
     assert!(matches!(
         parse(FsToolKind::ReadFile, &args).unwrap().0,
         WorkspaceFsRequest::ReadFile(ReadFileRequest {
-            start: ReadFileStart::Line(3),
-            end_line: Some(7),
-            max_bytes: 65536,
+            offset: 3,
+            limit: 5,
             ..
         })
     ));
-    let mut ambiguous = args;
-    ambiguous["offset"] = json!(0);
-    assert!(parse(FsToolKind::ReadFile, &ambiguous)
-        .unwrap_err()
-        .to_string()
-        .contains("either offset or startLine"));
+    // Old byte-paging calls and arbitrary unknown keys never reject a call.
+    for old in [
+        json!({"path": "a.rs", "offset": 1024, "maxBytes": 4096, "lineNumbers": true}),
+        json!({"path": "a.rs", "startLine": 4, "offset": 999, "futureKey": "anything"}),
+        json!({"path": "a.rs", "startLine": "bad-type-but-ignored", "offset": 2}),
+    ] {
+        assert!(parse(FsToolKind::ReadFile, &old).is_ok(), "{old}");
+    }
+    assert_eq!(
+        parse(
+            FsToolKind::ReadFile,
+            &json!({"path": "a.rs", "startLine": 4, "offset": 999})
+        )
+        .unwrap()
+        .0,
+        WorkspaceFsRequest::ReadFile(ReadFileRequest {
+            path: "a.rs".to_string(),
+            offset: 4,
+            limit: DEFAULT_READ_LINES,
+            max_bytes: DEFAULT_READ_PAGE_BYTES,
+        })
+    );
 }
 
 /// The four tools that left the plugin are no longer kinds; the plugin's

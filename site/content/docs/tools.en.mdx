@@ -97,10 +97,10 @@ In a [review](/docs/sessions#reviews), the prompt asks for read-only commands su
 
 ## Files [#files]
 
-| Tool          | Does                                             |
-| ------------- | ------------------------------------------------ |
-| `read_file`   | Reads a file, page by page, up to 256 KiB a page |
-| `apply_patch` | Creates, changes and deletes files as a patch    |
+| Tool          | Does                                                    |
+| ------------- | ------------------------------------------------------- |
+| `read_file`   | Reads a UTF-8 text file as numbered lines, page by page |
+| `apply_patch` | Creates, changes and deletes files as a patch           |
 
 Listing a directory, searching text, moving and deleting files are shell work now: run `ls`, `rg`, `mv` or `rm` with `exec_command`, inside the sandbox and under its approval.
 
@@ -112,8 +112,8 @@ Listing a directory, searching text, moving and deleting files are shell work no
 - A failed preflight, a denied approval or a changed source detected before execution leaves all files untouched. After approval the Agent writes in order. `Add File` and `Move to` can create nested parent directories. An I/O error or cancellation during execution leaves earlier writes and directory creation in place. The standalone `apply_patch` command applies each step directly, so even a later mismatch leaves earlier writes in place.
 - Patch text and Update sources use UTF-8 and may contain NUL. Add and Move can overwrite a non-UTF-8 destination. The Agent reads the original UTF-8 text before deletion. For files containing arbitrary bytes, move or remove them with shell commands (`mv`, `rm`) under the same approval and sandbox.
 - Reading is not limited to the workspace roots. A write by `apply_patch` anywhere needs an approval; one that touches a path outside the workspace roots is critical, and its summary names those paths.
-- `read_file` pages by bytes: `offset` is where its page starts and `nextOffset` where the next one does. Its result also counts the line the page starts on, `startLine` (from 1), so the lines it read can be numbered; `lineNumbers` adds those lines, each with its number, beside the page's unchanged `content`.
-- To read an inclusive line range, pass `{"path":"src/lib.rs","startLine":10,"endLine":20}`. Lines start at 1. Omit `endLine` to read through EOF. Each page still respects `maxBytes`. While `truncated` is true, replace `startLine` with `offset: nextOffset` and keep the same `endLine`.
+- `read_file` pages by lines: `offset` is the first line to read (1-based, default 1) and `limit` how many lines (default 2000). Each result row is `line-number<TAB>text`, followed by a bracketed note stating the range and total line count; while the page stops before EOF, that note gives the `offset` for the next page (for example, `offset=51 goes on`).
+- Each page also respects an internal byte budget (64 KiB) but always stops at the end of a line. Lines longer than 2000 characters are cut with their original character count noted; run an `exec_command` or read that single line to see all of it. Legacy arguments (`startLine`, `endLine`, `maxBytes`, `lineNumbers`) are tolerated when older history is replayed.
 - The terminal shows the proposed diff for approval. The result shows where changes landed, including completed edits and the error after a partial failure. See [Tool calls](/docs/terminal-interface#tools).
 
 This patch creates `notes.txt` and edits it twice. The third step reads the `B` written by the second. Change `-B` to `-A` in that step and the Agent rejects the entire patch before approval.

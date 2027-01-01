@@ -200,8 +200,11 @@ pub async fn a_guest_calls_the_agent_it_is_granted() {
                 agent("workspace.read", json!({ "path": "notes.txt" })),
             )
             .await
-            .map(|read| read["content"].clone()),
-        Ok(json!("first\nsecond\n"))
+            .map(|read| read["lines"].clone()),
+        Ok(json!([
+            { "number": 1, "text": "first" },
+            { "number": 2, "text": "second" }
+        ]))
     );
     // A protected subtree is the policy's to refuse.
     let refused = fixture

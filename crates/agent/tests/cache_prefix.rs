@@ -172,7 +172,7 @@ async fn compaction_starts_one_new_canonical_prefix_then_preserves_it() {
 async fn switching_mode_after_compaction_keeps_the_baseline_explicitly_historical() {
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(file.path(), "Synthetic read-only planning fixture").unwrap();
-    let first = String::from_utf8(call("read", "read_file", json!({"path": file.path(), "offset": 0, "maxBytes": 100}))).unwrap()
+    let first = String::from_utf8(call("read", "read_file", json!({"path": file.path(), "offset": 1, "limit": 10}))).unwrap()
         .replace("data: [DONE]", "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":95000,\"completion_tokens\":1}}\n\ndata: [DONE]");
     let mut responses = vec![(first.into_bytes(), Duration::ZERO)];
     responses.extend((0..4).map(|_| (answer(), Duration::ZERO)));

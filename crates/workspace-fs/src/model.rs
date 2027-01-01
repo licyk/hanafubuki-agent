@@ -13,6 +13,9 @@ pub const MAX_LIST_ENTRIES: usize = 500;
 pub const MAX_DIRECTORY_DEPTH: usize = 8;
 pub const MIN_READ_PAGE_BYTES: usize = 4;
 pub const MAX_READ_PAGE_BYTES: usize = 256 * 1024;
+pub const DEFAULT_READ_LINES: u64 = 2_000;
+pub const MAX_READ_LINE_CHARS: usize = 2_000;
+pub const DEFAULT_READ_PAGE_BYTES: usize = 64 * 1024;
 pub const MAX_READ_FILE_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_WRITE_BYTES: usize = 1024 * 1024;
 
@@ -32,22 +35,16 @@ pub struct SearchTextRequest {
     pub max_bytes: Option<u64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ReadFileStart {
-    Offset(usize),
-    #[serde(rename = "startLine")]
-    Line(u64),
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReadFileRequest {
     pub path: String,
-    pub start: ReadFileStart,
-    pub end_line: Option<u64>,
+    /// First line to read, 1-based. `0` is read as line 1.
+    pub offset: u64,
+    /// Number of lines to read; `0` reads `DEFAULT_READ_LINES`.
+    pub limit: u64,
+    /// Internal byte budget for one page; lines never cross pages mid-line
+    /// except when a single line exceeds it.
     pub max_bytes: usize,
-    /// Number each line of the page, so a caller can name a line it read.
-    pub line_numbers: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,21 +129,14 @@ pub struct SearchResults {
 #[serde(rename_all = "camelCase")]
 pub struct FileReadResult {
     pub path: String,
-    pub content: String,
-    pub sha256: String,
-    pub offset: usize,
-    /// The number of the line `offset` is on, counting from 1. Absent from
-    /// a read recorded before the reader counted it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_line: Option<u64>,
-    /// Each line of `content` with the number it has in the file, when the
-    /// read asked for them: `content` stays as the file has it, so `offset`
-    /// and `nextOffset` still count its bytes.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Line number of the first line in `lines` (1-based).
+    pub offset: u64,
+    pub total_lines: u64,
+    /// `offset + lines.len()`: pass as `offset` to continue with the next
+    /// unread line.
+    pub next_offset: u64,
     pub lines: Vec<NumberedLine>,
-    pub next_offset: usize,
-    pub bytes: usize,
-    pub total_bytes: u64,
+    /// True when the file has lines after this page.
     pub truncated: bool,
 }
 
@@ -156,6 +146,9 @@ pub struct FileReadResult {
 pub struct NumberedLine {
     pub number: u64,
     pub text: String,
+    /// Original character count when `text` was shortened to fit a page limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub full_chars: Option<usize>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

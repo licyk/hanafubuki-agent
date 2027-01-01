@@ -25,10 +25,8 @@ pub(super) enum CanonicalFileAction<'a> {
     },
     ReadFile {
         file: &'a PathIdentity,
-        #[serde(flatten)]
-        start: crate::ReadFileStart,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        end_line: Option<u64>,
+        offset: u64,
+        limit: u64,
         max_bytes: usize,
     },
     WriteFile {

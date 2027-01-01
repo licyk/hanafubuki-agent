@@ -1,5 +1,6 @@
 use hanafubuki_agent_contracts::ToolResult;
 use hanafubuki_agent_contracts::{AgentPatchLine, AgentPatchLineKind, AgentPatchOperation};
+use hanafubuki_agent_tool_contracts::ToolOutputContent;
 use serde_json::json;
 
 use super::*;
@@ -14,8 +15,8 @@ fn output(value: Value) -> ToolOutput {
 
 #[test]
 fn a_read_shows_its_text_numbered_from_the_line_it_starts_on() {
-    let arguments = json!({ "path": "src/lib.rs", "offset": 0, "maxBytes": null });
-    let read = |offset: u64, start_line: Option<u64>| {
+    let arguments = json!({ "path": "src/lib.rs", "offset": 1, "limit": 50 });
+    let legacy_read = |offset: u64, start_line: Option<u64>| {
         let mut read = json!({
             "type": "file_read", "path": "/w/src/lib.rs", "content": "fn a() {}\n",
             "sha256": "00", "offset": offset, "nextOffset": offset + 10, "bytes": 10,
@@ -36,7 +37,7 @@ fn a_read_shows_its_text_numbered_from_the_line_it_starts_on() {
         Some("src/lib.rs")
     );
     assert_eq!(
-        PRESENTER.display(READ_FILE, &arguments, &read(0, Some(1))),
+        PRESENTER.display(READ_FILE, &arguments, &legacy_read(0, Some(1))),
         Some(AgentToolDisplay::FileRead {
             path: "/w/src/lib.rs".to_string(),
             start_line: Some(1),
@@ -44,11 +45,76 @@ fn a_read_shows_its_text_numbered_from_the_line_it_starts_on() {
             truncated: true,
         })
     );
-    assert_eq!(start_line(&read(10, Some(4))), Some(4));
+    assert_eq!(start_line(&legacy_read(10, Some(4))), Some(4));
     // A read recorded before the reader counted lines: numbered only from
     // the start.
-    assert_eq!(start_line(&read(0, None)), Some(1));
-    assert_eq!(start_line(&read(10, None)), None);
+    assert_eq!(start_line(&legacy_read(0, None)), Some(1));
+    assert_eq!(start_line(&legacy_read(10, None)), None);
+
+    // A read this build committed carries numbered text, no structured copy.
+    let rendered = ToolOutput {
+        content: vec![ToolOutputContent::Text {
+            text: "4\tfn a() {}\n5\tfn b() {}\n\n(Showing lines 4-5 of 20; offset=6 goes on.)"
+                .into(),
+        }],
+        structured_content: None,
+        is_error: false,
+    };
+    assert_eq!(
+        PRESENTER.display(READ_FILE, &arguments, &rendered),
+        Some(AgentToolDisplay::FileRead {
+            path: "src/lib.rs".to_string(),
+            start_line: Some(4),
+            text: "fn a() {}\nfn b() {}".to_string(),
+            truncated: true,
+        })
+    );
+
+    let prose = ToolOutput {
+        content: vec![ToolOutputContent::Text {
+            text: "1\tintro\n2\t\n3\t(ordinary note)".into(),
+        }],
+        structured_content: None,
+        is_error: false,
+    };
+    assert_eq!(
+        PRESENTER.display(READ_FILE, &arguments, &prose),
+        Some(AgentToolDisplay::FileRead {
+            path: "src/lib.rs".to_string(),
+            start_line: Some(1),
+            text: "intro\n\n(ordinary note)".to_string(),
+            truncated: false,
+        })
+    );
+}
+
+#[test]
+fn unreadable_or_foreign_outputs_fall_back_without_panicking() {
+    for bad in [
+        json!({"type": "file_read"}),
+        json!({"type": "file_read", "path": 42, "lines": "not an array"}),
+        json!({"type": "directory_listing", "root": "."}),
+        json!({"type": "file_written", "path": "a.txt"}),
+    ] {
+        assert_eq!(
+            PRESENTER.display(READ_FILE, &json!({"path": "a.txt"}), &output(bad)),
+            None
+        );
+    }
+    for bad_text in [
+        "no tabs here\n(Showing lines 1-1 of 2; offset=2 goes on.)",
+        "abc\tdef",
+    ] {
+        let output = ToolOutput {
+            content: vec![ToolOutputContent::Text {
+                text: bad_text.into(),
+            }],
+            structured_content: None,
+            is_error: false,
+        };
+        let shown = PRESENTER.display(READ_FILE, &json!({"path": "a.txt"}), &output);
+        assert!(shown.is_none(), "{bad_text}");
+    }
 }
 
 #[test]

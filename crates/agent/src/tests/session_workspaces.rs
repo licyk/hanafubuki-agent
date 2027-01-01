@@ -6,7 +6,7 @@ use hanafubuki_agent_kernel::{
 
 #[tokio::test(flavor = "multi_thread")]
 async fn concurrent_sessions_keep_distinct_files_context_skills_and_execution_roots() {
-    let arguments = json!({"path":"identity.txt", "offset":0, "maxBytes":128}).to_string();
+    let arguments = json!({"path":"identity.txt", "offset":1, "limit":10}).to_string();
     let server = FakeServer::start(vec![
         (tool_events("read_file", &arguments), Duration::ZERO),
         (tool_events("read_file", &arguments), Duration::ZERO),

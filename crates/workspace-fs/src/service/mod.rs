@@ -183,11 +183,10 @@ impl WorkspaceFsService {
             ),
             WorkspaceOperationPlan::ReadFile {
                 file,
-                start,
-                end_line,
+                offset,
+                limit,
                 max_bytes,
-                line_numbers,
-            } => self.read_file(file, start, end_line, max_bytes, line_numbers, cancellation),
+            } => self.read_file(file, offset, limit, max_bytes, cancellation),
             WorkspaceOperationPlan::WriteFile {
                 target,
                 content,
@@ -229,6 +228,5 @@ mod revalidate;
 mod search;
 mod write;
 
-use binary::bounded_utf8;
 use platform_move::move_no_replace;
 use revalidate::*;

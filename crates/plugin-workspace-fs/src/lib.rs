@@ -5,6 +5,7 @@
 mod arguments;
 mod plugin;
 mod presenter;
+mod read_view;
 mod receipts;
 mod specs;
 mod tool;
