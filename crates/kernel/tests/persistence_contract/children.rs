@@ -188,6 +188,55 @@ fn a_child_context_is_continuation_context_only() {
     ));
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_durable_child_at_the_parent_head_survives_a_parent_commit_between_snapshot_and_fork() {
+    let store = Arc::new(RecordingHistoryStore::default());
+    let service = Arc::new(AgentService::with_history_store(
+        scripted(&["Parent answer."]),
+        AgentKernelRegistries::default(),
+        store.clone(),
+    ));
+    let parent = service.create_session(text_session_config()).unwrap();
+    service
+        .start_turn(parent.id, "Parent question.")
+        .await
+        .unwrap();
+    let weak = Arc::downgrade(&service);
+    *store.head_fork_interference.lock().unwrap() = Some(Box::new(move || {
+        let service = weak.upgrade().unwrap();
+        let snap = service.snapshot(parent.id).unwrap();
+        service
+            .set_session_instructions(
+                parent.id,
+                snap.generation,
+                snap.revision,
+                "Updated while forking.".to_string(),
+            )
+            .unwrap();
+    }));
+
+    let child = tokio::task::spawn_blocking(move || {
+        service.create_child_session(child_request(
+            parent.id,
+            AgentSessionPersistence::Durable,
+            AgentChildSessionBase::ParentHead,
+        ))
+    })
+    .await
+    .unwrap()
+    .unwrap();
+
+    assert_eq!(child.forked_from_session_id, Some(parent.id));
+    assert_eq!(
+        store
+            .load_runtime_state(child.id)
+            .unwrap()
+            .parent_session_id,
+        Some(parent.id)
+    );
+    assert!(store.head_fork_interference.lock().unwrap().is_none());
+}
+
 /// A record or a summary written before the lineage fields existed reads
 /// them as none, and an origin this build does not know reads as none.
 #[tokio::test]

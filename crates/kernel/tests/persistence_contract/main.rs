@@ -271,6 +271,7 @@ struct RecordingHistoryStore {
     /// Drops the next queued delta with its acknowledgement unanswered, as
     /// a writer that stopped would.
     drop_next_queued_delta: AtomicBool,
+    head_fork_interference: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     load_model_context_calls: AtomicUsize,
 }
 
@@ -467,6 +468,23 @@ impl AgentHistoryStore for RecordingHistoryStore {
     ) -> Result<AgentHistoryBase, AgentHistoryStoreError> {
         self.commits.lock().unwrap().push(commit.clone());
         self.inner.create_fork(source_session_id, point, commit)
+    }
+
+    fn create_fork_at_head(
+        &self,
+        source_session_id: AgentSessionId,
+        source_revision: AgentRevision,
+        commit: AgentConversationCommit,
+    ) -> Result<AgentHistoryBase, AgentHistoryStoreError> {
+        if let Some(interference) = self.head_fork_interference.lock().unwrap().take() {
+            interference();
+            let current = self.inner.load_runtime_state(source_session_id)?.revision;
+            if current != source_revision {
+                return Err(AgentHistoryStoreError::StaleRevision);
+            }
+        }
+        self.inner
+            .create_fork_at_head(source_session_id, source_revision, commit)
     }
 
     fn flush_session(&self, session_id: AgentSessionId) -> Result<(), AgentHistoryStoreError> {

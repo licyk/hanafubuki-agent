@@ -38,63 +38,96 @@ impl AgentService {
         }
         validate_child_context(&request.context)?;
         let parent_id = request.parent_session_id;
-        let parent = (*self.session(parent_id)?.lock_after_persistence_blocking()?).clone();
-        let ephemeral = request.persistence == AgentSessionPersistence::Ephemeral;
-        let base = self.child_history(
-            &parent,
-            request.base,
-            ephemeral || request.origin == AgentSessionOrigin::Side,
-        )?;
-        // History starts with a turn: context can only follow one.
-        if base.history.is_empty() && !request.context.is_empty() {
-            return Err(AgentError::InvalidInput(
-                "a child session's context follows the history it inherits, and there is none: the parent has had no turn yet"
-                    .to_string(),
-            ));
-        }
-        let session_id = self
-            .inner
-            .history_store
-            .allocate_session_id()
-            .map_err(history_store_error)?;
-        let fork_point = base.fork_point;
-        let mut record = child_record(session_id, &parent, &request, base);
-        normalize_session_config(&mut record.settings.config);
-        // The role instructions come from the request, not the parent.
-        validate_session_config(&record.settings.config, self.inner.limits)?;
-        validate_history_append(&record, &request.context, self.inner.limits)?;
-        append_history(&mut record, &request.context);
-        if ephemeral {
-            self.inner
+        self.persist_child_at_head(
+            &request,
+            parent_id,
+            request.persistence == AgentSessionPersistence::Ephemeral,
+        )
+    }
+
+    /// A durable `ParentHead` fork without a `BeforeTurn` point reads the
+    /// parent's snapshot first and writes its base later; a parent commit in
+    /// between makes `create_fork_at_head` refuse the revision as stale. For
+    /// that case only, re-read the parent and try again with a fresh child.
+    fn persist_child_at_head(
+        &self,
+        request: &AgentChildSessionRequest,
+        parent_id: AgentSessionId,
+        ephemeral: bool,
+    ) -> Result<AgentSessionRuntimeSnapshot, AgentError> {
+        const MAX_STALE_ATTEMPTS: usize = 8;
+        for attempt in 0..MAX_STALE_ATTEMPTS {
+            let parent = (*self.session(parent_id)?.lock_after_persistence_blocking()?).clone();
+            let base = self.child_history(
+                &parent,
+                request.base,
+                ephemeral || request.origin == AgentSessionOrigin::Side,
+            )?;
+            if base.history.is_empty() && !request.context.is_empty() {
+                return Err(AgentError::InvalidInput(
+                    "a child session's context follows the history it inherits, and there is none: the parent has had no turn yet"
+                        .to_string(),
+                ));
+            }
+            let session_id = self
+                .inner
                 .history_store
-                .admit_ephemeral(session_id, Some(parent_id));
+                .allocate_session_id()
+                .map_err(history_store_error)?;
+            let fork_point = base.fork_point;
+            let source_revision = AgentRevision::new(parent.status.revision);
+            let mut record = child_record(session_id, &parent, request, base);
+            normalize_session_config(&mut record.settings.config);
+            // The role instructions come from the request, not the parent.
+            validate_session_config(&record.settings.config, self.inner.limits)?;
+            validate_history_append(&record, &request.context, self.inner.limits)?;
+            append_history(&mut record, &request.context);
+            if ephemeral {
+                self.inner
+                    .history_store
+                    .admit_ephemeral(session_id, Some(parent_id));
+            }
+            let cell = match self.inner.sessions.insert(record, &self.inner.accepting) {
+                Ok(cell) => cell,
+                Err(error) => {
+                    self.inner.history_store.forget_ephemeral(session_id);
+                    return Err(error);
+                }
+            };
+            let persisted = match (ephemeral, request.base, fork_point) {
+                (true, _, _) | (false, AgentChildSessionBase::Empty, _) => {
+                    self.persist_current_conversation(&cell, true).map(|_| true)
+                }
+                (false, AgentChildSessionBase::ParentHead, None) => self
+                    .persist_current_head_fork(&cell, parent_id, source_revision)
+                    .map(|_| true),
+                (false, AgentChildSessionBase::ParentHead, Some(point)) => self
+                    .persist_current_fork(&cell, parent_id, point)
+                    .map(|_| true),
+            };
+            match persisted {
+                Ok(true) => return self.snapshot(session_id),
+                Ok(false) => unreachable!(),
+                Err(error) => {
+                    self.remove_unpersisted_session(&cell);
+                    self.inner.history_store.forget_ephemeral(session_id);
+                    let parent_moved_on = self
+                        .session(parent_id)
+                        .ok()
+                        .and_then(|parent| {
+                            parent
+                                .lock_after_persistence_blocking()
+                                .ok()
+                                .map(|parent| parent.status.revision > source_revision.value())
+                        })
+                        .unwrap_or(false);
+                    if !parent_moved_on || attempt + 1 == MAX_STALE_ATTEMPTS {
+                        return Err(error);
+                    }
+                }
+            }
         }
-        let cell = match self.inner.sessions.insert(record, &self.inner.accepting) {
-            Ok(cell) => cell,
-            Err(error) => {
-                self.inner.history_store.forget_ephemeral(session_id);
-                return Err(error);
-            }
-        };
-        let persisted = match (ephemeral, request.base, fork_point) {
-            (true, _, _) | (false, AgentChildSessionBase::Empty, _) => {
-                self.persist_current_conversation(&cell, true)
-            }
-            (false, AgentChildSessionBase::ParentHead, None) => self.persist_current_head_fork(
-                &cell,
-                parent_id,
-                AgentRevision::new(parent.status.revision),
-            ),
-            (false, AgentChildSessionBase::ParentHead, Some(point)) => {
-                self.persist_current_fork(&cell, parent_id, point)
-            }
-        };
-        if let Err(error) = persisted {
-            self.remove_unpersisted_session(&cell);
-            self.inner.history_store.forget_ephemeral(session_id);
-            return Err(error);
-        }
-        self.snapshot(session_id)
+        unreachable!()
     }
 
     /// Closes the ephemeral session `session_id`: cancels its running turn
