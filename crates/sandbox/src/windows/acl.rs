@@ -95,7 +95,7 @@ pub(crate) fn ensure_allow_write_ace(path: &Path, sid: &LocalSid) -> Result<(), 
     dacl.set_with(&file, SE_FILE_OBJECT, sid, WRITE_ALLOW_MASK, SET_ACCESS)
 }
 
-/// Grants an elevated sandbox identity the reads its command needs.
+/// Access to the runner or working directory never grants its descendants.
 pub(crate) fn ensure_allow_read_ace(path: &Path, sid: &LocalSid) -> Result<(), AclError> {
     let mask = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
     let dacl = Dacl::of(&open(path, READ_CONTROL)?, SE_FILE_OBJECT)?;
@@ -103,7 +103,7 @@ pub(crate) fn ensure_allow_read_ace(path: &Path, sid: &LocalSid) -> Result<(), A
         return Ok(());
     }
     let file = writable(path)?;
-    dacl.set_with(&file, SE_FILE_OBJECT, sid, mask, GRANT_ACCESS)
+    dacl.set_entry(&file, SE_FILE_OBJECT, sid, mask, GRANT_ACCESS, 0)
 }
 
 /// Denies `sid` writing `path` and everything under it, unless it is denied
@@ -340,3 +340,6 @@ fn equal(ace_sid: *mut c_void, sid: &LocalSid) -> bool {
     // SAFETY: both are valid SIDs.
     unsafe { EqualSid(ace_sid, sid.as_ptr()) != 0 }
 }
+
+#[cfg(test)]
+mod tests;

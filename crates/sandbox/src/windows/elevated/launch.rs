@@ -42,6 +42,11 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
     let cwd = ResolvedPath::resolve(std::env::current_dir().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let roots = crate::roots::resolve_roots(&request.writable_roots);
+    let profile = security::profile()?;
+    for root in &roots {
+        super::profile::check_root(&profile, &root.root)?;
+    }
+    super::profile::check_root(&profile, &cwd)?;
     readable(&runner, &sid)?;
     for root in &roots {
         writable(&root.root, &group)?;

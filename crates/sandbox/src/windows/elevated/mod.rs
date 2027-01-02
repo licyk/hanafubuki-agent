@@ -6,6 +6,7 @@ mod firewall;
 mod ipc;
 mod launch;
 mod pipes;
+mod profile;
 mod runner;
 mod security;
 mod setup;

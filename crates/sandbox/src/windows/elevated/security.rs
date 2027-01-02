@@ -18,13 +18,17 @@ use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken}
 use super::super::process::wide;
 use super::super::token::{last_error, LocalSid};
 
-pub(crate) fn current_user_sid() -> Result<String, String> {
+fn user_token() -> Result<OwnedHandle, String> {
     let mut token = null_mut();
     // SAFETY: opens this process's token, owned below.
     if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) } == 0 {
         return Err(last_error("OpenProcessToken"));
     }
-    let token = unsafe { OwnedHandle::from_raw_handle(token as _) };
+    Ok(unsafe { OwnedHandle::from_raw_handle(token as _) })
+}
+
+pub(crate) fn current_user_sid() -> Result<String, String> {
+    let token = user_token()?;
     let mut needed = 0;
     unsafe {
         GetTokenInformation(
@@ -50,6 +54,27 @@ pub(crate) fn current_user_sid() -> Result<String, String> {
     }
     // SAFETY: the buffer contains TOKEN_USER and its SID.
     sid_string(unsafe { (*buffer.as_ptr().cast::<TOKEN_USER>()).User.Sid })
+}
+
+/// Use the helper's logon identity even when a command overrides USERPROFILE.
+pub(super) fn profile() -> Result<hanafubuki_agent_foundation::paths::ResolvedPath, String> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Shell::GetUserProfileDirectoryW;
+    let token = user_token()?;
+    let handle = token.as_raw_handle() as HANDLE;
+    let mut size = 0;
+    // SAFETY: the first call queries the size including the terminator.
+    unsafe { GetUserProfileDirectoryW(handle, null_mut(), &mut size) };
+    let mut buffer = vec![0; size as usize];
+    if size == 0 || unsafe { GetUserProfileDirectoryW(handle, buffer.as_mut_ptr(), &mut size) } == 0
+    {
+        return Err(last_error("GetUserProfileDirectoryW"));
+    }
+    buffer.pop();
+    hanafubuki_agent_foundation::paths::ResolvedPath::resolve(std::ffi::OsString::from_wide(
+        &buffer,
+    ))
+    .map_err(|error| error.to_string())
 }
 
 pub(super) fn account_sid(account: &str) -> Result<LocalSid, String> {
