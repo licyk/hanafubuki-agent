@@ -2,6 +2,7 @@
 //! normal command launches use the offline identity unless networking is allowed.
 
 mod credentials;
+mod environment;
 mod firewall;
 mod ipc;
 mod launch;

@@ -27,7 +27,7 @@ use crate::helper::HelperRequest;
 
 pub(crate) const RUNNER_ARG: &str = "--hanafubuki-agent-sandbox-runner";
 
-pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
+pub(crate) fn run(mut request: HelperRequest) -> Result<u32, String> {
     setup::ready()?;
     let install = setup::load(setup::directory()?)?;
     let account = if request.network_access {
@@ -41,15 +41,21 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
         .map_err(|e| e.to_string())?;
     let cwd = ResolvedPath::resolve(std::env::current_dir().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
+    let home =
+        super::environment::CommandHome::create(&install.root, &sid, &mut request.writable_roots)?;
     let roots = crate::roots::resolve_roots(&request.writable_roots);
     let profile = security::profile()?;
     for root in &roots {
-        super::profile::check_root(&profile, &root.root)?;
+        if !home.owns(&root.root) {
+            super::profile::check_root(&profile, &root.root)?;
+        }
     }
     super::profile::check_root(&profile, &cwd)?;
     readable(&runner, &sid)?;
     for root in &roots {
-        writable(&root.root, &group)?;
+        if !home.owns(&root.root) {
+            writable(&root.root, &group)?;
+        }
     }
     // Inside a writable root the root's own grant covers reading, so a
     // working directory there needs no separate ACE: a worktree whose DACL is
@@ -77,6 +83,7 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
     startup.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
     let mut info: PROCESS_INFORMATION = unsafe { std::mem::zeroed() };
     let job = process::kill_on_close_job()?;
+    home.install();
     let environment = inherited_environment()?;
     // SAFETY: all strings live through the call. The child is suspended until
     // its exact process handle belongs to our kill-on-close job. No profile
@@ -244,7 +251,7 @@ fn grant(path: &ResolvedPath, result: Result<(), acl::AclError>, verb: &str) -> 
 fn inherited_environment() -> Result<Vec<u16>, String> {
     // GetEnvironmentStringsW supplies a sorted, double-NUL-terminated snapshot.
     // A null lpEnvironment would construct the sandbox account's environment,
-    // losing the caller's configured PATH, TEMP and tool-specific variables.
+    // losing the caller's configured PATH and tool-specific variables.
     let block = unsafe { GetEnvironmentStringsW() };
     if block.is_null() {
         return Err(last_error("read command environment"));

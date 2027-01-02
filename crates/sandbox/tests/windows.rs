@@ -229,6 +229,22 @@ mod windows {
         assert!(!written.status.success(), "{written:?}");
         assert!(!escaped.exists());
 
+        if sandbox.enforcement().blocks_network {
+            let result = run_confined(
+                sandbox,
+                &policy,
+                cmd(r"echo %USERPROFILE%& echo %TEMP%& echo written>%TEMP%\sandbox-test"),
+            );
+            assert!(result.status.success(), "{result:?}");
+            let output = String::from_utf8(result.stdout).unwrap();
+            let mut lines = output.lines();
+            let home = Path::new(lines.next().unwrap().trim());
+            let temp = Path::new(lines.next().unwrap().trim());
+            assert_ne!(home, Path::new(&std::env::var_os("USERPROFILE").unwrap()));
+            assert_eq!(temp, home.join("Temp"));
+            assert!(!home.exists(), "temporary profile left behind");
+            return;
+        }
         // Closed first: `cmd`'s redirection is refused a file another
         // process holds open (a sharing violation).
         let temporary = tempfile::NamedTempFile::new().unwrap().into_temp_path();
