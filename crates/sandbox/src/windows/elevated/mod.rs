@@ -25,10 +25,7 @@ pub(crate) fn dispatch(
                 .and_then(|sid| sid.into_string().ok())
                 .ok_or("sandbox setup needs the requesting user's SID")?;
             let reader = super::token::LocalSid::from_string(&reader)?;
-            let profile = args
-                .next()
-                .ok_or("sandbox setup needs the requesting user's profile directory")?;
-            setup::elevated_setup(root.into(), reader, profile.into())?;
+            setup::elevated_setup(root.into(), reader)?;
             Ok(0)
         })());
     }

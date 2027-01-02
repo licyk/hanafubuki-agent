@@ -43,9 +43,6 @@ pub(crate) fn run(request: HelperRequest) -> Result<u32, String> {
         .map_err(|e| e.to_string())?;
     let roots = crate::roots::resolve_roots(&request.writable_roots);
     readable(&runner, &sid)?;
-    // The profile's own DACL is setup's to change (see `setup::grant_profile`):
-    // any change there walks every file under it, minutes on a long-lived
-    // profile, and this is the way to every command.
     for root in &roots {
         writable(&root.root, &group)?;
     }
