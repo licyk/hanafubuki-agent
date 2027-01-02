@@ -52,11 +52,19 @@ hanafubuki-agent config set sandboxWorkspaceWrite.networkAccess true
 
 - **Linux**：内置 bubblewrap 创建用户、挂载和 PID 命名空间，seccomp 强制执行网络策略。只读挂载保护已存在的 `.git`、`.agents` 和 `.hanafubuki-agent`，包括可写根目录重叠的情况。宿主必须允许用户命名空间；AppArmor 或容器限制可能阻止启动，此时命令不会运行。启动 Agent 前设置 `HANAFUBUKI_AGENT_USE_LEGACY_LANDLOCK=1` 可使用旧 Landlock 后端（Linux 5.13+ 且启用 Landlock），但兼容后端无法保护可写根目录中的元数据。
 - **macOS**：Seatbelt。沙箱中的命令在 `/usr/bin/sandbox-exec` 下运行（只用这个路径，绝不用在 `PATH` 中找到的）：它施加一个拒绝该模式所不允许的一切的策略，然后变成那个命令。这个策略是 Codex 的。可写根目录会先被解析，所以 `/tmp` 即 `/private/tmp`，符号链接形式的根目录授予的是它的目标；不存在的根目录保持不可写。在可写根目录之下，已存在的 `.git`（如果 `.git` 是文件，还有它指向的仓库）、`.agents` 和 `.hanafubuki-agent` 保持只读，就像 Codex 保护 `.git`、`.agents` 和 `.codex` 那样：否则命令可以添加 Git 钩子，或修改项目的 `sandboxMode`。
-- **Windows**：先运行 [`/setup-default-sandbox`](/docs/terminal-interface#commands) 并批准 UAC 提示。初始化会为联网和离线命令分别创建标准沙箱账户，以 DPAPI 和仅所有者/管理员可访问的 ACL 保护凭据，安装持久 Windows Filtering Platform 规则阻断离线账户的网络（含回环），并授权两个账户读取你的用户配置目录下的各项（机密目录除外）。成功后保存 `windows.sandbox = "elevated"` 和 `sandboxMode = "workspace-write"`；更高优先级配置可能覆盖这些值。命令以沙箱账户、受限令牌、独立桌面和关闭即终止的作业运行，不以管理员身份运行。可写根目录上的 ACL 条目会保留。若某个可写根目录的 DACL 无法由你的账户修改，命令会被拒绝，并指明修复所需的授权：受限令牌只在该根目录的能力 SID 被允许之处写入，照常运行只会在每次写入时无理由地失败。属于其他账户的工作目录或仓库元数据（例如旧安装遗留的、已无法解析的 SID）保持自身 ACE 给予的访问权限，而不是拒绝命令，因此位于其他账户所有目录下的 `.git` 按其 ACE 保持只读。若 DACL 本可由你的账户修改、修改却失败，命令仍然会被拒绝。用户配置目录自身的 DACL 永远不会在命令启动路径上被修改（那会遍历其下每个文件）；要覆盖其中的各项，请重新运行初始化。初始化状态位于 `%LOCALAPPDATA%/hanafubuki-agent/sandbox`，可重新运行初始化修复。无需初始化也可使用 `windows.sandbox = "unelevated"`：它以当前身份限制写入，但只设置离线环境变量，**不阻断网络**。未配置 Windows 沙箱时仍默认完全访问。
+- **Windows**：先运行 [`/setup-default-sandbox`](/docs/terminal-interface#commands) 并批准 UAC 提示。初始化会为联网和离线命令分别创建标准沙箱账户，以 DPAPI 和仅所有者/管理员可访问的 ACL 保护凭据，安装持久 Windows Filtering Platform 规则阻断离线账户的网络（含回环）。初始化不会批量授予用户主目录的读取权限。成功后保存 `windows.sandbox = "elevated"` 和 `sandboxMode = "workspace-write"`；更高优先级配置可能覆盖这些值。命令以沙箱账户、受限令牌、独立桌面和关闭即终止的作业运行，不以管理员身份运行。可写根目录上的 ACL 条目会保留。若某个可写根目录的 DACL 无法由你的账户修改，命令会被拒绝，并指明修复所需的授权：受限令牌只在该根目录的能力 SID 被允许之处写入，照常运行只会在每次写入时无理由地失败。属于其他账户的工作目录或仓库元数据（例如旧安装遗留的、已无法解析的 SID）保持自身 ACE 给予的访问权限，而不是拒绝命令，因此位于其他账户所有目录下的 `.git` 按其 ACE 保持只读。若 DACL 本可由你的账户修改、修改却失败，命令仍然会被拒绝。初始化状态位于 `%LOCALAPPDATA%/hanafubuki-agent/sandbox`，可重新运行初始化修复。无需初始化也可使用 `windows.sandbox = "unelevated"`：它以当前身份限制写入，但只设置离线环境变量，**不阻断网络**。未配置 Windows 沙箱时仍默认完全访问。
 
 Windows 初始化会给发起 UAC 的用户授予本次安装的 WFP 规则读取权，只有管理员和 SYSTEM 能管理规则，因此 Agent 无需以管理员身份运行即可检查沙箱状态。如果旧安装提示 `read sandbox network block ... Windows error 5`，请更新 Agent 后，从普通用户会话重新运行 `/setup-default-sandbox`，批准一次 UAC 以修复规则权限。
 
 `hanafubuki-agent doctor` 会报告当前生效的沙箱模式，以及这台机器能否提供它。
+
+### Windows 主目录权限 [#windows-profile-grants]
+
+提升模式下，读取范围取决于沙箱账户已有的访问权。程序和工作目录的读取授权仅作用于对象本身。可写项目授权仍会向下继承并在命令结束后保留。盘根、发起用户的主目录及其祖先、`.ssh` 和 `.codex` 等私有目录、AppData 中 Local/Temp 以外的目录均不能作为自动授权的工作目录或可写根。请选择具体的项目目录。目录联接按实际目标判断。
+
+每条命令在沙箱安装目录下使用一次性主目录。辅助进程重定向 `HOME`、`USERPROFILE`、应用数据、XDG 数据、配置、缓存、`CARGO_HOME` 和临时路径。工作区写入模式将宿主临时目录的授权替换为该一次性目录的授权。只读命令不会新增写入权限。正常结束后，这里的配置和缓存不会保留。此前安装在私人目录中的工具可能需要改用沙箱账户可访问的安装位置。PATH、工具链路径和令牌等其他继承值仍由命令环境策略控制。若环境中含有凭据，请先检查[执行设置](/docs/config-reference)。
+
+旧版可能已授予个人文件递归读取权限。升级和重新初始化都会保留这些 ACL。请先停止沙箱命令，用 [sandbox windows audit](/docs/cli-reference#sandbox-windows) 检查主目录及其一级条目。修复只移除与本次安装的账户及旧版授权形式匹配的显式读取和执行权限。Windows 会把变化传播到继承权限的子项。形式完全相同的手动授权无法与旧自动授权区分。目录联接、用户组授权、其他权限组合及错误需单独复核。检查不覆盖历史项目、其他安装或所有嵌套 ACL。
 
 ### 沙箱不可用时 [#sandbox-unavailable]
 

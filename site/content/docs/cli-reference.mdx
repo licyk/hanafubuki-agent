@@ -177,6 +177,15 @@ hanafubuki-agent exec [选项] [提示词|-]
 
 使用 `hanafubuki-agent --cd /path/to/workspace roles show reviewer` 可从与 Agent 相同的工作目录检查[角色提示词文件](/docs/roles#prompt-files)。`instructions` 显示合并后的文本。如果配置的角色或其祖先的文件缺失、不可读或内容为空，命令会将警告输出到标准错误，对应角色会使用内联回退文本。使用远程 TUI 时，请在服务器上执行这条检查命令。
 
+## sandbox windows [#sandbox-windows]
+
+```sh
+hanafubuki-agent sandbox windows audit
+hanafubuki-agent sandbox windows repair
+```
+
+请在 Windows 上以初始化沙箱的用户身份运行。audit 仅列出匹配路径。核对列表后再运行 repair，它会直接修改 ACL，不会再次询问。修复后再次运行 audit 验证。标记为 `review` 的项目保持原状。发生错误时退出码为 1。参见 [Windows 主目录权限](/docs/permissions#windows-profile-grants)。
+
 ## doctor [#doctor]
 
 | 命令              | 作用                                                                                                                                                                                                                                                                                                               |

@@ -102,11 +102,23 @@ mod windows {
             eprintln!("ok: {name}");
         }
         if std::env::var_os("HANAFUBUKI_TEST_ELEVATED_SANDBOX").is_some() {
+            let fixture = tempfile::tempdir_in(std::env::var_os("USERPROFILE").unwrap()).unwrap();
+            std::fs::write(fixture.path().join("auth.json"), "fixture").unwrap();
             hanafubuki_agent_sandbox::setup_windows_sandbox().unwrap();
             ordinary_user_can_verify_but_not_change_filters();
             // Re-running setup repairs the existing installation and filter keys.
             hanafubuki_agent_sandbox::setup_windows_sandbox().unwrap();
             ordinary_user_can_verify_but_not_change_filters();
+            let audit = hanafubuki_agent_sandbox::windows_profile_grants(false).unwrap();
+            let fixture_name = fixture.path().file_name().unwrap().to_str().unwrap();
+            assert!(
+                !audit
+                    .matched
+                    .iter()
+                    .chain(&audit.errors)
+                    .any(|p| p.contains(fixture_name)),
+                "{audit:?}"
+            );
             let elevated = detected.with_windows_sandbox(Some(AgentWindowsSandbox::Elevated));
             assert!(
                 matches!(elevated.status(), SandboxStatus::Available { .. }),

@@ -177,6 +177,15 @@ See [Memory](/docs/memory).
 
 Use `hanafubuki-agent --cd /path/to/workspace roles show reviewer` to check a [role prompt file](/docs/roles#prompt-files) from the same working directory as the Agent. The `instructions` line shows the merged text. A missing, unreadable or blank file in the configured role or its ancestors produces a warning on standard error and the role uses its inline fallback. Run this check on the server when using a remote TUI.
 
+## sandbox windows [#sandbox-windows]
+
+```sh
+hanafubuki-agent sandbox windows audit
+hanafubuki-agent sandbox windows repair
+```
+
+Run on Windows as the user who set up the sandbox. Audit only lists matching paths. Review the list before repair, which modifies ACLs without another prompt. Run audit again to verify. Items marked `review` are left untouched. Errors return exit code 1. See [Windows profile grants](/docs/permissions#windows-profile-grants).
+
 ## doctor [#doctor]
 
 | Command           | Does                                                                                                                                                                                                                                                                                                                                                                                                      |
