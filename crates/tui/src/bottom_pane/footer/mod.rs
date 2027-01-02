@@ -3,7 +3,7 @@
 
 //! The bottom-pane footer renders transient hints under the composer.
 //!
-//! The footer is pure rendering: it formats `FooterProps` into `Line`s without mutating any state.
+//! The footer reports the painted hit targets and shortcut viewport to the composer.
 //! It intentionally does not decide *which* footer content should be shown; that is owned by the
 //! `ChatComposer` (which selects a `FooterMode`) and by the `ChatWidget` (which decides when quit
 //! or interrupt is allowed).
@@ -65,6 +65,13 @@ pub(crate) enum Overflow {
     Truncate,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct ShortcutScroll {
+    pub(crate) offset: usize,
+    pub(crate) page: usize,
+    pub(crate) max: usize,
+}
+
 /// The rendering inputs for the footer area under the composer.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FooterProps<'a> {
@@ -72,7 +79,7 @@ pub(crate) struct FooterProps<'a> {
     pub(crate) shortcut_view: ShortcutView,
     /// The first guide line shown: the shortcut overlay scrolls with the
     /// help keys when it does not fit over the composer.
-    pub(crate) shortcut_scroll: usize,
+    pub(crate) shortcut_scroll: &'a std::cell::Cell<ShortcutScroll>,
     pub(crate) use_shift_enter_hint: bool,
     /// Which key the user must press again to quit.
     ///

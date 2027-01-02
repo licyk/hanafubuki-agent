@@ -58,7 +58,7 @@ fn props(mode: FooterMode) -> FooterProps<'static> {
     FooterProps {
         mode,
         shortcut_view: ShortcutView::List,
-        shortcut_scroll: 0,
+        shortcut_scroll: Box::leak(Box::default()),
         use_shift_enter_hint: false,
         quit_shortcut_key: key_hint::ctrl(KeyCode::Char('c')),
         rows: &[],
@@ -554,10 +554,11 @@ fn the_shortcuts_cut_to_the_height_keep_the_keymap_footer() {
 
 #[test]
 fn the_shortcut_footer_is_drawn_once_while_the_list_scrolls() {
-    let props = FooterProps {
-        shortcut_scroll: 12,
-        ..overlay()
-    };
+    let props = overlay();
+    props.shortcut_scroll.set(ShortcutScroll {
+        offset: 12,
+        ..Default::default()
+    });
     let shown = rows(props, 50, 8).join("\n");
     assert_eq!(
         shown

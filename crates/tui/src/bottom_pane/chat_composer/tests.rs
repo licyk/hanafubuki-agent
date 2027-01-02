@@ -1099,7 +1099,38 @@ fn the_shortcut_overlay_scrolls_with_the_help_keys_and_the_wheel() {
     composer.handle_key_event(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
     composer.scroll_shortcut_guide_by(true);
     assert_ne!(draw(&mut composer), top, "the wheel scrolls the guide");
+    composer.scroll_shortcut_guide(KeyCode::End);
+    let bottom = draw(&mut composer);
+    composer.scroll_shortcut_guide(KeyCode::Up);
+    let above = draw(&mut composer);
+    assert_ne!(above, bottom, "Up immediately leaves the last page");
+    for _ in 0..8 {
+        composer.scroll_shortcut_guide_by(true);
+    }
+    composer.scroll_shortcut_guide(KeyCode::Up);
+    assert_eq!(draw(&mut composer), above);
+    composer.scroll_shortcut_guide(KeyCode::Down);
+    assert_eq!(draw(&mut composer), bottom);
+    composer.scroll_shortcut_guide_by(true);
+    composer.scroll_shortcut_guide_by(false);
+    let wheel_up = draw(&mut composer);
+    composer.scroll_shortcut_guide(KeyCode::End);
+    for _ in 0..3 {
+        composer.scroll_shortcut_guide(KeyCode::Up);
+    }
+    assert_eq!(draw(&mut composer), wheel_up);
+    let large = Rect::new(0, 0, 120, 80);
+    composer.render(large, &mut Buffer::empty(large));
+    assert_eq!(
+        draw(&mut composer),
+        top,
+        "fitting the guide clears its offset"
+    );
     composer.handle_key_event(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE));
     assert_eq!(composer.footer_mode, FooterMode::ComposerEmpty);
-    assert_eq!(composer.shortcut_scroll, 0, "closing resets the scroll");
+    assert_eq!(
+        composer.shortcut_scroll.get().offset,
+        0,
+        "closing resets the scroll"
+    );
 }

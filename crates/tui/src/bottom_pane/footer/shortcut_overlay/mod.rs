@@ -528,17 +528,18 @@ pub(super) fn render(
     let mut guide = guide_lines(props, area.width);
     let mut footer = footer_lines(usize::from(area.width), props.second_conversation);
     let height = usize::from(area.height);
-    if guide.lines.len() + footer.lines.len() > height {
-        footer.truncate(height);
-        let body_height = height.saturating_sub(footer.lines.len());
-        let total = guide.lines.len();
-        let scroll = props.shortcut_scroll.min(total.saturating_sub(body_height));
-        let more = scroll + body_height < total;
-        let rows = if more {
-            body_height.saturating_sub(1)
-        } else {
-            body_height
-        };
+    footer.truncate(height);
+    let body_height = height.saturating_sub(footer.lines.len());
+    let max = guide.lines.len().saturating_sub(body_height);
+    let scroll = props.shortcut_scroll.get().offset.min(max);
+    let more = scroll < max && body_height > 1;
+    let rows = body_height - usize::from(more);
+    props.shortcut_scroll.set(super::ShortcutScroll {
+        offset: scroll,
+        page: rows,
+        max,
+    });
+    if max > 0 {
         guide.hits = guide
             .hits
             .into_iter()
@@ -554,7 +555,7 @@ pub(super) fn render(
             })
             .collect();
         guide.lines = guide.lines.into_iter().skip(scroll).take(rows).collect();
-        if more && body_height > 0 {
+        if more {
             if props.second_conversation {
                 guide.lines.push(Line::from("…".dim()));
             } else {
