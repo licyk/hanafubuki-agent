@@ -600,14 +600,25 @@ fn footer_lines(width: usize, second: bool) -> Footer<FooterTarget> {
         "close",
         Some(FooterTarget::Key(key_hint::plain(KeyCode::Esc))),
         9,
-    )];
-    items.push(Hint::key("↑/↓", "scroll", None, 6));
+    )
+    .grouped()];
+    items.push(Hint::keys(
+        [
+            ("↑", FooterTarget::Key(key_hint::plain(KeyCode::Up))),
+            ("↓", FooterTarget::Key(key_hint::plain(KeyCode::Down))),
+        ],
+        "scroll",
+        6,
+    ));
     if !second {
-        items.push(Hint {
-            line: Line::from(vec!["/keymap".fg(accent_color()), " customize".dim()]),
-            action: Some(FooterTarget::Command("keymap")),
-            priority: 2,
-        });
+        items.push(
+            Hint {
+                line: Line::from(vec!["/keymap".fg(accent_color()), " customize".dim()]),
+                action: Some(FooterTarget::Command("keymap")),
+                priority: 2,
+            }
+            .grouped(),
+        );
     }
-    Footer::fit(items, width as u16, u16::MAX)
+    Footer::fit_keys(items, width as u16, u16::MAX)
 }

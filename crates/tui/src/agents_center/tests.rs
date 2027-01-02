@@ -838,6 +838,14 @@ fn help_flows_into_two_or_one_column_and_scrolls_in_short_windows() {
     let top = screen(&mut center, 30, 16);
     assert!(top.contains("Command center shortcuts"));
     assert!(!top.contains("Pin/unpin"));
+    let (x, y) = find(&top, "↑/↓ scroll");
+    key(&mut center, KeyCode::Down);
+    let next = screen(&mut center, 30, 16);
+    assert_ne!(next, top);
+    click(&mut center, x, y);
+    assert_eq!(screen(&mut center, 30, 16), top);
+    click(&mut center, x + 2, y);
+    assert_eq!(screen(&mut center, 30, 16), next);
     key(&mut center, KeyCode::End);
     let bottom = screen(&mut center, 30, 16);
     assert!(

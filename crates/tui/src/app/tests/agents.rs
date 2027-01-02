@@ -580,6 +580,40 @@ fn installing_a_state_the_server_also_has_does_not_record_its_usage_again() {
     assert_eq!(harness.app.tui_state.mention_usage, ["skill://one"]);
 }
 
+#[test]
+fn agents_center_help_arrows_scroll_independently() {
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    let mut h = Harness::owned(vec![assistant_events("Ready.")]);
+    h.tui.terminal.backend_mut().resize(160, 14);
+    h.answered("Start", "Ready.");
+    h.open_agents();
+    h.pump_until("the dock stops sliding", |h| {
+        h.app.workspace.center_dock.resize.visible()
+    });
+    h.key(KeyCode::Char('?'));
+    h.pump_until_screen_shows("Command center shortcuts");
+    for (label, kind) in [
+        ("↑/↓ scroll", MouseEventKind::Down(MouseButton::Left)),
+        ("↓ scroll", MouseEventKind::Up(MouseButton::Left)),
+    ] {
+        let (row, column) = h.find(label);
+        h.send(AppEvent::Mouse(MouseEvent {
+            row,
+            column,
+            kind,
+            modifiers: KeyModifiers::NONE,
+        }));
+    }
+    assert!(h.screen().contains("Command center shortcuts"));
+    h.click_on("↓ scroll");
+    h.pump_until("the title scrolls away", |h| {
+        !h.screen().contains("Command center shortcuts")
+    });
+    h.click_on("↑/↓ scroll");
+    h.pump_until_screen_shows("Command center shortcuts");
+}
+
 /// The help screen is not a modal: the dock's divider still drags and the
 /// conversation beside the dock still takes a click while it shows.
 #[test]

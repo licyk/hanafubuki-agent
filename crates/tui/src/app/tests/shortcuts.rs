@@ -41,6 +41,20 @@ impl Harness {
 }
 
 #[test]
+fn shortcut_help_arrows_scroll_independently() {
+    let mut h = Harness::owned(vec![]);
+    h.tui.terminal.backend_mut().resize(60, 14);
+    h.key(KeyCode::Char('?'));
+    h.pump_until_screen_shows("Keyboard shortcuts");
+    h.click_on("↓ scroll");
+    h.pump_until("the title scrolls away", |h| {
+        !h.screen().contains("Keyboard shortcuts")
+    });
+    h.click_on("↑/↓ scroll");
+    h.pump_until_screen_shows("Keyboard shortcuts");
+}
+
+#[test]
 fn shortcut_help_consumes_keys_without_interrupting_an_active_turn() {
     for mode in [TranscriptMode::Terminal, TranscriptMode::Owned] {
         let answer = [

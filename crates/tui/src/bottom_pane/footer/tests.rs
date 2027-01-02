@@ -553,6 +553,30 @@ fn the_shortcuts_cut_to_the_height_keep_the_keymap_footer() {
 }
 
 #[test]
+fn shortcut_footer_arrows_keep_separate_targets_in_both_panes() {
+    for second_conversation in [false, true] {
+        let props = FooterProps {
+            second_conversation,
+            ..overlay()
+        };
+        let shown = rows(props, 50, 8);
+        let (y, line) = shown
+            .iter()
+            .enumerate()
+            .find(|(_, line)| line.contains("↑/↓ scroll"))
+            .unwrap();
+        let x = line.split_once("↑/↓ scroll").unwrap().0.width() as u16;
+        for (column, code) in [(x, KeyCode::Up), (x + 2, KeyCode::Down)] {
+            let at = ratatui::layout::Position::new(column, y as u16);
+            assert_eq!(
+                crate::interaction::target_at(&props.hits.borrow(), at).copied(),
+                Some(FooterTarget::Key(key_hint::plain(code)))
+            );
+        }
+    }
+}
+
+#[test]
 fn the_shortcut_footer_is_drawn_once_while_the_list_scrolls() {
     let props = overlay();
     props.shortcut_scroll.set(ShortcutScroll {
