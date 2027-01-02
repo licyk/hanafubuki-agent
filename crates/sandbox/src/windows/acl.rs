@@ -22,9 +22,10 @@ use windows_sys::Win32::Security::Authorization::{
     TRUSTEE_IS_SID, TRUSTEE_IS_UNKNOWN, TRUSTEE_W,
 };
 use windows_sys::Win32::Security::{
-    AclSizeInformation, EqualSid, GetAce, GetAclInformation, MapGenericMask, ACCESS_ALLOWED_ACE,
-    ACE_HEADER, ACL, ACL_SIZE_INFORMATION, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
-    GENERIC_MAPPING, INHERITED_ACE, INHERIT_ONLY_ACE, OBJECT_INHERIT_ACE,
+    AclSizeInformation, DeleteAce, EqualSid, GetAce, GetAclInformation, MapGenericMask,
+    ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, ACL_SIZE_INFORMATION, CONTAINER_INHERIT_ACE,
+    DACL_SECURITY_INFORMATION, GENERIC_MAPPING, INHERITED_ACE, INHERIT_ONLY_ACE,
+    OBJECT_INHERIT_ACE,
 };
 use windows_sys::Win32::Storage::FileSystem::{
     DELETE, FILE_ALL_ACCESS, FILE_APPEND_DATA, FILE_DELETE_CHILD, FILE_FLAG_BACKUP_SEMANTICS,
@@ -159,6 +160,31 @@ fn open(path: &Path, access: u32) -> Result<File, AclError> {
         .map_err(|_| AclError::NotWritable)
 }
 
+pub(crate) fn profile_grants(
+    path: &Path,
+    accounts: &[LocalSid],
+    group: &LocalSid,
+    repair: bool,
+) -> Result<(bool, bool), AclError> {
+    let file = open(path, READ_CONTROL)?;
+    let directory = file
+        .metadata()
+        .map_err(|e| AclError::Failed(e.to_string()))?
+        .is_dir();
+    let mut dacl = Dacl::of(&file, SE_FILE_OBJECT)?;
+    let result = dacl.legacy_reads(accounts, group, directory, repair)?;
+    if repair && result.0 {
+        Dacl::write(&writable(path)?, SE_FILE_OBJECT, dacl.acl)?;
+        let mut after = Dacl::of(&file, SE_FILE_OBJECT)?;
+        if after.legacy_reads(accounts, group, directory, false)?.0 {
+            return Err(AclError::Failed(
+                "profile grant remains after repair".into(),
+            ));
+        }
+    }
+    Ok(result)
+}
+
 /// An object's DACL, with the security descriptor that holds it.
 struct Dacl {
     descriptor: *mut c_void,
@@ -264,6 +290,51 @@ impl Dacl {
         }
     }
 
+    /// Remove only explicit reads in the shape written by the old setup.
+    /// Keep every other ACE byte for byte, including denials for the same SID.
+    fn legacy_reads(
+        &mut self,
+        accounts: &[LocalSid],
+        group: &LocalSid,
+        directory: bool,
+        repair: bool,
+    ) -> Result<(bool, bool), AclError> {
+        let mut found = false;
+        let mut review = false;
+        for index in (0..self.count()).rev() {
+            let mut raw = std::ptr::null_mut();
+            // SAFETY: the index is in this owned descriptor. Deleting in reverse
+            // order keeps the remaining indices valid.
+            if unsafe { GetAce(self.acl, index, &mut raw) } == 0 {
+                return Err(AclError::Failed("cannot inspect profile access".into()));
+            }
+            let header = unsafe { &*raw.cast::<ACE_HEADER>() };
+            if header.AceType != ACCESS_ALLOWED_ACE_TYPE
+                || header.AceFlags & INHERITED_ACE as u8 != 0
+            {
+                continue;
+            }
+            // SAFETY: checked the ACE kind before reading its mask and inline SID.
+            let ace = unsafe { &*raw.cast::<ACCESS_ALLOWED_ACE>() };
+            let sid = std::ptr::addr_of!(ace.SidStart).cast_mut().cast();
+            if equal(sid, group) {
+                review = true;
+            } else if accounts.iter().any(|account| equal(sid, account)) {
+                if ace.Mask != FILE_GENERIC_READ | FILE_GENERIC_EXECUTE
+                    || !(header.AceFlags == INHERIT as u8 || (!directory && header.AceFlags == 0))
+                {
+                    review = true;
+                    continue;
+                }
+                found = true;
+                if repair && unsafe { DeleteAce(self.acl, index) } == 0 {
+                    return Err(AclError::Failed("cannot remove profile access".into()));
+                }
+            }
+        }
+        Ok((found, review))
+    }
+
     /// Writes this DACL with an inheriting entry for `sid` added.
     fn set_with(
         &self,
@@ -306,6 +377,13 @@ impl Dacl {
                 "cannot build the access entry (Windows error {code})"
             )));
         }
+        let result = Self::write(object, kind, updated);
+        // SAFETY: SetEntriesInAclW allocated it.
+        unsafe { LocalFree(updated as HLOCAL) };
+        result
+    }
+
+    fn write(object: &File, kind: SE_OBJECT_TYPE, updated: *mut ACL) -> Result<(), AclError> {
         // SAFETY: the handle is open with WRITE_DAC.
         let code = unsafe {
             SetSecurityInfo(
@@ -318,8 +396,6 @@ impl Dacl {
                 std::ptr::null(),
             )
         };
-        // SAFETY: `SetEntriesInAclW` allocated it.
-        unsafe { LocalFree(updated as HLOCAL) };
         if code != ERROR_SUCCESS {
             return Err(AclError::Failed(format!(
                 "cannot write the access entry (Windows error {code})"

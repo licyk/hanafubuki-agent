@@ -72,6 +72,9 @@ fn main() -> ExitCode {
         Some(Command::Plugins(command)) => plugins::run(global, command).map(|()| SUCCESS),
         Some(Command::Memory(command)) => memory::run(global, command).map(|()| SUCCESS),
         Some(Command::Roles(command)) => roles::run(global, command).map(|()| SUCCESS),
+        Some(Command::Sandbox(cli::SandboxCommand::Windows { action })) => {
+            profile_grants(matches!(action, cli::GrantAction::Repair))
+        }
         Some(Command::Doctor { online }) => doctor::run(global, online),
         Some(Command::Update { check, force }) => update::run(global, check, force),
         Some(Command::AppServer(args)) => app_server::run(global, args).map(|()| SUCCESS),
@@ -81,5 +84,33 @@ fn main() -> ExitCode {
     match result {
         Ok(code) => ExitCode::from(code),
         Err(failure) => failure.report(),
+    }
+}
+
+fn profile_grants(repair: bool) -> Result<u8, exit::Failure> {
+    let report =
+        hanafubuki_agent::sandbox::windows_profile_grants(repair).map_err(exit::Failure::new)?;
+    let action = if repair { "removed" } else { "matched" };
+    println!(
+        "{} paths {action}, {} for review, {} errors",
+        report.matched.len(),
+        report.review.len(),
+        report.errors.len()
+    );
+    for path in report.matched {
+        println!("{action}  {path}");
+    }
+    for path in report.review {
+        println!("review   {path}");
+    }
+    for message in &report.errors {
+        eprintln!("error    {message}");
+    }
+    if report.errors.is_empty() {
+        Ok(SUCCESS)
+    } else {
+        Err(exit::Failure::new(
+            "could not check or repair all profile grants",
+        ))
     }
 }

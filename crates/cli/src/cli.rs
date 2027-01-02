@@ -149,6 +149,9 @@ pub(crate) enum Command {
     /// profile's and a trusted project's.
     #[command(subcommand)]
     Roles(RolesCommand),
+    /// Inspect or repair historical Windows sandbox profile permissions.
+    #[command(subcommand)]
+    Sandbox(SandboxCommand),
     /// Checks the configuration, the Providers, the data directory, the
     /// keyring and the MCP servers.
     Doctor {
@@ -617,4 +620,16 @@ pub(crate) enum MarketplaceCommand {
     Upgrade { name: Option<String> },
     /// Removes an added marketplace; the plugins installed from it stay.
     Remove { name: String },
+}
+
+#[derive(Debug, Subcommand)]
+pub(crate) enum SandboxCommand {
+    /// Check the current installation's user profile grants.
+    Windows { action: GrantAction },
+}
+
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub(crate) enum GrantAction {
+    Audit,
+    Repair,
 }

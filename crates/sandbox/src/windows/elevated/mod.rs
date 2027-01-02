@@ -12,6 +12,7 @@ mod security;
 mod setup;
 
 pub(crate) use launch::{run, RUNNER_ARG};
+pub(crate) use profile::profile_grants;
 pub(crate) use setup::{ready, setup, SETUP_ARG};
 
 pub(crate) fn dispatch(

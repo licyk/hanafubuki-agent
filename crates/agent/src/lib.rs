@@ -41,7 +41,8 @@ mod roles;
 /// sandbox fails.
 pub mod sandbox {
     pub use hanafubuki_agent_sandbox::{
-        helper_dispatch, platform_default_mode, setup_windows_sandbox, Sandbox, SandboxStatus,
+        helper_dispatch, platform_default_mode, setup_windows_sandbox, windows_profile_grants,
+        Sandbox, SandboxStatus, WindowsGrantReport,
     };
 }
 mod service;

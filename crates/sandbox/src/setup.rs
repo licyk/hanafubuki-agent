@@ -12,3 +12,25 @@ pub fn setup_windows_sandbox() -> Result<(), String> {
 pub fn setup_windows_sandbox() -> Result<(), String> {
     Err("Windows sandbox setup is only available on Windows".into())
 }
+
+/// Paths with old account reads, ambiguous grants, or inspection errors.
+#[derive(Debug, Default)]
+pub struct WindowsGrantReport {
+    pub matched: Vec<String>,
+    pub review: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+/// Inspect the current installation's old profile grants. Only explicit repair
+/// removes matching grants. Rerunning after a partial repair is safe.
+pub fn windows_profile_grants(repair: bool) -> Result<WindowsGrantReport, String> {
+    #[cfg(windows)]
+    {
+        crate::windows::elevated::profile_grants(repair)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = repair;
+        Err("Windows sandbox grants are only available on Windows".into())
+    }
+}
