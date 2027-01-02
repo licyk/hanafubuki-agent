@@ -67,10 +67,7 @@ impl Chooser {
     ) {
         let selected = self.choice();
         self.can_start = parent.is_some();
-        let mut entries = vec![Entry::new_chat(self.can_start)];
-        if parent.is_some() {
-            entries.push(Entry::main_agent());
-        }
+        let mut entries = vec![Entry::new_chat(self.can_start), Entry::main_agent()];
         let mut seen = HashSet::new();
         let start = entries.len();
         let chats: Vec<_> = chats
@@ -272,8 +269,7 @@ impl Chooser {
             row.lines = line..line + 1 + usize::from(subtitle);
             line = row.lines.end;
         }
-        let waiting = !self.can_start && self.entries.len() == 1;
-        let movement = !waiting && self.entries.len() > 1;
+        let movement = self.entries.len() > 1;
         let selected = self
             .entries
             .get(self.selected)
@@ -328,12 +324,8 @@ impl Chooser {
             }
         }
         chrome::header(area, buf, self.top, notice);
-        if waiting {
-            chrome::waiting(area, buf);
-        } else {
-            self.paint_rows(area, buf, pointer, focused, wide);
-            chrome::arrows(area, buf, self.top > 0, self.top < self.max_top());
-        }
+        self.paint_rows(area, buf, pointer, focused, wide);
+        chrome::arrows(area, buf, self.top > 0, self.top < self.max_top());
     }
 
     fn paint_rows(

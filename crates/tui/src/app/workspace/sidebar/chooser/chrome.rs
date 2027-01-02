@@ -43,19 +43,6 @@ pub(super) fn header(area: Rect, buf: &mut Buffer, top: usize, status: Option<&L
     }
 }
 
-pub(super) fn waiting(area: Rect, buf: &mut Buffer) {
-    let width = usize::from(body_row(area, area.y).width.saturating_sub(1).max(1));
-    for (index, text) in textwrap::wrap(
-        "You can start a side chat after your first message in the main chat.",
-        width,
-    )
-    .into_iter()
-    .enumerate()
-    {
-        paint_offset(area, buf, 0, 4 + index, Line::from(text).dim());
-    }
-}
-
 pub(super) fn arrows(area: Rect, buf: &mut Buffer, has_above: bool, has_below: bool) {
     if area.width < 3 || area.height <= 1 {
         return;

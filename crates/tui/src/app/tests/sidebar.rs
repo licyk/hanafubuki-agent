@@ -47,6 +47,38 @@ fn click_text(harness: &mut Harness, label: &str) {
 }
 
 #[test]
+fn sidebar_returns_to_the_main_draft_before_the_first_message() {
+    for (width, mouse) in [(160, true), (60, false)] {
+        let mut h = Harness::owned(vec![]);
+        h.tui.terminal.backend_mut().resize(width, 24);
+        h.key(KeyCode::Char('a'));
+        h.key_with(KeyCode::Char('x'), KeyModifiers::CONTROL);
+        h.key(KeyCode::Char('s'));
+        h.pump_until_screen_shows("Open in sidebar");
+        h.settle_sidebar();
+        assert!(h.screen().contains("Main agent"));
+        h.pump_until_screen_shows("Browse");
+        h.key(KeyCode::Enter);
+        assert!(h.screen().contains("Open in sidebar"));
+        if mouse {
+            h.click_on("Main agent");
+        } else {
+            h.key(KeyCode::Down);
+            h.key(KeyCode::Enter);
+        }
+        h.pump_until("the sidebar to finish hiding", |h| {
+            h.app.workspace.sidebar.hidden && h.app.workspace.closing_pane.is_none()
+        });
+        assert_eq!(h.app.chat_widget.composer_text(), "a");
+        h.key(KeyCode::Char('b'));
+        h.pump_until("the main composer to accept input", |h| {
+            h.app.chat_widget.composer_text() == "ab"
+        });
+        assert_eq!(h.app.main_session_id(), None);
+    }
+}
+
+#[test]
 fn sidebar_mouse_reads_workspace_files_and_keyboard_returns_to_main_draft() {
     for mode in [TranscriptMode::Owned, TranscriptMode::Terminal] {
         let mut harness = Harness::start_with(vec![assistant_events("Ready.")], true, mode);
